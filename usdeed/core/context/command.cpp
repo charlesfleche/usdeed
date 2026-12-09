@@ -1,0 +1,23 @@
+#include "usdeed/core/context/command.h"
+#include "usdeed/base/context/state.h"
+
+#include <usdeed/base/context/context.h>
+#include <usdeed/base/context/stateregistry.h>
+
+#include <pxr/base/tf/diagnosticLite.h>
+
+#include <pxr/base/tf/diagnostic.h>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+
+ED_NAMESPACE_OPEN_SCOPE
+
+CommandState::CommandState(Context &ctx) : ContextStateBase(ctx) {}
+
+CommandStack &CommandState::GetCommandStack() { return _commands; }
+
+const CommandStack &CommandState::GetCommandStack() const { return _commands; }
+
+ED_NAMESPACE_CLOSE_SCOPE
+
+REGISTER_CONTEXT_STATE(ED_NS::CommandState)

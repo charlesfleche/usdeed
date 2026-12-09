@@ -1,0 +1,47 @@
+set(target ${CMAKE_PROJECT_NAME}_base)
+
+add_library(${target}
+  SHARED
+
+  action/base.cpp
+  action/base.h
+  action/registry.cpp
+  action/registry.h
+
+  command/base.cpp
+  command/base.h
+  command/stack.cpp
+  command/stack.h
+  command/registry.cpp
+  command/registry.h
+
+  context/context.cpp
+  context/context.h
+  context/manager.h
+  context/manager.cpp
+  context/state.cpp
+  context/state.h
+  context/stateregistry.h
+
+  panel/base.cpp
+  panel/registry.cpp
+  panel/base.h
+  panel/registry.h
+  panel/type.h
+
+  system/registry.cpp
+  system/registry.h
+  system/system.cpp
+  system/system.h
+)
+
+target_include_directories(${target}
+    PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(${target}
+  PUBLIC
+    tf
+    plug
+)

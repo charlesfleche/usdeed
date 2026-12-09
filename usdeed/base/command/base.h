@@ -1,0 +1,30 @@
+#pragma once
+
+#include "usdeed/ed.h"
+
+#include <string>
+
+ED_NAMESPACE_OPEN_SCOPE
+
+class CommandBase {
+public:
+  CommandBase() = default;
+  virtual ~CommandBase() = default;
+
+  virtual void Redo() = 0;
+  virtual void Undo() = 0;
+
+  const std::string &GetText() const;
+  void SetText(std::string &&);
+
+  bool IsObsolete() const;
+  void SetObsolete();
+
+private:
+  ED_DISABLE_COPY_AND_ASSIGN(CommandBase);
+
+  std::string _text;
+  bool _obsolete = false;
+};
+
+ED_NAMESPACE_CLOSE_SCOPE

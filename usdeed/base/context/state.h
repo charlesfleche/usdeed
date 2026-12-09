@@ -1,0 +1,23 @@
+#pragma once
+
+#include "usdeed/ed.h"
+
+ED_NAMESPACE_OPEN_SCOPE
+
+class Context;
+
+class ContextStateBase {
+public:
+  ContextStateBase(Context &);
+  virtual ~ContextStateBase() = default;
+
+protected:
+  Context &_GetContext();
+
+private:
+  ED_DISABLE_COPY_AND_ASSIGN(ContextStateBase);
+
+  Context &_context;
+};
+
+ED_NAMESPACE_CLOSE_SCOPE

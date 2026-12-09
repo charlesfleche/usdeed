@@ -1,0 +1,32 @@
+#pragma once
+
+#include "usdeed/base/panel/base.h"
+
+#include "pxr/base/tf/type.h"
+
+#include <memory>
+
+ED_NAMESPACE_OPEN_SCOPE
+
+class PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
+public:
+  virtual std::unique_ptr<PanelBase> CreateNewPanel() const = 0;
+};
+
+template <std::derived_from<PanelBase> PanelType>
+class PanelFactory : public PanelFactoryBase {
+public:
+  std::unique_ptr<PanelBase> CreateNewPanel() const override {
+    return std::make_unique<PanelType>();
+  }
+};
+
+ED_NAMESPACE_CLOSE_SCOPE
+
+#define REGISTER_PANEL(PanelType)                                              \
+  PXR_NAMESPACE_OPEN_SCOPE                                                     \
+  TF_REGISTRY_FUNCTION(TfType) {                                               \
+    TfType::Define<PanelType, TfType::Bases<ED_NS::PanelBase>>()               \
+        .SetFactory<ED_NS::PanelFactory<PanelType>>();                         \
+  }                                                                            \
+  PXR_NAMESPACE_CLOSE_SCOPE

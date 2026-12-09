@@ -1,0 +1,98 @@
+{
+    "Plugins": [
+        {
+            "Type": "library",
+            "Name": "usdeedCore",
+            "Root": ".",
+            "LibraryPath": "/home/charles/src/usdeed/build/usdeed/core/usdeedCore.so",
+            "ResourcePath": ".",
+            "Info": {
+                "Types": {
+                    # Panels
+
+                    "ed::ActionPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Action"
+                    },
+                    "ed::CommandPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Command"
+                    },
+                    "ed::Diagnostic": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Diagnostic"
+                    },
+                    "ed::HierarchyPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Hierarchy"
+                    },
+                    "ed::HydraPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Hydra"
+                    },
+                    "ed::Plugin": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Plugin"
+                    },
+                    "ed::UndoPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Undo"
+                    },
+
+                    # Actions
+
+                    #"ed:CylinderAction": {
+                    #  "bases": ["ed::ActionBase"],
+                    #  "displayName": "Add cylinders"
+                    #},
+
+                    # Commands
+
+                    "ed::ActivateCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "Activate"
+                    },
+                    "ed::EchoCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "Echo"
+                    },
+                    "ed::NewStageCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "New Stage"
+                    },
+                    "ed::RedoCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "Redo"
+                    },
+                    "ed::SelectCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "Select"
+                    },
+                    "ed::UndoCommand": {
+                        "bases": ["ed::CommandBase"],
+                        "displayName": "Undo"
+                    },
+
+                    # States
+
+                    "ed::CommandState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "CommandState"
+                    },
+                    "ed::SelectionState": {
+                      "bases": ["ed::ContextStateBase"],
+                      "displayName": "SelectionState"
+                    },
+                    "ed::StageState": {
+                      "bases": ["ed::ContextStateBase"],
+                      "displayName": "StageState"
+                    },
+                    "ed::UiStage": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "UiState"
+                    }
+                }
+            }
+        }
+    ]
+}
