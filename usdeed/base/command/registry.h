@@ -18,7 +18,7 @@ public:
   static CommandRegistry &GetInstance();
 
   void GetAllCommandTypes(std::set<PXR_NS::TfType> &) const;
-  const std::string &GetCommandLabel(const PXR_NS::TfType &) const;
+  std::string GetCommandLabel(const PXR_NS::TfType &) const;
 
 private:
   friend class PXR_NS::TfSingleton<CommandRegistry>;
