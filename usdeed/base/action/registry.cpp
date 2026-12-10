@@ -36,7 +36,7 @@ void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) const {
   TfType::Find<ActionBase>().GetAllDerivedTypes(&types);
 }
 
-const std::string &ActionRegistry::GetActionLabel(const TfType &type) const {
+std::string ActionRegistry::GetActionLabel(const TfType &type) const {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();

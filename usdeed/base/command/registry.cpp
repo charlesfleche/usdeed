@@ -27,7 +27,7 @@ void CommandRegistry::GetAllCommandTypes(std::set<TfType> &types) const {
   TfType::Find<CommandBase>().GetAllDerivedTypes(&types);
 }
 
-const std::string &CommandRegistry::GetCommandLabel(const TfType &type) const {
+std::string CommandRegistry::GetCommandLabel(const TfType &type) const {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();
