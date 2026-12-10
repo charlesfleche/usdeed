@@ -1,0 +1,8 @@
+mutation ($title: String!, $body: String!, $type: ID!) {
+  createIssue(input: {repositoryId: "R_kgDOJfuzzA", title: $title, body: $body, issueTypeId: $type}) {
+    issue {
+      number
+      url
+    }
+  }
+}

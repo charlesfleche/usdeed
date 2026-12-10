@@ -29,6 +29,13 @@ Do implementation work only in Task and Bug issues. A Feature issue holds the pl
 
 The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`).
 
+### Scope
+
+A pull request does only what its issue asks.
+
+- If you find a problem outside the issue, do not fix it in the pull request. Create a Bug issue for it, and leave it in the backlog. List the new issue in the pull request.
+- Fix it in the pull request only if the issue cannot be implemented without the fix. Then explain why in the pull request.
+
 ### Branches and worktrees
 
 Never work in the main clone at `/home/charles/src/usdeed`. The maintainer uses it for experiments, and it must stay clean.
