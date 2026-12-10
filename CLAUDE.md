@@ -44,12 +44,12 @@ Never push to `main`. When a pull request is closed or merged, remove its worktr
 
 ## Build
 
-The build uses CMake and an OpenUSD install. The local OpenUSD install is in `~/opt/OpenUSD-v26.05`.
+The build uses CMake and an OpenUSD install. Always build against the most recent OpenUSD install in `~/opt`: the `~/opt/OpenUSD-v<version>` directory with the highest version. To find it, run `ls -d ~/opt/OpenUSD-v* | sort -V | tail -1`.
 
 Configure a new build directory:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=$HOME/opt/OpenUSD-v26.05
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<most recent OpenUSD install>
 ```
 
 Build:

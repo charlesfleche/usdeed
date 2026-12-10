@@ -1,7 +1,8 @@
 {
   "permissions": {
     "additionalDirectories": [
-      "/home/charles/src/usdeed-worktrees"
+      "/home/charles/src/usdeed-worktrees",
+      "/home/charles/opt"
     ],
     "allow": [
       "Bash(git -C:*)",

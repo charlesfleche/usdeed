@@ -38,7 +38,7 @@ Start every agent with `subagent_type: general-purpose` and the model in this ta
 Every comment that this skill posts on GitHub starts with an HTML marker on its first line. The user cannot see it, but the skill can find it.
 
 - `<!-- claude:question -->` starts a question comment.
-- `<!-- claude:error -->` starts an error comment.
+- `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`.
 - `<!-- claude:end -->` starts the comment that ends a session.
 
 A comment without a marker comes from the user.
@@ -93,7 +93,8 @@ Go to step 4.
    - Find the question comments of the last session. Make sure that the new input answers each one.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again.
    - If all the questions have an answer, tell the git agent to remove the label: `gh pr edit <pr> --remove-label question`.
-6. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment.
+6. If the pull request has the label `help wanted`, the last session stopped on an error, and the user started this session after giving the help. Tell the git agent to remove the label: `gh pr edit <pr> --remove-label "help wanted"`. If the error happens again, "Errors" adds the label again.
+7. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment.
 
 ### 4. Implementer
 
@@ -101,7 +102,7 @@ Start the implementer. Tell it these rules:
 
 - First, call the Skill tool with `ponytail:ponytail`. The user asked for ponytail for this agent.
 - Follow `CLAUDE.md` in the worktree, and the rules of this skill about `cd`, `git -C`, and absolute paths.
-- Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=/home/charles/opt/OpenUSD-v26.05`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
+- Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v* | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
@@ -174,5 +175,6 @@ Post the error comment yourself, not with an agent, because the agent can be the
 
 1. If commits exist that are not pushed, push the branch.
 2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. If no pull request exists, post it on the issue with `gh issue comment <number> --body-file -`. The comment starts with `<!-- claude:error -->`. It gives the step that failed, the command, the exact error, what is done, and what the user must do.
+3. If a pull request exists, add the label `help wanted`: `gh pr edit <pr> --add-label "help wanted"`.
 
 Then end the session immediately. The next `/do` starts after the error comment.
