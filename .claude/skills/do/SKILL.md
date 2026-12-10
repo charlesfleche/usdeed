@@ -11,11 +11,16 @@ Implement GitHub issue #$ARGUMENTS. You are the orchestrator. You start the agen
 
 ## Rules
 
-- The session is usually not interactive. Nobody answers in the terminal. Never wait for an answer from the user.
-- The user answers only in the pull request. When the work needs the user's input, post the questions on the pull request and end the session (see "Questions"). A webhook starts `/do` again later, and the work resumes.
-- Each agent starts without your context. Give it the issue number, the branch name, the worktree path, and the facts it needs from the earlier steps.
+- The session is usually not interactive. Nobody answers in the terminal, and nobody approves permission prompts. Never wait for an answer from the user.
+- The user answers only on GitHub. When the work needs the user's input, post the questions on the pull request and end the session (see "Questions"). A webhook starts `/do` again later, and the work resumes.
+- When the session cannot continue, post an error comment and end the session (see "Errors").
+- The session starts in the main clone `/home/charles/src/usdeed`. Run every command from there. Never use `cd`.
+- In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`. Push with `git -C <worktree> push origin <branch>`.
+- Never edit the main clone. All changes go in the worktree.
+- Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, and the facts it needs from the earlier steps.
 - Use the same implementer and the same reviewers for the whole session. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
+- Write multi-line comment and pull request bodies on standard input: `gh pr comment <pr> --body-file - <<'EOF' ... EOF`. Do not write temporary files.
 
 ## Agents
 
@@ -33,18 +38,31 @@ Start every agent with `subagent_type: general-purpose` and the model in this ta
 Every comment that this skill posts on GitHub starts with an HTML marker on its first line. The user cannot see it, but the skill can find it.
 
 - `<!-- claude:question -->` starts a question comment.
+- `<!-- claude:error -->` starts an error comment.
 - `<!-- claude:end -->` starts the comment that ends a session.
 
 A comment without a marker comes from the user.
+
+## Issue status
+
+GitHub issues have a built-in status. To set it, get the issue node ID with `gh issue view <number> --json id -q .id`, then run:
+
+```sh
+gh api graphql -F query=@.claude/skills/do/set-status.graphql -f issue=<issue node id> -f status=<status id>
+```
+
+The status IDs of this repository: "In progress" is `IS_kgAE`. "In review" is `IS_kgAI`.
 
 ## Procedure
 
 ### 1. Read the issue
 
-Run `gh issue view $ARGUMENTS --json number,title,body,issueType,state,labels`.
+Run `gh issue view $ARGUMENTS --json number,title,body,issueType,state`.
 
 - If the issue is not open, stop.
 - If the type is not Task or Bug, stop. Implementation work is only in Task and Bug issues (see `CLAUDE.md`).
+
+Set the issue status to "In progress" (see "Issue status"). Do this yourself, before you start an agent.
 
 Find the branch that is linked to the issue: `gh issue develop --list $ARGUMENTS`.
 
@@ -55,25 +73,22 @@ Find the branch that is linked to the issue: `gh issue develop --list $ARGUMENTS
 
 Choose a branch name: `<number>-<short-kebab-title>`. Start the git agent, and tell it to do these steps:
 
-1. Set the issue status to "In progress". GitHub issues have a built-in status, and the ID of "In progress" in this repository is `IS_kgAE`. Get the issue node ID with `gh issue view <number> --json id -q .id`, then run:
-   `gh api graphql -f query='mutation($i:ID!){setIssueStatus(input:{issueId:$i,statusId:"IS_kgAE"}){issue{number}}}' -f i=<issue node id>`.
-   To list the status IDs again, run `gh api graphql -f query='{repository(owner:"charlesfleche",name:"usdeed"){planningStatuses(first:20){nodes{id name}}}}'`.
-2. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base main`.
-3. Fetch the branch, and make the worktree: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
-4. In the worktree, make an empty commit `Start work on #<number>` with `git commit --allow-empty`, and push it.
-5. Open a draft pull request: `gh pr create --draft --base main --head <branch>`. The body contains `Closes #<number>`.
-6. Report the worktree path and the pull request number.
+1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base main`.
+2. Fetch the branch, and make the worktree: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
+3. Make an empty commit: `git -C <worktree> commit --allow-empty -m "Start work on #<number>"`. Push it: `git -C <worktree> push origin <branch>`.
+4. Open a draft pull request: `gh pr create --draft --base main --head <branch> --title "<issue title>" --body "Closes #<number>"`.
+5. Report the worktree path and the pull request number.
 
-The draft pull request exists from the start, so that questions always have a place.
+The draft pull request exists from the start, so that questions and errors always have a place.
 
 Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the worktree does not exist, tell the git agent to make it from the linked branch. Then tell it to run `git pull` in the worktree.
-2. Find the pull request: `gh pr list --head <branch> --state open --json number,labels`.
+1. If the worktree does not exist, tell the git agent to make it from the linked branch. Then tell it to run `git -C <worktree> pull`.
+2. Find the pull request: `gh pr list --head <branch> --state open --json number,labels`. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. A new pull request has no input yet: go to step 4.
 3. Read all the conversation: `gh pr view <pr> --json comments,reviews`, and the inline review comments: `gh api repos/charlesfleche/usdeed/pulls/<pr>/comments`.
-4. Find the last comment with `<!-- claude:end -->`. The new input is every comment, review, and inline comment from `charlesfleche` after it.
+4. Find the last comment with `<!-- claude:end -->` or `<!-- claude:error -->`. The new input is every comment, review, and inline comment from `charlesfleche` after it.
 5. If the pull request has the label `question`:
    - Find the question comments of the last session. Make sure that the new input answers each one.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again.
@@ -85,15 +100,15 @@ Go to step 4.
 Start the implementer. Tell it these rules:
 
 - First, call the Skill tool with `ponytail:ponytail`. The user asked for ponytail for this agent.
-- Work only in the worktree. Never edit the main clone at `/home/charles/src/usdeed`.
-- Follow `CLAUDE.md` in the worktree.
-- Configure a build directory in the worktree, build, and fix all new compiler warnings. If tests exist, run them.
-- Commit after each step that builds. Use small commits with clear messages. Do not push.
+- Follow `CLAUDE.md` in the worktree, and the rules of this skill about `cd`, `git -C`, and absolute paths.
+- Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=/home/charles/opt/OpenUSD-v26.05`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
+- Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
+- If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
 - At the end, report the commits, the open questions, what was skipped, and what was not tested.
 
-If the implementer reports questions, go to "Questions".
+If the implementer reports questions, go to "Questions". If it reports a blocking error, go to "Errors".
 
 ### 5. Reviews
 
@@ -101,7 +116,7 @@ When the implementer is done, start the two reviewers at the same time. They onl
 
 Code reviewer. Tell it these rules:
 
-- Review the diff `git diff main...HEAD` in the worktree, and read the code around it.
+- Review the diff `git -C <worktree> diff main...HEAD`, and read the code around it.
 - Challenge each choice of the implementer. Ask if a simpler change solves the issue.
 - Look for code repetition, abstractions that are not necessary, indirection, and code that the issue did not ask for. The project wants direct code that does only what is necessary.
 - Make sure that the change solves the issue, and that it keeps the patterns of the PoC.
@@ -109,7 +124,7 @@ Code reviewer. Tell it these rules:
 
 Security reviewer. Tell it these rules:
 
-- Work in the worktree.
+- Review the branch in the worktree.
 - Call the Skill tool with `security-review`, and report its findings.
 
 ### 6. Agreement loop
@@ -129,11 +144,12 @@ When no finding is open, go to step 7.
 Start the git agent, and tell it to do these steps:
 
 1. Push the branch.
-2. Update the pull request body with `gh pr edit <pr> --body-file <file>`. The body contains `Closes #<number>`, a short summary of the change, the review findings and how they were resolved, and what was not tested.
+2. Update the pull request body with `gh pr edit <pr> --body-file -`. The body contains `Closes #<number>`, a short summary of the change, the review findings and how they were resolved, and what was not tested.
 3. Give the pull request a semantic title, for example `fix: ...` or `feat: ...`, with `gh pr edit <pr> --title`.
 4. Mark the pull request as ready: `gh pr ready <pr>`.
 5. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
-6. Post the end comment: `<!-- claude:end -->` followed by one line that says the work is ready for review.
+6. Set the issue status to "In review" (see "Issue status").
+7. Post the end comment: `<!-- claude:end -->` followed by one line that says the work is ready for review.
 
 Do not merge the pull request.
 
@@ -144,8 +160,19 @@ Do this when the work needs the user's input. Collect all the questions of the s
 Start the git agent, and tell it to do these steps:
 
 1. Push the branch, so that the user can see the current work.
-2. Post one comment for each question with `gh pr comment <pr> --body-file <file>`. Each comment starts with `<!-- claude:question -->`. It gives the context, the question, and the options with a recommendation.
+2. Post one comment for each question with `gh pr comment <pr> --body-file -`. Each comment starts with `<!-- claude:question -->`. It gives the context, the question, and the options with a recommendation.
 3. Add the label `question`: `gh pr edit <pr> --add-label question`.
 4. Post the end comment: `<!-- claude:end -->` followed by one line that says the session waits for the answers.
 
 Then end the session immediately.
+
+## Errors
+
+Do this when the session cannot continue: a command is refused, a tool fails, or an agent reports a blocking error. Do not try to work around a refused permission.
+
+Post the error comment yourself, not with an agent, because the agent can be the part that fails.
+
+1. If commits exist that are not pushed, push the branch.
+2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. If no pull request exists, post it on the issue with `gh issue comment <number> --body-file -`. The comment starts with `<!-- claude:error -->`. It gives the step that failed, the command, the exact error, what is done, and what the user must do.
+
+Then end the session immediately. The next `/do` starts after the error comment.

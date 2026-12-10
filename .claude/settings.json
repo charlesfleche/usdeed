@@ -1,6 +1,11 @@
 {
   "permissions": {
+    "additionalDirectories": [
+      "/home/charles/src/usdeed-worktrees"
+    ],
     "allow": [
+      "Bash(git -C:*)",
+      "Bash(gh issue comment:*)",
       "Bash(cmake --build:*)",
       "Bash(cmake -S:*)",
       "Bash(clang-format:*)",

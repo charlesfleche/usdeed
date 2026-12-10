@@ -1,0 +1,7 @@
+mutation ($issue: ID!, $status: ID!) {
+  setIssueStatus(input: {issueId: $issue, statusId: $status}) {
+    issue {
+      number
+    }
+  }
+}
