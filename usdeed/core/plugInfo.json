@@ -4,7 +4,7 @@
             "Type": "library",
             "Name": "usdeedCore",
             "Root": ".",
-            "LibraryPath": "/home/charles/src/usdeed/build/usdeed/core/usdeedCore.so",
+            "LibraryPath": "usdeedCore.so",
             "ResourcePath": ".",
             "Info": {
                 "Types": {
