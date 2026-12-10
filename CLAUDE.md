@@ -44,7 +44,7 @@ Never push to `main`. When a pull request is closed or merged, remove its worktr
 
 ## Build
 
-The build uses CMake and an OpenUSD install. Always build against the most recent OpenUSD install in `~/opt`: the `~/opt/OpenUSD-v<version>` directory with the highest version. To find it, run `ls -d ~/opt/OpenUSD-v* | sort -V | tail -1`.
+The build uses CMake and an OpenUSD install. Always build against the most recent OpenUSD install in `~/opt`: the `~/opt/OpenUSD-v<version>` directory with the highest version. To find it, run `ls -d ~/opt/OpenUSD-v*/ | sort -V | tail -1`.
 
 Configure a new build directory:
 
