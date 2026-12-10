@@ -1,0 +1,19 @@
+query ($number: Int!) {
+  repository(owner: "charlesfleche", name: "usdeed") {
+    issue(number: $number) {
+      linkedBranches(first: 5) {
+        nodes {
+          ref {
+            name
+          }
+        }
+      }
+      closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
+        nodes {
+          number
+          headRefName
+        }
+      }
+    }
+  }
+}

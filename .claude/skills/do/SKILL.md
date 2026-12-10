@@ -38,7 +38,7 @@ Start every agent with `subagent_type: general-purpose` and the model in this ta
 Every comment that this skill posts on GitHub starts with an HTML marker on its first line. The user cannot see it, but the skill can find it.
 
 - `<!-- claude:question -->` starts a question comment.
-- `<!-- claude:error -->` starts an error comment.
+- `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`.
 - `<!-- claude:end -->` starts the comment that ends a session.
 
 A comment without a marker comes from the user.
@@ -64,10 +64,17 @@ Run `gh issue view $ARGUMENTS --json number,title,body,issueType,state`.
 
 Set the issue status to "In progress" (see "Issue status"). Do this yourself, before you start an agent.
 
-Find the branch that is linked to the issue: `gh issue develop --list $ARGUMENTS`.
+Find the work that exists for the issue:
 
-- If no branch is linked, the work is new. Go to step 2.
-- If a branch is linked, the work is in progress. Go to step 3.
+```sh
+gh api graphql -F query=@.claude/skills/do/find-work.graphql -F number=$ARGUMENTS
+```
+
+- If `closedByPullRequestsReferences` has an open pull request, the work is in progress. Its branch is `headRefName`. Go to step 3. When a pull request exists, GitHub removes the link between the issue and the branch, so `linkedBranches` is then empty.
+- Else, if `linkedBranches` has a branch, the work is in progress, but the pull request does not exist yet. Go to step 3.
+- Else, the work is new. Go to step 2.
+
+Never run `gh issue develop` for an issue that has work in progress. It fails when the branch exists.
 
 ### 2. New work: git agent
 
@@ -85,15 +92,17 @@ Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the worktree does not exist, tell the git agent to make it from the linked branch. Then tell it to run `git -C <worktree> pull`.
-2. Find the pull request: `gh pr list --head <branch> --state open --json number,labels`. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. A new pull request has no input yet: go to step 4.
+1. If the worktree does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`.
+2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. A new pull request has no input yet: go to step 4.
+   Else, read its labels: `gh pr view <pr> --json labels`.
 3. Read all the conversation: `gh pr view <pr> --json comments,reviews`, and the inline review comments: `gh api repos/charlesfleche/usdeed/pulls/<pr>/comments`.
 4. Find the last comment with `<!-- claude:end -->` or `<!-- claude:error -->`. The new input is every comment, review, and inline comment from `charlesfleche` after it.
 5. If the pull request has the label `question`:
    - Find the question comments of the last session. Make sure that the new input answers each one.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again.
    - If all the questions have an answer, tell the git agent to remove the label: `gh pr edit <pr> --remove-label question`.
-6. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment.
+6. If the pull request has the label `help wanted`, the last session stopped on an error, and the user started this session after giving the help. Tell the git agent to remove the label: `gh pr edit <pr> --remove-label "help wanted"`. If the error happens again, "Errors" adds the label again.
+7. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment.
 
 ### 4. Implementer
 
@@ -101,7 +110,7 @@ Start the implementer. Tell it these rules:
 
 - First, call the Skill tool with `ponytail:ponytail`. The user asked for ponytail for this agent.
 - Follow `CLAUDE.md` in the worktree, and the rules of this skill about `cd`, `git -C`, and absolute paths.
-- Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=/home/charles/opt/OpenUSD-v26.05`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
+- Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
@@ -174,5 +183,6 @@ Post the error comment yourself, not with an agent, because the agent can be the
 
 1. If commits exist that are not pushed, push the branch.
 2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. If no pull request exists, post it on the issue with `gh issue comment <number> --body-file -`. The comment starts with `<!-- claude:error -->`. It gives the step that failed, the command, the exact error, what is done, and what the user must do.
+3. If a pull request exists, add the label `help wanted`: `gh pr edit <pr> --add-label "help wanted"`.
 
 Then end the session immediately. The next `/do` starts after the error comment.
