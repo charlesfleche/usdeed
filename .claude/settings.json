@@ -5,6 +5,7 @@
       "/home/charles/opt"
     ],
     "allow": [
+      "Skill(security-review)",
       "Bash(git -C:*)",
       "Bash(gh issue comment:*)",
       "Bash(cmake --build:*)",
