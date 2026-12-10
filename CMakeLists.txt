@@ -63,6 +63,7 @@ set(Python3_FIND_STRATEGY LOCATION)
 
 # set(PXR_FIND_OPENSUBDIV_IN_CONFIG OFF)
 set(OpenSubdiv_DIR ${USD_ROOT}/lib/cmake/OpenSubdiv)
+set(TBB_DIR ${USD_ROOT}/lib/cmake/TBB)
 include(${USD_ROOT}/pxrConfig.cmake)
 
 find_package(glfw3 3.4 REQUIRED)
