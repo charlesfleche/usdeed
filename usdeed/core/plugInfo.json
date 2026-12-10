@@ -87,7 +87,7 @@
                       "bases": ["ed::ContextStateBase"],
                       "displayName": "StageState"
                     },
-                    "ed::UiStage": {
+                    "ed::UiState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "UiState"
                     }
