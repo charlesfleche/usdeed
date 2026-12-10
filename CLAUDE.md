@@ -27,6 +27,8 @@ Use the Opus model to write a plan. Use the Haiku model to create the Task issue
 
 Do implementation work only in Task and Bug issues. A Feature issue holds the plan and its sub-issues, not code.
 
+The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`).
+
 ### Branches and worktrees
 
 Never work in the main clone at `/home/charles/src/usdeed`. The maintainer uses it for experiments, and it must stay clean.
