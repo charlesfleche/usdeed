@@ -36,6 +36,12 @@ add_library(usdeedCore
   context/ui.cpp
 )
 
+# Copy plugInfo.json next to usdeedCore.so: its LibraryPath is relative.
+file(GENERATE
+  OUTPUT $<TARGET_FILE_DIR:usdeedCore>/plugInfo.json
+  INPUT ${CMAKE_CURRENT_SOURCE_DIR}/plugInfo.json
+)
+
 set_target_properties(usdeedCore
 PROPERTIES
   PREFIX ""
