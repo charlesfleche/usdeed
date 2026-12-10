@@ -113,6 +113,7 @@ Start the implementer. Tell it these rules:
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
+- Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
 - At the end, report the commits, the open questions, what was skipped, and what was not tested.
@@ -141,9 +142,10 @@ Security reviewer. Tell it these rules:
 
 The implementer and the reviewers work until they agree.
 
-1. Send all the open findings to the implementer with SendMessage. The implementer fixes each finding that it agrees with and commits. For each other finding, it explains why it does not agree.
-2. Send the implementer's answer to the reviewer of each finding with SendMessage. The reviewer marks each finding as resolved, or explains why it is still open.
-3. If findings are still open, do step 1 again.
+1. Sort the findings. A finding is out of scope if it is outside the issue, and the issue can be done without its fix (see "Scope" in `CLAUDE.md`). Problems outside the issue that the implementer reported are out of scope too. Do not send these to the implementer. Collect them for "Out-of-scope findings" in step 7.
+2. Send all the open findings in scope to the implementer with SendMessage. The implementer fixes each finding that it agrees with and commits. For each other finding, it explains why it does not agree.
+3. Send the implementer's answer to the reviewer of each finding with SendMessage. The reviewer marks each finding as resolved, or explains why it is still open.
+4. If findings in scope are still open, do step 2 again.
 
 The implementer and the reviewers do not agree on a finding if it is still open after three rounds. Make each such finding a question. The question gives the two positions in short form. Go to "Questions".
 
@@ -154,12 +156,14 @@ When no finding is open, go to step 7.
 Start the git agent, and tell it to do these steps:
 
 1. Push the branch.
-2. Update the pull request body with `gh pr edit <pr> --body-file -`. The body contains `Closes #<number>`, a short summary of the change, the review findings and how they were resolved, and what was not tested.
-3. Give the pull request a semantic title, for example `fix: ...` or `feat: ...`, with `gh pr edit <pr> --title`.
-4. Mark the pull request as ready: `gh pr ready <pr>`.
-5. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
-6. Set the issue status to "In review" (see "Issue status").
-7. Post the end comment: `<!-- claude:end -->` followed by one line that says the work is ready for review.
+2. For each out-of-scope finding, create a Bug issue. It stays in the backlog, which is the default status of a new issue. The body gives the file, the line, the problem, and the pull request where it was found:
+   `gh api graphql -F query=@.claude/skills/do/create-issue.graphql -f title=<title> -f type=IT_kwDOACccGs4Cj7YE -F body=@- <<'EOF' ... EOF`
+3. Update the pull request body with `gh pr edit <pr> --body-file -`. The body contains `Closes #<number>`, a short summary of the change, the review findings and how they were resolved, the new issues of the out-of-scope findings, and what was not tested.
+4. Give the pull request a semantic title, for example `fix: ...` or `feat: ...`, with `gh pr edit <pr> --title`.
+5. Mark the pull request as ready: `gh pr ready <pr>`.
+6. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
+7. Set the issue status to "In review" (see "Issue status").
+8. Post the end comment: `<!-- claude:end -->` followed by one line that says the work is ready for review.
 
 Do not merge the pull request.
 
