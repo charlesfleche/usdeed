@@ -16,6 +16,8 @@ Implement GitHub issue #$ARGUMENTS. You are the orchestrator. You start the agen
 - When the session cannot continue, post an error comment and end the session (see "Errors").
 - The session starts in the main clone `/home/charles/src/usdeed`. Run every command from there. Never use `cd`.
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`. Push with `git -C <worktree> push origin <branch>`.
+- Write every path in full in each command. Never use shell variables (`W=...`, `$W`), and run one command per Bash call, without `;` or `&&`. Claude Code cannot check a path that comes from a variable, so such a command needs approval, and nobody can give it.
+- Edit files with the Edit tool, not with `sed` or a script.
 - Never edit the main clone. All changes go in the worktree.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, and the facts it needs from the earlier steps.
 - Use the same implementer and the same reviewers for the whole session. Continue them with SendMessage. Do not start new ones.
