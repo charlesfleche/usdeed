@@ -41,10 +41,10 @@
 
                     # Actions
 
-                    #"ed:CylinderAction": {
-                    #  "bases": ["ed::ActionBase"],
-                    #  "displayName": "Add cylinders"
-                    #},
+                    "ed::CylinderAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Add cylinders"
+                    },
 
                     # Commands
 
