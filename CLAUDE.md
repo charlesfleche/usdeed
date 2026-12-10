@@ -114,6 +114,5 @@ A `Context` holds the editor state (stage, selection, UI, command stack). `Conte
 
 Issue #4 (PoC cleanup) tracks the fixes.
 
-- `usdeed/bin/main.cpp` and `usdeed/core/plugInfo.json` contain absolute paths under `/home/charles/src/usdeed`. A build in another directory does not find the plugin.
 - The commands in `usdeed/core/command/` are not in `usdeed/core/CMakeLists.txt`. The README lists the split between action and command as work in progress.
 - The compiler warnings are on, but `-Werror` is off.
