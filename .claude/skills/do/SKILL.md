@@ -133,8 +133,9 @@ Code reviewer. Tell it these rules:
 
 Security reviewer. Tell it these rules:
 
-- Review the branch in the worktree.
-- Call the Skill tool with `security-review`, and report its findings.
+- Call the Skill tool with `security-review`, and follow its method.
+- The skill runs git in the main clone, not in the worktree. Ignore its git status, file list, commit list, and diff. Use the worktree instead: `git -C <worktree> diff main...HEAD` and `git -C <worktree> log --oneline main..HEAD`.
+- Report each finding with the file, the line, and the problem, or say clearly that there are no findings.
 
 ### 6. Agreement loop
 
