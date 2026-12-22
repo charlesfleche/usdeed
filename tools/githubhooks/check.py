@@ -41,11 +41,31 @@ elif "PULLS_FILE" in os.environ:
     stdin = sys.stdin.read() if "--body-file" in args else ""
     with open(f"{{file}}.calls", "a") as calls:
         print(json.dumps([*args, stdin]), file=calls)
-    if args[0] == "api":
+    if args[0] == "api" and "/compare/" in args[1]:
+        base, sha = args[1].split("/compare/")[1].split("...")
+        mine = next((p["commits"][:p["commits"].index(sha) + 1]
+                     for p in pulls.values() if sha in p.get("commits", [])), [sha])
+        merged = [c for p in pulls.values()
+                  if p["state"] == "MERGED" and p["baseRefName"] == base
+                  for c in p.get("commits", [])]
+        print(json.dumps([{{"commits": [{{"sha": c}}]}} for c in mine if c not in merged]))
+    elif args[0] == "api":
         parts = args[1].split("/")
         pr = pulls[parts[4]]
         inline = parts[-1] == "comments"
         print(json.dumps(pr.get("comments", []) if inline else [pr["reviews"]]))
+    elif args[1] == "list":
+        base = args[args.index("--base") + 1]
+        print(json.dumps([
+            {{"number": int(n), "headRefOid": p["headRefOid"],
+              "isCrossRepository": p["isCrossRepository"],
+              "title": "", "comments": p.get("thread", [])}}
+            for n, p in pulls.items()
+            if p["state"] == "OPEN" and p["baseRefName"] == base]))
+    elif args[1] == "comment":
+        pulls[args[2]].setdefault("thread", []).append(
+            {{"author": {{"login": "charlesfleche-bot"}}, "body": stdin}})
+        file.write_text(json.dumps(pulls))
     elif args[1] == "view":
         print(json.dumps(pulls[args[2]]))
     elif args[1] == "merge":
@@ -70,9 +90,12 @@ import json, os, subprocess, sys
 from pathlib import Path
 number = sys.argv[2].split()[1]
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+pulls = Path(os.environ.get("PULLS_FILE", "/nowhere"))
+pulls = json.loads(pulls.read_text()) if pulls.exists() else {}
+merged = sorted(n for n, p in pulls.items() if p["state"] == "MERGED")
 with open(os.environ["CALLS"], "a") as calls:
     print(json.dumps({"number": number, "args": sys.argv[1:], "cwd": os.getcwd(),
-        "head": head, "background": os.environ.get("USDEED_BACKGROUND"),
+        "head": head, "merged": merged, "background": os.environ.get("USDEED_BACKGROUND"),
         "secret": "USDEED_HOOK_SECRET" in os.environ}), file=calls)
 once = Path(os.environ["CALLS"] + ".once")
 if number == "3" and not once.exists():
@@ -405,6 +428,70 @@ def check_merges(tmp, env):
     assert not (tmp / "merge" / "tree").exists(), output
 
 
+def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot"):
+    """A pull request to a Feature branch, approved at its last commit."""
+    pr = pr_data("dev/6-x/8-y", base="dev/6-x/main", state=state,
+                 head=commits[-1], commits=list(commits))
+    pr["reviews"][0]["commit_id"] = commits[-1]
+    if waits:
+        pr["thread"] = [{"author": {"login": author},
+                         "body": f"<!-- claude:waiting {waits} -->\nNot merged"}]
+    return pr
+
+
+def merged_numbers(tmp):
+    lines = (tmp / "pulls.calls").read_text().splitlines()
+    return [c[2] for c in map(json.loads, lines) if c[:2] == ["pr", "merge"]]
+
+
+def check_dependencies(tmp, env):
+    def pulls(tmp, clone):
+        # 21 started from 20 at "a1". 20 got "a2" later. 19 is from a fork.
+        fork = task_pr("a1")
+        fork["isCrossRepository"] = True
+        return {"19": fork, "20": task_pr("a1", "a2"), "21": task_pr("a1", "b1"),
+                "22": task_pr("c1"), "23": task_pr("d1")}
+
+    code, output, calls, _ = check_run(
+        tmp / "wait", env, ["merge-21"], prepare=pulls)
+    assert code == 0 and not calls and not merged_numbers(tmp / "wait"), output
+    comment = gh_calls(tmp / "wait", "comment")["21"][-1]
+    assert comment.startswith("<!-- claude:waiting 20 -->"), comment
+    assert "Approve #20 first" in comment, comment
+
+    # The dependent first: it merges after 20, before the session of the Feature.
+    code, output, calls, _ = check_run(
+        tmp / "order", env, ["merge-21", "merge-20"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "order") == ["20", "21"], output
+    assert [(c["number"], c["merged"]) for c in calls] == [("6", ["20", "21"])], output
+
+    code, output, _, _ = check_run(
+        tmp / "independent", env, ["merge-23", "merge-22"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "independent") == ["23", "22"], output
+    assert not gh_calls(tmp / "independent", "comment"), output
+
+    # By hand: enqueue.py queues "remove-20" and "6", a session can be older.
+    code, output, calls, _ = check_run(
+        tmp / "hand", env, ["5", "remove-20", "6"], prepare=lambda *_: {
+            "20": task_pr("a1", state="MERGED"),
+            "21": task_pr("a1", "b1", waits=20)})
+    assert code == 0 and merged_numbers(tmp / "hand") == ["21"], output
+    assert [(c["number"], c["merged"]) for c in calls] == [
+        ("5", ["20", "21"]), ("6", ["20", "21"])], output
+
+    def stale(tmp, clone):
+        pushed = task_pr("a1", "b1", waits=20)
+        pushed["headRefOid"] = "b2"
+        return {"20": task_pr("a1", state="MERGED"), "21": pushed,
+                "22": task_pr("c1", waits=20, author="stranger"),
+                "23": task_pr("d1", state="CLOSED"),
+                "24": task_pr("d1", "e1", waits=23)}
+
+    code, output, _, _ = check_run(
+        tmp / "stale", env, ["remove-20", "remove-23"], prepare=stale)
+    assert code == 0 and not merged_numbers(tmp / "stale"), output
+
+
 def check_worktrees(tmp, env):
     names = ["clean", "untracked", "modified", "ahead", "open"]
 
@@ -445,7 +532,8 @@ def main():
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_new_event,
-                      check_refusals, check_merges, check_worktrees]
+                      check_refusals, check_merges, check_dependencies,
+                      check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")
