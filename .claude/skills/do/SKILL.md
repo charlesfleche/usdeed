@@ -89,7 +89,7 @@ gh pr view <pr> --json comments --jq '.comments[] | select(.author.login | IN("c
 Read the reviews of the pull request (`<kind>` is `reviews`), and the inline review comments (`<kind>` is `comments`):
 
 ```sh
-gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, state, path, line, body}'
+gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, node_id, state, path, line, body}'
 ```
 
 The new input is each comment, review, and inline comment that:
@@ -97,6 +97,14 @@ The new input is each comment, review, and inline comment that:
 - is from `charlesfleche`, and does not start with `<!-- claude:`,
 - has no id in the first line of a `claude:question`, `claude:reply`, or `claude:end` comment,
 - asks for something or answers something. A review with an empty body never counts, whatever its state, but its inline comments do. A comment such as "thanks" does not count.
+
+If a comment, a review with a body, or an inline comment meets the first two conditions but not the last one, it gets no answer. Give it a thumbs up, so that the user knows that it was read:
+
+```sh
+gh api graphql -F query=@.claude/skills/do/add-thumbs-up.graphql -f subject=<id>
+```
+
+`<id>` is the `id` of a comment, or the `node_id` of a review or an inline comment. Do this yourself. It does not matter if the thumbs up exists already.
 
 #### Reply or work
 
