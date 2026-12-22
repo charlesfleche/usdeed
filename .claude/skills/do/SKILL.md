@@ -16,9 +16,9 @@ For an implementation, you are the orchestrator. You start the agents below with
 - The session is usually not interactive. Nobody answers in the terminal, and nobody approves permission prompts. Never wait for an answer from the user.
 - The user answers only on GitHub. When the work needs the user's input, post the questions on the pull request and end the session (see "Questions"). A webhook starts `/do` again later, and the work resumes.
 - When the session cannot continue, post an error comment and end the session (see "Errors").
-- The session starts in the main clone `/home/charles/src/usdeed`. Run every command from there. Never use `cd`.
+- The session starts in the session clone: the main clone `/home/charles/src/usdeed`, or the separate clone of the background sessions. Run every command from there. Never use `cd`.
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`. Push with `git -C <worktree> push origin <branch>`.
-- Never edit the main clone. All changes go in the worktree.
+- Never edit the session clone or the main clone. All changes go in the worktree.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, and the facts it needs from the earlier steps.
 - Use the same implementer and the same reviewers for all the work on one issue. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
@@ -99,7 +99,7 @@ Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the worktree does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`.
+1. If the worktree does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> fetch origin` and `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`.
 2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. A new pull request has no input yet: go to step 4.
    Else, read its labels: `gh pr view <pr> --json labels`.
 3. Read all the conversation: `gh pr view <pr> --json comments,reviews`, and the inline review comments: `gh api repos/charlesfleche/usdeed/pulls/<pr>/comments`.
