@@ -106,7 +106,7 @@ The app opens a GLFW window. It needs a display.
 
 clang-tidy and cppcheck check `usdeed/base` and `usdeed/bin`. All their findings are errors.
 
-clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp`, and each `.cpp` that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files.
+clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp`, and each `.cpp` that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files. A new OpenUSD install or a new clang-tidy does not: after such an upgrade, run the `run-clang-tidy` command below. The selection needs `clang-scan-deps`, from the `clang-tools` package.
 
 To run clang-tidy by hand on all the files, configure the `clang` preset, then run:
 

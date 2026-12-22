@@ -24,7 +24,6 @@
 # msc32-c: cert-msc51-cpp
 # msc54-cpp, sig30-c: bugprone-signal-handler
 # oop11-cpp: performance-move-constructor-init
-# oop54-cpp: bugprone-unhandled-self-assignment
 # pos44-c: bugprone-bad-signal-to-kill-thread
 # pos47-c: concurrency-thread-canceltype-asynchronous
 # str34-c: bugprone-signed-char-misuse
@@ -61,7 +60,6 @@ Checks: >
   -cert-msc33-c,
   -cert-msc54-cpp,
   -cert-oop11-cpp,
-  -cert-oop54-cpp,
   -cert-pos44-c,
   -cert-pos47-c,
   -cert-sig30-c,
@@ -71,8 +69,8 @@ HeaderFilterRegex: '/usdeed/(base|bin|core)/|/usdeed/ed\.h'
 CheckOptions:
   # A class with deleted copy operations has no implicit move operations.
   cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
-  # System and PanelBase, the base classes of extension points, only have a
-  # virtual default destructor.
+  # Base classes, such as System, PanelBase, and BaseNotice, and ContextNotice
+  # only have a virtual default destructor.
   cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   # These macros define types and members: no template can do this.
   cppcoreguidelines-macro-usage.AllowedRegexp: '^(REGISTER_[A-Z_]+|ED_DISABLE_COPY_AND_ASSIGN)$'

@@ -35,30 +35,48 @@ change_base() {
 
 # The .cpp files that the change affects: the changed ones, and those that
 # include a changed header, directly or not. All of them if there is no base,
-# or if the change is about how the files are checked or compiled.
+# or if the change is about how the files are checked or compiled. A .cpp that
+# is not in the CMake build is affected only when it changes itself.
 affected_sources() {
-  local base changed all headers names includers file
-  all=$(git ls-files --cached --others --exclude-standard -- "${tidy_sources[@]}") ||
+  local base changed all tidy scan deps root includers file
+  # quotePath: else git quotes a name that is not ASCII, and it is skipped.
+  local git=(git -c core.quotePath=false)
+  all=$("${git[@]}" ls-files --cached --others --exclude-standard -- "${tidy_sources[@]}") ||
     return 1
   if base=$(change_base); then
-    changed=$(git diff --name-only --no-renames "$base" &&
-      git ls-files --others --exclude-standard) || return 1
+    changed=$("${git[@]}" diff --name-only --no-renames "$base" &&
+      "${git[@]}" ls-files --others --exclude-standard) || return 1
   fi
   if [[ -z $base ]] ||
     grep -qxE '\.clang-tidy|tools/check\.sh|CMakePresets\.json|(.*/)?CMakeLists\.txt' <<<"$changed"; then
     changed=$all
   fi
-  headers=$(grep '\.h$' <<<"$changed")
-  while [[ -n $headers ]]; do
-    # An include can name each end of the path: a/b/c.h, b/c.h, or c.h.
-    names=$(awk -F/ '{ n = $NF; print n; for (i = NF - 1; i; i--) { n = $i "/" n; print n } }' <<<"$headers" |
-      sed 's/\./\\./g' | paste -sd '|')
-    includers=$(git grep --untracked -lE \
-      "^[[:space:]]*#[[:space:]]*include[[:space:]]*[\"<]($names)[\">]" -- usdeed)
-    # Only the headers that are new: each one is looked up once.
-    headers=$(grep '\.h$' <<<"$includers" | grep -vxF -f <(echo "$changed"))
-    changed+=$'\n'$includers
-  done
+
+  # The clang-scan-deps of the same LLVM install as clang-tidy.
+  tidy=$(command -v clang-tidy) && tidy=$(readlink -f "$tidy")
+  scan=${tidy%/*}/clang-scan-deps
+  if [[ ! -x $scan ]]; then
+    echo "check.sh: no clang-scan-deps next to clang-tidy. Install clang-tools." >&2
+    return 1
+  fi
+  # One make rule for each .cpp of the build: the .cpp, then all its headers.
+  deps=$("$scan" -compilation-database build/clang/compile_commands.json) ||
+    return 1
+  # Make the project paths relative, as git prints them.
+  root=${PWD// /\\ }/
+  deps=${deps//"$root"/}
+  includers=$(CHANGED=$changed awk '
+    BEGIN { n = split(ENVIRON["CHANGED"], c, "\n"); for (i = 1; i <= n; i++) if (c[i] ~ /\.h$/) header[c[i]] }
+    /^[^ ]/ { main = "" }
+    {
+      for (i = 1; i <= NF; i++) {
+        if ($i == "\\" || $i ~ /:$/) continue
+        if (main == "") main = $i
+        if ($i in header) print main
+      }
+    }' <<<"$deps") || return 1
+  changed+=$'\n'$includers
+
   while read -r file; do
     if [[ -f $file ]] && grep -qxF -- "$file" <<<"$changed"; then
       echo "$file"
@@ -81,7 +99,7 @@ check_tidy() {
 check_cppcheck() {
   cppcheck --project="$PWD/build/clang/compile_commands.json" \
     --file-filter="$PWD/usdeed/base/*" --file-filter="$PWD/usdeed/bin/*" \
-    --enable=warning,style,performance,portability --std=c++20 \
+    --enable=warning,style,performance,portability \
     --inline-suppr --error-exitcode=1 --quiet -j "$(nproc)" \
     -DPXR_NAMESPACE_OPEN_SCOPE= -DPXR_NAMESPACE_CLOSE_SCOPE= \
     -DPXR_NAMESPACE_USING_DIRECTIVE=
