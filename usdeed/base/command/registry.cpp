@@ -1,6 +1,7 @@
 #include "usdeed/base/command/registry.h"
 
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/instantiateSingleton.h>
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
