@@ -1,4 +1,3 @@
-// #include "usdeed/core/command/select.h"
 // #include "usdeed/core/context/command.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
@@ -35,15 +34,8 @@ void HierarchyPanel::Draw(Context &ctx) {
 
       bool selected = query.IsPathIncluded(prim.GetPath());
       ImGui::TableNextColumn();
-      if (ImGui::Selectable(prim.GetPath().GetText(), selected,
-                            ImGuiSelectableFlags_SpanAllColumns)) {
-        // auto command = CreateNewCommand<SelectCommand>();
-        // TF_AXIOM(command);
-        // command->SetPrim(prim);
-        // command->SetAction(selected ? SelectCommand::Action::Deselect
-        //                             : SelectCommand::Action::Select);
-        // ExecuteCommand(ctx, std::move(command));
-      }
+      ImGui::Selectable(prim.GetPath().GetText(), selected,
+                        ImGuiSelectableFlags_SpanAllColumns);
 
       ImGui::TableNextColumn();
       ImGui::Text("%s", prim.GetTypeName().GetText());
