@@ -162,7 +162,8 @@ def merge(number, queue):
         first = other["number"]
         print(f"#{number}: not merged: it waits for #{first}")
         todo = (f"is not merged. Approve #{first} first" if other["state"] == "OPEN"
-                else "was closed without a merge. To merge this pull request,"
+                else "was closed without a merge. `/do` removes these commits, and"
+                     " this pull request then needs a new approval. To keep them,"
                      f" reopen #{first} and approve it")
         gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
             f"{waiting_marker(first)}\nNot merged: this pull request has commits of"
