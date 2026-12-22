@@ -73,7 +73,7 @@ The presets `gcc` and `clang` (with the coverage of LLVM) of `CMakePresets.json`
 ```sh
 export USD_ROOT=<most recent OpenUSD install>
 cmake --preset gcc
-cmake --build --preset gcc -j$(nproc)
+cmake --build build/gcc -j$(nproc)
 ```
 
 Without a preset, configure a new build directory:
