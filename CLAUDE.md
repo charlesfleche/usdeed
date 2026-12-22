@@ -110,6 +110,8 @@ The `pre-push` hook `tools/githooks/pre-push` refuses a push when a check fails.
 git config core.hooksPath tools/githooks
 ```
 
+**Warning:** with this setting, a branch brings its own hooks, and git runs them on a checkout. Never check out the branch of a stranger in this clone or its worktrees. Read it on GitHub, or in a clone without the setting.
+
 The path is relative to the worktree: a branch without `tools/githooks` has no hook, and git says nothing.
 
 The hook skips a push that changes only `docs/`, `*.md`, or `.claude`. It refuses changes that are not committed, and a pushed commit that is not `HEAD`. It does not run the checks again for the commit in `build/checked-commit`. So you can run `tools/check.sh` first, and then push.

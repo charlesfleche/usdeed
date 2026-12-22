@@ -153,9 +153,12 @@ Turn on the `pre-push` hook once for each clone. It then runs the checks before 
 git config core.hooksPath tools/githooks
 ```
 
+**Warning:** with this setting, a branch brings its own hooks, and git runs them on a checkout. Never check out the branch of a stranger in this clone or its worktrees. Read it on GitHub, or in a clone without the setting.
+
 Only `/do` may skip the hook with `git push --no-verify`, after 3 failed attempts to fix the checks.
 
 ## Dependencies
 
 - cmake
+- clang
 - clang-format

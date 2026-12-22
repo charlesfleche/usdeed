@@ -171,7 +171,7 @@ Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the folder `<worktree>` does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`.
+1. If the folder `<worktree>` does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`. If the hook refuses this push, continue: the implementer fixes it in step 4.
 2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. Then go to step 4.
    Else, read its labels and its state: `gh pr view <pr> --json labels,isDraft`.
 3. Read the conversation (see "Read the conversation").
@@ -373,7 +373,7 @@ After 3 failed attempts:
 1. Tell the git agent to push without the hook: `git -C <worktree> push --no-verify origin <branch>`. For a push after a rebase, add `--force-with-lease`.
 2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. It starts with `<!-- claude:question -->`. It gives the check that fails, its output, and what was tried.
 3. Add the label `question`: `gh pr edit <pr> --add-label question`.
-4. If the pull request is not a draft, make it one: `gh pr ready <pr> --undo`. The hook does not merge a draft.
+4. If the pull request is not a draft, make it one: `gh pr ready <pr> --undo`. `run.py` does not merge a draft.
 5. Post the end comment (see "Handoff"). It says that the work waits for the answer.
 
 Then end the session. In a Feature, continue with the Tasks that do not depend on this one, and end the session after them.
@@ -425,9 +425,11 @@ Tell the git agent to do these steps:
 
 Do this when the work needs the user's input. Collect all the questions about the issue first, then post them together.
 
+If the hook refuses the push of step 1 for a failed check, do the 3 attempts of "Failed checks" first, also for unfinished work. If they fail, the push of step 1 uses `--no-verify`, and step 2 also posts the comment about the check. Then, if the pull request is not a draft, make it one: `gh pr ready <pr> --undo`. Add the label and post the end comment only once.
+
 Start the git agent, and tell it to do these steps:
 
-1. Push the branch, so that the user can see the current work. If a check fails, "Failed checks" applies, also to unfinished work: do its 3 attempts and its steps, and post your questions too.
+1. Push the branch, so that the user can see the current work.
 2. Post one comment for each question with `gh pr comment <pr> --body-file -`. Each comment starts with `<!-- claude:question -->`. It gives the context, the question, and the options with a recommendation.
 3. Add the label `question`: `gh pr edit <pr> --add-label question`.
 4. Post the end comment (see "Handoff"). It says that the work waits for the answers.
