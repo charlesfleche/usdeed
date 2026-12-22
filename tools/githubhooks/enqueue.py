@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Change a GitHub event into a file named after an issue, in the queue folder.
+"""Change a GitHub event into files in the queue folder.
+
+A file is named after an issue (`<issue>`), or after work on a pull request
+(`merge-<pr>`, `remove-<pr>` for its worktree).
 
 hooks.json already checked the signature, the sender, the event and the action.
 The output goes to the webhook log and to the delivery page of GitHub: never
@@ -15,6 +18,8 @@ from pathlib import Path
 
 REPO = "charlesfleche/usdeed"
 TODO = 3  # Match the id: the name can change, other statuses can share the category.
+FEATURE_BRANCH = r"dev/([0-9]+)-[^/]+/main"
+TASK_BRANCH = r"dev/([0-9]+)-[^/]+/([0-9]+)-[^/]+"
 
 
 def ignore(reason):
@@ -22,19 +27,18 @@ def ignore(reason):
     sys.exit(0)
 
 
-def from_branch(pr, branch, merged=False):
-    """The issue of a pull request, from its branch name."""
-    if m := re.fullmatch(r"dev/([0-9]+)-[^/]+/main", branch):
-        if not merged:
-            return m[1]
-    elif m := re.fullmatch(r"dev/([0-9]+)-[^/]+/([0-9]+)-[^/]+", branch):
-        return m[1] if merged else m[2]
-    elif m := re.fullmatch(r"([0-9]+)-[^/]+", branch):
-        if not merged:
-            return m[1]
-    else:
+def issue_of(branch):
+    """The issue of a pull request, from its branch name. None if no pattern fits."""
+    m = re.fullmatch(FEATURE_BRANCH, branch) or re.fullmatch(
+        r"(?:dev/[0-9]+-[^/]+/)?([0-9]+)-[^/]+", branch)
+    return m and int(m[1])
+
+
+def from_branch(pr, branch):
+    issue = issue_of(branch)
+    if issue is None:
         ignore(f"the branch of pull request #{pr} matches no pattern")
-    ignore(f"the merge of pull request #{pr} is not the merge of a Task")
+    return issue
 
 
 def own_branch(payload):
@@ -51,20 +55,20 @@ def check_marker(body):
         ignore("Claude wrote this text")
 
 
-def issue_number(event, payload):
+def entries(event, payload):
     if event == "issues":
         status = payload.get("status")
         if not isinstance(status, dict) or not isinstance(status.get("id"), int):
             sys.exit("error: the status_changed payload has no integer status.id")
         if status["id"] != TODO:
             ignore("the new status is not Todo")
-        return payload["issue"]["number"]
+        return [int(payload["issue"]["number"])]
 
     if event == "issue_comment":
         check_marker(payload["comment"]["body"])
         issue = payload["issue"]
         if "pull_request" not in issue:
-            return issue["number"]
+            return [int(issue["number"])]
         number = int(issue["number"])
         # The timeout is below the 10 s that GitHub waits, so a failure shows there.
         pr = json.loads(
@@ -76,32 +80,42 @@ def issue_number(event, payload):
         )
         if pr["isCrossRepository"]:
             ignore(f"pull request #{number} comes from a fork")
-        return from_branch(number, pr["headRefName"])
+        return [from_branch(number, pr["headRefName"])]
 
     pr = payload["pull_request"]
     number = int(pr["number"])
     if event == "pull_request_review":
         check_marker(payload["review"]["body"])
-        return from_branch(number, own_branch(payload))
+        branch = own_branch(payload)
+        if payload["review"]["state"] != "approved":
+            return [from_branch(number, branch)]
+        if pr["draft"]:
+            ignore(f"pull request #{number} is a draft")
+        base = pr["base"]["ref"]
+        if base != "main" and not re.fullmatch(FEATURE_BRANCH, base):
+            ignore(f"pull request #{number} has a base that the hook does not merge into")
+        return [f"merge-{number}"]
 
     if event == "pull_request":
-        if pr["merged"] is not True:
-            ignore(f"pull request #{number} is closed without a merge")
-        if pr["base"]["ref"] == "main":
-            ignore(f"pull request #{number} is merged into main")
-        return from_branch(number, own_branch(payload), merged=True)
+        task = re.fullmatch(TASK_BRANCH, own_branch(payload))
+        names = [f"remove-{number}"]
+        # A merge by hand. run.py does this itself for its own merges.
+        if task and pr["merged"] is True and pr["base"]["ref"] != "main":
+            names.append(int(task[1]))
+        return names
 
     ignore("unknown event")
 
 
 def main():
     payload = json.loads(Path(os.environ["USDEED_HOOK_PAYLOAD"]).read_bytes())
-    number = int(issue_number(os.environ["USDEED_HOOK_EVENT"], payload))
+    names = entries(os.environ["USDEED_HOOK_EVENT"], payload)
     queue = Path(os.environ["USDEED_HOOK_QUEUE"])
     queue.mkdir(parents=True, exist_ok=True)
-    # An empty file: its creation is atomic, and leaves no temporary file.
-    (queue / str(number)).touch()
-    print(f"queued #{number}")
+    for name in names:
+        # An empty file: its creation is atomic, and leaves no temporary file.
+        (queue / str(name)).touch()
+        print(f"queued #{name}" if isinstance(name, int) else f"queued {name}")
 
 
 if __name__ == "__main__":

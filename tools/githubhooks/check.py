@@ -30,8 +30,28 @@ PULLS = {
 
 FAKE_GH = f"""#!/usr/bin/python3
 import json, os, sys, time
-if sys.argv[1] == "api":
+from pathlib import Path
+args = sys.argv[1:]
+if args[:2] == ["api", "user"]:
     print(os.environ["GH_TOKEN"].removeprefix("token-of-"))
+elif "PULLS_FILE" in os.environ:
+    file = Path(os.environ["PULLS_FILE"])
+    pulls = json.loads(file.read_text())
+    stdin = sys.stdin.read() if "--body-file" in args else ""
+    with open(f"{{file}}.calls", "a") as calls:
+        print(json.dumps([*args, stdin]), file=calls)
+    if args[0] == "api":
+        parts = args[1].split("/")
+        pr = pulls[parts[4]]
+        inline = parts[-1] == "comments"
+        print(json.dumps(pr.get("comments", []) if inline else [pr["reviews"]]))
+    elif args[1] == "view":
+        print(json.dumps(pulls[args[2]]))
+    elif args[1] == "merge":
+        if pulls[args[2]].get("fail"):
+            sys.exit("fake gh: Pull request is not mergeable")
+        pulls[args[2]]["state"] = "MERGED"
+        file.write_text(json.dumps(pulls))
 else:
     pulls = {PULLS!r}
     number = int(sys.argv[3])
@@ -116,13 +136,15 @@ def comment(number, body=CANARY, pull=False, **kwargs):
         "created", issue=issue, comment={"body": body}, **kwargs)
 
 
-def pull(number, branch, repo=REPO, base="dev/3-x/main", merged=None, body=None):
-    pr = {"number": number, "merged": merged, "base": {"ref": base},
+def pull(number, branch, repo=REPO, base="dev/3-x/main", merged=None, body=None,
+         state="commented", draft=False):
+    pr = {"number": number, "merged": merged, "base": {"ref": base}, "draft": draft,
           "body": CANARY * 5000,  # larger than one argument of a command can be
           "head": {"ref": branch, "repo": repo and {"full_name": repo}}}
     if merged is None:
         return "pull_request_review", payload(
-            "submitted", pull_request=pr, review={"body": body})
+            "submitted", pull_request=pr,
+            review={"body": body, "state": state})
     return "pull_request", payload("closed", pull_request=pr)
 
 
@@ -154,16 +176,33 @@ EVENTS = [
      200, "Claude wrote"),
     ("review on fork PR", pull(304, "dev/67-x/main", repo=FORK), 200, "from a fork"),
     ("review, deleted fork", pull(305, "68-x", repo=None), 200, "from a fork"),
+    ("changes requested", pull(311, "83-x", state="changes_requested"),
+     200, "queued #83"),
+    ("approval", pull(312, "dev/3-x/84-y", state="approved"),
+     200, "queued merge-312"),
+    ("approval, main", pull(313, "patch-1", base="main", state="approved"),
+     200, "queued merge-313"),
+    ("Claude approval",
+     pull(314, "85-x", base="main", state="approved", body="<!-- claude:end -->"),
+     200, "Claude wrote"),
+    ("approval, draft",
+     pull(315, "86-x", base="main", state="approved", draft=True), 200, "is a draft"),
+    ("approval, fork",
+     pull(316, "87-x", base="main", state="approved", repo=FORK), 200, "from a fork"),
+    ("approval, other base",
+     pull(317, "88-x", base="dev/3-x/8-y", state="approved"), 200, "does not merge"),
     ("Task merged", pull(306, "dev/4-x/69-y", merged=True), 200, "queued #4"),
     ("closed, not merged", pull(307, "dev/70-x/71-y", merged=False),
-     200, "without a merge"),
+     200, "queued remove-307"),
     ("Feature merged", pull(308, "dev/72-x/main", base="main", merged=True),
-     200, "into main"),
-    ("Bug merged", pull(309, "73-fix", base="main", merged=True), 200, "into main"),
+     200, "queued remove-308"),
+    ("Bug merged", pull(309, "73-fix", base="main", merged=True),
+     200, "queued remove-309"),
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4"}
+QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "83", "merge-312",
+          "merge-313", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
 def check_hook(tmp, env):
@@ -207,12 +246,14 @@ def git(*args):
 
 
 def check_run(tmp, env, numbers, token="token-of-charlesfleche-bot",
-              diverged=False, strange=False):
+              diverged=False, strange=False, prepare=None):
     """Run run.py on a new queue and a clone that is one commit behind."""
     tmp.mkdir()
     origin, clone, queue = tmp / "origin", tmp / "clone", tmp / "queue"
     git("init", "-qb", "main", str(origin))
-    git("-C", str(origin), "commit", "-qm", "1", "--allow-empty")
+    (origin / ".gitignore").write_text("build/\n")
+    git("-C", str(origin), "add", ".gitignore")
+    git("-C", str(origin), "commit", "-qm", "1")
     git("clone", "-q", str(origin), str(clone))
     git("-C", str(origin), "commit", "-qm", "2", "--allow-empty")
     if diverged:
@@ -228,6 +269,9 @@ def check_run(tmp, env, numbers, token="token-of-charlesfleche-bot",
     env = {**env, "USDEED_HOOK_QUEUE": str(queue), "USDEED_HOOK_CLONE": str(clone),
            "USDEED_HOOK_SECRET": SECRET, "CALLS": str(tmp / "calls"),
            "GH_TOKEN": token}
+    if prepare:
+        (tmp / "pulls").write_text(json.dumps(prepare(tmp, clone)))
+        env["PULLS_FILE"] = str(tmp / "pulls")
     result = subprocess.run(
         [HERE / "run.py"], env=env, capture_output=True, text=True, timeout=20)
     output = result.stdout + result.stderr
@@ -266,6 +310,87 @@ def check_refusals(tmp, env):
         assert code != 0 and message in output and not calls, (name, output)
 
 
+def pr_data(branch, base="main", state="OPEN", head="", body="", **extra):
+    review = {"id": 1, "user": {"login": "charlesfleche"}, "state": "APPROVED",
+              "body": body, "commit_id": "a" * 40}
+    return {"state": state, "isDraft": False, "isCrossRepository": False,
+            "baseRefName": base, "headRefName": branch, "headRefOid": head,
+            "reviews": [review], **extra}
+
+
+def gh_calls(tmp, command):
+    lines = (tmp / "pulls.calls").read_text().splitlines()
+    return {c[2]: c for c in map(json.loads, lines) if c[:2] == ["pr", command]}
+
+
+def check_merges(tmp, env):
+    task = "dev/6-x/8-y"
+
+    def prepare(tmp, clone):
+        git("-C", str(clone), "worktree", "add", "-qb", task, str(tmp / "tree"))
+        head = git("-C", str(tmp / "tree"), "rev-parse", "HEAD")
+        blocked = pr_data("16-x")
+        blocked["reviews"].append(
+            {**blocked["reviews"][0], "id": 2, "state": "CHANGES_REQUESTED"})
+        return {
+            "1": pr_data(task, base="dev/6-x/main", head=head, body="and more"),
+            "2": pr_data("12-x"),
+            "3": pr_data("13-x", body="one thing"),
+            "4": pr_data("14-x", comments=[{"id": 9}]),
+            "5": pr_data("15-x", fail=True),
+            "6": blocked,
+            "7": pr_data("17-x", state="MERGED"),
+            "9": pr_data("19-x", isDraft=True),
+            "10": pr_data("20-x", isCrossRepository=True),
+            "11": pr_data("21-x", base="other"),
+        }
+
+    numbers = ["1", "2", "3", "4", "5", "6", "7", "9", "10", "11"]
+    code, output, calls, _ = check_run(
+        tmp / "merge", env, [f"merge-{n}" for n in numbers], prepare=prepare)
+    assert code == 0, output
+    merges = gh_calls(tmp / "merge", "merge")
+    assert set(merges) == {"1", "2", "3", "4", "5"}, output
+    for number, call in merges.items():
+        assert call[3:-1] == [
+            "--repo", REPO, "--merge" if number == "1" else "--squash",
+            "--match-head-commit", "a" * 40], call
+    comments = gh_calls(tmp / "merge", "comment")
+    assert set(comments) == {"5"}, output
+    assert comments["5"][-1].startswith("<!-- claude:error -->"), comments
+    assert "not mergeable" in comments["5"][-1], comments
+    # The Feature of the Task, then the comments to main, then the failure.
+    assert sorted(c["number"] for c in calls) == ["13", "14", "15", "6"], output
+    assert not (tmp / "merge" / "tree").exists(), output
+
+
+def check_worktrees(tmp, env):
+    names = ["clean", "untracked", "modified", "ahead", "open"]
+
+    def prepare(tmp, clone):
+        git("-C", str(clone), "config", "status.showUntrackedFiles", "no")
+        head = git("-C", str(clone), "rev-parse", "HEAD")
+        for name in names:
+            git("-C", str(clone), "worktree", "add", "-qb", name, str(tmp / name))
+        (tmp / "clean" / "build").mkdir()
+        (tmp / "clean" / "build" / "object.o").touch()
+        (tmp / "untracked" / "new").touch()
+        (tmp / "modified" / ".gitignore").write_text("changed")
+        git("-C", str(tmp / "ahead"), "commit", "-qm", "local", "--allow-empty")
+        # "main" is checked out in the main working tree, "gone" nowhere.
+        pulls = {str(n): pr_data(name, state="CLOSED", head=head)
+                 for n, name in enumerate([*names, "main", "gone"])}
+        pulls["4"]["state"] = "OPEN"
+        return pulls
+
+    code, output, calls, _ = check_run(
+        tmp / "trees", env, [f"remove-{n}" for n in range(7)], prepare=prepare)
+    assert code == 0 and not calls, output
+    kept = {name for name in names if (tmp / "trees" / name).exists()}
+    assert kept == {"untracked", "modified", "ahead", "open"}, output
+    assert (tmp / "trees" / "clone" / ".gitignore").exists(), output
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
@@ -277,7 +402,8 @@ def main():
         env = {"PATH": f"{tmp}/bin:/usr/bin:/bin", "HOME": str(tmp),
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
-            checks = [check_hook, check_sessions, check_new_event, check_refusals]
+            checks = [check_hook, check_sessions, check_new_event, check_refusals,
+                      check_merges, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")
