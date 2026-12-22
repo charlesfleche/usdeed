@@ -2,7 +2,11 @@
 
 #include "usdeed/base/context/state.h"
 
+#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/type.h>
+
+#include <concepts>
+#include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
 

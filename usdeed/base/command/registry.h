@@ -2,11 +2,14 @@
 
 #include "usdeed/base/command/base.h"
 
+#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
 
+#include <concepts>
 #include <memory>
 #include <set>
+#include <string>
 
 ED_NAMESPACE_OPEN_SCOPE
 

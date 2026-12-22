@@ -4,6 +4,7 @@
 
 #include <pxr/base/tf/type.h>
 
+#include <concepts>
 #include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
