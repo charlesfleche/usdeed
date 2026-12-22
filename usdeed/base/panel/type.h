@@ -2,6 +2,7 @@
 
 #include "usdeed/base/panel/base.h"
 
+#include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
 
 #include <concepts>

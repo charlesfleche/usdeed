@@ -9,6 +9,7 @@
 #include <cassert>
 #include <concepts>
 #include <map>
+#include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
 
