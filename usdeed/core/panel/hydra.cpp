@@ -1,8 +1,9 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
-
 #include "usdeed/ed.h"
+
+#include <pxr/usd/sdf/path.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
@@ -13,7 +14,6 @@
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/pxr.h>
-#include <pxr/usd/sdf/path.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 

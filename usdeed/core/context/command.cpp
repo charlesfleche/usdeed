@@ -1,8 +1,8 @@
 #include "usdeed/core/context/command.h"
 #include "usdeed/base/context/state.h"
-
 #include "usdeed/ed.h"
 #include <usdeed/base/command/stack.h>
+
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/stateregistry.h>
 

@@ -1,5 +1,6 @@
-#include "usdeed/core/context/ui.h"
 #include "usdeed/core/system/ui.h"
+
+#include "usdeed/core/context/ui.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
@@ -12,10 +13,11 @@
 #include <pxr/imaging/garch/glApi.h>
 #include <pxr/pxr.h>
 
-#include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+
+#include <GLFW/glfw3.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -66,7 +68,7 @@ UISystem::UISystem() {
   glfwSetErrorCallback(_GlfwErrorCallback);
 
   if (glfwInit() == GLFW_FALSE) {
-    // The constructor runs on the main thread, before any other work.
+    // Only the main thread calls exit().
     // NOLINTNEXTLINE(concurrency-mt-unsafe)
     exit(EXIT_FAILURE);
   }

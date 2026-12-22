@@ -1,9 +1,9 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
-
 #include "usdeed/ed.h"
-#include <usdeed/base/context/context.h>
 #include <usdeed/base/context/state.h>
+
+#include <usdeed/base/context/context.h>
 #include <usdeed/base/context/stateregistry.h>
 
 #include <pxr/base/tf/diagnosticLite.h>
@@ -16,8 +16,9 @@
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/collectionMembershipQuery.h>
 #include <pxr/usd/usd/common.h>
-#include <pxr/usd/usd/notice.h>
 #include <pxr/usd/usd/tokens.h>
+
+#include <pxr/usd/usd/notice.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 

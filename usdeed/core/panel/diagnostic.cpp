@@ -1,6 +1,5 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
-
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/callContext.h>

@@ -1,13 +1,13 @@
-#include "usdeed/core/context/stage.h"
-
 #include "usdeed/ed.h"
+#include <pxr/base/tf/token.h>
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
+#include "usdeed/core/context/stage.h"
+
 #include <pxr/base/gf/transform.h>
 #include <pxr/base/tf/diagnosticLite.h>
-#include <pxr/base/tf/token.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usdGeom/cylinder_1.h>
