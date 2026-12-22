@@ -31,6 +31,10 @@ void UndoPanel::Draw(Context &ctx) {
 
       const auto &stack = ctx.Get<CommandState>().GetCommandStack();
 
+      // No command is current when all of them are undone.
+      const CommandBase *current =
+          stack.CanUndo() ? &stack.GetCurrentCommand() : nullptr;
+
       for (const auto &[i, command] :
            std::views::enumerate(stack.GetCommands()) | std::views::reverse) {
         ImGui::TableNextRow();
@@ -38,11 +42,7 @@ void UndoPanel::Draw(Context &ctx) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        // No command is current when all of them are undone.
-        ImGui::Text("%s", stack.CanUndo() &&
-                                  &(*command) == &(stack.GetCurrentCommand())
-                              ? "*"
-                              : "");
+        ImGui::Text("%s", command.get() == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
         ImGui::Text("%lu", i);
