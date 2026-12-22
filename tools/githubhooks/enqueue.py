@@ -99,8 +99,8 @@ def entries(event, payload):
     if event == "pull_request":
         task = re.fullmatch(TASK_BRANCH, own_branch(payload))
         names = [f"remove-{number}"]
-        # A merge by hand. run.py does this itself for its own merges.
-        if task and pr["merged"] is True and pr["base"]["ref"] != "main":
+        # A merge or a close by hand. run.py does this itself for its own merges.
+        if task and pr["base"]["ref"] != "main":
             names.append(int(task[1]))
         return names
 
