@@ -40,6 +40,8 @@ A pull request does only what its issue asks.
 
 Never work in the main clone at `/home/charles/src/usdeed`. The maintainer uses it for experiments, and it must stay clean.
 
+Background sessions start in a separate clone. Its worktrees are in `/home/charles/src/usdeed-worktrees` too. A worktree there can belong to the other clone: use it with `git -C`, and do not create it again.
+
 Branch names:
 
 - Task or Bug without a parent Feature: `<number>-<short-name>`. It starts from `main` and merges into `main`.
