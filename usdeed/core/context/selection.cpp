@@ -10,7 +10,6 @@
 #include <pxr/usd/usd/common.h>
 
 #include <pxr/usd/usd/notice.h>
-#include <pxr/usd/usd/relationship.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -35,10 +34,6 @@ static UsdCollectionAPI _GetSelectionCollection(UsdStageWeakPtr stage) {
   col.CreateIncludesRel();
 
   return col;
-}
-
-static UsdRelationship _GetIncludesRel(Context &ctx) {
-  return _GetSelectionCollection(GetValidStage(ctx)).GetIncludesRel();
 }
 
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
@@ -81,18 +76,6 @@ void SelectionState::_ComputeAndUpdateIfNeeded() {
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 
   dirty = false;
-}
-
-void SelectionState::_AddTarget(const SdfPath &path) {
-  const auto ok = _GetIncludesRel(_GetContext()).AddTarget(path);
-  TF_AXIOM(ok);
-  _SetDirty();
-}
-
-void SelectionState::_RemoveTarget(const SdfPath &path) {
-  const auto ok = _GetIncludesRel(_GetContext()).RemoveTarget(path);
-  TF_AXIOM(ok);
-  _SetDirty();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

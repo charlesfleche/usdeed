@@ -46,33 +46,6 @@
                         "displayName": "Add cylinders"
                     },
 
-                    # Commands
-
-                    "ed::ActivateCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "Activate"
-                    },
-                    "ed::EchoCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "Echo"
-                    },
-                    "ed::NewStageCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "New Stage"
-                    },
-                    "ed::RedoCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "Redo"
-                    },
-                    "ed::SelectCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "Select"
-                    },
-                    "ed::UndoCommand": {
-                        "bases": ["ed::CommandBase"],
-                        "displayName": "Undo"
-                    },
-
                     # States
 
                     "ed::CommandState": {

@@ -18,8 +18,6 @@ public:
   virtual ~SelectionChanged() = default;
 };
 #endif
-class SelectCommand;
-
 class SelectionState : public ContextStateBase, public PXR_NS::TfWeakBase {
 public:
   SelectionState(Context &);
@@ -38,13 +36,6 @@ private:
   PXR_NS::TfNotice::Key noticeKey;
   PXR_NS::UsdCollectionMembershipQuery query;
   PXR_NS::SdfPathSet paths;
-
-  // Private API for the SelectCommand
-
-  void _AddTarget(const PXR_NS::SdfPath &);
-  void _RemoveTarget(const PXR_NS::SdfPath &);
-
-  friend class SelectCommand;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

@@ -12,15 +12,6 @@ add_library(usdeedCore
   context/ui.cpp
   context/ui.h
 
-  # command/activate.cpp
-  # command/cylinder.cpp
-  # command/echo.cpp
-  # command/newstage.cpp
-  # command/redo.cpp
-  # command/select.cpp
-  # command/select.h
-  # command/undo.cpp
-
   panel/action.cpp
   panel/command.cpp
   panel/diagnostic.cpp
