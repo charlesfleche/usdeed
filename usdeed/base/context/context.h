@@ -7,6 +7,7 @@
 #include <pxr/base/tf/type.h>
 
 #include <cassert>
+#include <concepts>
 #include <map>
 
 ED_NAMESPACE_OPEN_SCOPE

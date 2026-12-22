@@ -4,6 +4,8 @@
 
 #include <pxr/base/tf/type.h>
 
+#include <concepts>
+
 ED_NAMESPACE_OPEN_SCOPE
 
 class ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {

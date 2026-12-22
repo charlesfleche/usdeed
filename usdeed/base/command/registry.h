@@ -5,6 +5,7 @@
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
 
+#include <concepts>
 #include <memory>
 #include <set>
 
