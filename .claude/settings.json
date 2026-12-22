@@ -6,7 +6,6 @@
     ],
     "allow": [
       "Skill(security-review)",
-      "Bash(git -C:*)",
       "Bash(gh issue comment:*)",
       "Bash(cmake --build:*)",
       "Bash(cmake -S:*)",
