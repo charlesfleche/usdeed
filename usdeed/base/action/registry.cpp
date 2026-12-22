@@ -38,15 +38,11 @@ ActionBase &ActionRegistry::GetAction(const TfType &type) {
   return *_actions[type];
 }
 
-// Public API of the registry object: keep it an instance method.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) const {
+void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) {
   TfType::Find<ActionBase>().GetAllDerivedTypes(&types);
 }
 
-// Public API of the registry object: keep it an instance method.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-std::string ActionRegistry::GetActionLabel(const TfType &type) const {
+std::string ActionRegistry::GetActionLabel(const TfType &type) {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();

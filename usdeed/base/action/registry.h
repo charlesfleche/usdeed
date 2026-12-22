@@ -22,8 +22,8 @@ public:
 
   ActionBase &GetAction(const PXR_NS::TfType &type);
 
-  void GetAllActionTypes(std::set<PXR_NS::TfType> &types) const;
-  [[nodiscard]] std::string GetActionLabel(const PXR_NS::TfType &type) const;
+  static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
+  [[nodiscard]] static std::string GetActionLabel(const PXR_NS::TfType &type);
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionRegistry);
