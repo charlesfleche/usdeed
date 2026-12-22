@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-USDeed (USD Extensible EDitor) is an OpenUSD editor written in C++23. The goals are a fast start, a small core, and plugins that load on demand. The project is a proof of concept (PoC). The "Exploratory project" list in `README.md` is the current roadmap.
+USDeed (USD Extensible EDitor) is an OpenUSD editor written in C++20. The goals are a fast start, a small core, and plugins that load on demand. The project is a proof of concept (PoC). The "Exploratory project" list in `README.md` is the current roadmap.
 
 ## Goals
 
@@ -66,7 +66,17 @@ Never push to `main`. When a pull request is closed or merged, the hook removes 
 
 The build uses CMake and an OpenUSD install. Always build against the most recent OpenUSD install in `~/opt`: the `~/opt/OpenUSD-v<version>` directory with the highest version. To find it, run `ls -d ~/opt/OpenUSD-v*/ | sort -V | tail -1`.
 
-Configure a new build directory:
+GCC 14 and Clang 19 must both build all the code. In a Debug build, each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
+
+The presets `gcc` and `clang` (with the coverage of LLVM) of `CMakePresets.json` build in Debug, in `build/gcc` and `build/clang`. They take `USD_ROOT` from the environment, and need CMake 3.21:
+
+```sh
+export USD_ROOT=<most recent OpenUSD install>
+cmake --preset gcc
+cmake --build build/gcc -j$(nproc)
+```
+
+Without a preset, configure a new build directory:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<most recent OpenUSD install>
@@ -78,7 +88,7 @@ Build:
 cmake --build build -j$(nproc)
 ```
 
-Each worktree has its own `build` directory. A full Debug rebuild takes about 20 seconds on the maintainer machine. `compile_commands.json` at the root is a link to `build/compile_commands.json`, for clangd.
+Each worktree has its own `build` directory. A full Debug rebuild takes about 20 seconds on the maintainer machine. Each build directory has its `compile_commands.json`. For clangd, a `compile_commands.json` at the root (ignored by Git) can be a link to one of them, for example `build/compile_commands.json`.
 
 Other dependencies: GLFW 3.4, OpenGL, mold (optional linker). CMake downloads Dear ImGui v1.92.7 with `FetchContent` (see `extern/CMakeLists.txt`).
 
@@ -122,9 +132,3 @@ Extension points in `usdeed/base`:
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
 A `Context` holds the editor state (stage, selection, UI, command stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
-
-## Known PoC limitations
-
-Issue #4 (PoC cleanup) tracks the fixes.
-
-- The compiler warnings are on, but `-Werror` is off.

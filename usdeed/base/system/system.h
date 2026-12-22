@@ -9,7 +9,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-struct Context;
+class Context;
 
 class System {
 public:

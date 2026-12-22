@@ -10,7 +10,7 @@
 ED_NAMESPACE_OPEN_SCOPE
 
 class PanelBase;
-struct Context;
+class Context;
 
 class PanelRegistry {
   PanelRegistry(const PanelRegistry &) = delete;

@@ -6,7 +6,7 @@ struct GLFWwindow;
 
 ED_NAMESPACE_OPEN_SCOPE
 
-struct Context;
+class Context;
 
 class UISystem : public System {
 public:
