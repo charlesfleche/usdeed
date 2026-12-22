@@ -33,7 +33,6 @@ add_library(usdeedCore
   system/ui.h
 
   plugInfo.json
-  context/ui.cpp
 )
 
 # Copy plugInfo.json next to usdeedCore.so: its LibraryPath is relative.
