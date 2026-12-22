@@ -129,7 +129,15 @@ If the implementer reports questions, go to "Questions". If it reports a blockin
 
 ### 5. Reviews
 
-When the implementer is done, start the two reviewers at the same time. They only read and report. They do not edit files.
+The reviews are expensive. Do them only if the diff changes a C++ file:
+
+```sh
+git -C <worktree> diff --name-only origin/<start>...HEAD -- '*.h' '*.cpp'
+```
+
+If this command prints nothing, do not start the reviewers. Create an issue for each problem outside the issue that the implementer reported (see "Out-of-scope bugs"). For a pull request to `main`, look for a conflict (see "Conflicts with main"). Then go to step 7. The body of the pull request says that no review was done.
+
+Else, start the two reviewers at the same time. They only read and report. They do not edit files.
 
 Code reviewer. Tell it these rules:
 
