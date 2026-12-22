@@ -229,7 +229,7 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 
 When step 7 is done for a Task, start the next Task immediately, in the same session. Start a new implementer and new reviewers for each Task. Give them the path of the plan in the worktree, and the end comments of the Tasks that it depends on.
 
-If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
+A Task depends on the Tasks in its `blockedBy`. These stay open until the Feature is merged: a dependency is done when its pull request is merged. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
 
 ### Update a Task branch
 

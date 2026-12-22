@@ -51,9 +51,14 @@ The agent that implements a Task did not see this conversation. The body of each
 - The design decisions that affect the Task, with the reason for each one, and the alternatives that were rejected.
 - The files and the types to change or add.
 - What is out of scope.
-- `Depends on #<task>` for each Task that must come first, or `Depends on: nothing`.
 
-Run `find-work.graphql` again, and make sure that all the Tasks are sub-issues of the Feature, in the correct order.
+Do not write the dependencies in the body. For each Task that must come first, set the relationship "blocked by":
+
+```sh
+gh api graphql -F query=@.claude/skills/do/add-blocked-by.graphql -f issue=$(gh issue view <task> --json id -q .id) -f blocking=$(gh issue view <earlier task> --json id -q .id)
+```
+
+Run `find-work.graphql` again, and make sure that all the Tasks are sub-issues of the Feature, in the correct order, with the correct `blockedBy`.
 
 ## 7. Open the draft pull request
 

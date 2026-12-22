@@ -16,9 +16,19 @@ query ($number: Int!) {
           name
         }
       }
+      blockedBy(first: 50) {
+        nodes {
+          number
+        }
+      }
       subIssues(first: 100) {
         nodes {
           number
+          blockedBy(first: 50) {
+            nodes {
+              number
+            }
+          }
           title
           state
           issueType {

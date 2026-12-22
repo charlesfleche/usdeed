@@ -1,0 +1,7 @@
+mutation ($issue: ID!, $blocking: ID!) {
+  addBlockedBy(input: {issueId: $issue, blockingIssueId: $blocking}) {
+    issue {
+      number
+    }
+  }
+}
