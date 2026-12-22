@@ -38,7 +38,7 @@ change_base() {
 # or if the change is about how the files are checked or compiled. A .cpp that
 # is not in the CMake build is affected only when it changes itself.
 affected_sources() {
-  local base changed all tidy scan deps root includers file
+  local base changed all scan deps headers file
   # quotePath: else git quotes a name that is not ASCII, and it is skipped.
   local git=(git -c core.quotePath=false)
   all=$("${git[@]}" ls-files --cached --others --exclude-standard -- "${tidy_sources[@]}") ||
@@ -53,29 +53,13 @@ affected_sources() {
   fi
 
   # The clang-scan-deps of the same LLVM install as clang-tidy.
-  tidy=$(command -v clang-tidy) && tidy=$(readlink -f "$tidy")
-  scan=${tidy%/*}/clang-scan-deps
-  if [[ ! -x $scan ]]; then
-    echo "check.sh: no clang-scan-deps next to clang-tidy. Install clang-tools." >&2
-    return 1
-  fi
-  # One make rule for each .cpp of the build: the .cpp, then all its headers.
-  deps=$("$scan" -compilation-database build/clang/compile_commands.json) ||
-    return 1
-  # Make the project paths relative, as git prints them.
-  root=${PWD// /\\ }/
-  deps=${deps//"$root"/}
-  includers=$(CHANGED=$changed awk '
-    BEGIN { n = split(ENVIRON["CHANGED"], c, "\n"); for (i = 1; i <= n; i++) if (c[i] ~ /\.h$/) header[c[i]] }
-    /^[^ ]/ { main = "" }
-    {
-      for (i = 1; i <= NF; i++) {
-        if ($i == "\\" || $i ~ /:$/) continue
-        if (main == "") main = $i
-        if ($i in header) print main
-      }
-    }' <<<"$deps") || return 1
-  changed+=$'\n'$includers
+  scan=$(dirname "$(readlink -f "$(command -v clang-tidy)")")/clang-scan-deps
+  # One line for each .cpp of the build: the object, the .cpp, all its headers.
+  deps=$("$scan" -compilation-database build/clang/compile_commands.json |
+    sed -e ':a;/\\$/{N;s/\\\n//;ba}') || return 1
+  headers=$(grep '\.h$' <<<"$changed" | sed "s|^|$PWD/|")
+  [[ -z $headers ]] ||
+    changed+=$'\n'$(grep -F "$headers" <<<"$deps" | awk '{print $2}' | sed "s|^$PWD/||")
 
   while read -r file; do
     if [[ -f $file ]] && grep -qxF -- "$file" <<<"$changed"; then
