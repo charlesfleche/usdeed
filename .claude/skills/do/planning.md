@@ -78,6 +78,8 @@ gh pr create --draft --base main --head <branch> --title "<title>" --body-file -
 
 Then post the handoff comment with `gh pr comment <pr> --body-file -`. Its first line is `<!-- claude:end <id> ... -->`, with the ids of the comments on the Feature that the plan covers. It says that the plan is ready, that the implementation did not start, and which Task is first. Add only the context that the plan does not have.
 
+Then set the status of the Feature to "Backlog" (see "Issue status" in `SKILL.md`). Do this after you open the pull request, because its `Closes` line moves the Feature to "In progress". The user moves the Feature from "Backlog" to "Todo" to start the implementation.
+
 Give the user the links of the pull request and of the Tasks. The session is then done. Do not start the implementation.
 
 ## Background session

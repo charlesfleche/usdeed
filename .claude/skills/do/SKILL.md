@@ -56,9 +56,9 @@ GitHub issues have a built-in status. To set it, get the issue node ID with `gh 
 gh api graphql -F query=@.claude/skills/do/set-status.graphql -f issue=<issue node id> -f status=<status id>
 ```
 
-The status IDs of this repository: "In progress" is `IS_kgAE`. "In review" is `IS_kgAI`.
+The status IDs of this repository: "Backlog" is `IS_kgAC`. "In progress" is `IS_kgAE`. "In review" is `IS_kgAI`.
 
-The user sets an issue to "Todo" to have it done: this starts a background session. `/do` sets it to "In progress" when it picks it up, so that the user sees what is next and what is being done now. Never set "Todo" yourself.
+The user sets an issue to "Todo" to have it done: this starts a background session. `/do` sets it to "In progress" when it picks it up, so that the user sees what is next and what is being done now. When the plan of a Feature is done, `/do` sets the Feature back to "Backlog": the user moves it to "Todo" to start the implementation. Never set "Todo" yourself.
 
 ## Pull request titles
 
