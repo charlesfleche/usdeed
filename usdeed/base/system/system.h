@@ -20,13 +20,15 @@ public:
 
 class SystemFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  virtual std::unique_ptr<System> New() const = 0;
+  [[nodiscard]] virtual std::unique_ptr<System> New() const = 0;
 };
 
 template <std::derived_from<System> T>
 class SystemFactory : public SystemFactoryBase {
 public:
-  std::unique_ptr<System> New() const override { return std::make_unique<T>(); }
+  [[nodiscard]] std::unique_ptr<System> New() const override {
+    return std::make_unique<T>();
+  }
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

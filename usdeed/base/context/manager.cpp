@@ -1,7 +1,12 @@
 #include "usdeed/base/context/manager.h"
 #include "usdeed/base/context/context.h"
 
+#include "usdeed/ed.h"
+#include <memory>
 #include <pxr/base/tf/instantiateSingleton.h>
+#include <pxr/base/tf/singleton.h>
+#include <pxr/pxr.h>
+#include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
 TF_INSTANTIATE_SINGLETON(ED_NS::ContextManager);

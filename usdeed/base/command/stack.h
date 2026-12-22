@@ -11,27 +11,27 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandStack {
 public:
-  typedef std::shared_ptr<CommandBase> CommandPtrType;
-  typedef std::vector<CommandPtrType> StackType;
-  typedef StackType::difference_type IndexType;
+  using CommandPtrType = std::shared_ptr<CommandBase>;
+  using StackType = std::vector<CommandPtrType>;
+  using IndexType = StackType::difference_type;
 
   CommandStack() = default;
   virtual ~CommandStack() = default;
 
-  void PushCommand(CommandPtrType);
+  void PushCommand(CommandPtrType command);
   void Redo();
   void Undo();
 
-  bool CanRedo() const;
-  bool CanUndo() const;
+  [[nodiscard]] bool CanRedo() const;
+  [[nodiscard]] bool CanUndo() const;
 
-  const StackType &GetCommands() const;
-  const CommandBase &GetCurrentCommand() const;
+  [[nodiscard]] const StackType &GetCommands() const;
+  [[nodiscard]] const CommandBase &GetCurrentCommand() const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(CommandStack);
 
-  CommandBase &GetCurrentCommand();
+  [[nodiscard]] CommandBase &CurrentCommand() const;
 
   IndexType _idx = -1;
   StackType _commands;

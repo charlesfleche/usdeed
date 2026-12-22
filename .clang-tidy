@@ -1,0 +1,78 @@
+# All findings are errors. Disable a check only when this project needs it,
+# and write the reason here.
+#
+# tools/check.sh passes this file with --config-file: clang-tidy 19 does not
+# apply HeaderFilterRegex to a file that it finds by itself.
+#
+# Disabled:
+# - modernize-use-trailing-return-type: a matter of taste, and it changes
+#   almost each function. To enable in a later Task.
+# - cert-*, listed below: each one only repeats another check that is on. The
+#   comment names that check.
+# The check each name repeats:
+# con36-c, con54-cpp: bugprone-spuriously-wake-up-functions
+# dcl03-c: misc-static-assert
+# dcl16-c: readability-uppercase-literal-suffix
+# dcl37-c, dcl51-cpp: bugprone-reserved-identifier
+# dcl54-cpp: misc-new-delete-overloads
+# err09-cpp, err61-cpp: misc-throw-by-value-catch-by-reference
+# exp42-c, flp37-c: bugprone-suspicious-memory-comparison
+# fio38-c: misc-non-copyable-objects
+# int09-c: readability-enum-initial-value
+# msc24-c, msc33-c: bugprone-unsafe-functions
+# msc30-c: cert-msc50-cpp
+# msc32-c: cert-msc51-cpp
+# msc54-cpp, sig30-c: bugprone-signal-handler
+# oop11-cpp: performance-move-constructor-init
+# oop54-cpp: bugprone-unhandled-self-assignment
+# pos44-c: bugprone-bad-signal-to-kill-thread
+# pos47-c: concurrency-thread-canceltype-asynchronous
+# str34-c: bugprone-signed-char-misuse
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+
+  -cert-con36-c,
+  -cert-con54-cpp,
+  -cert-dcl03-c,
+  -cert-dcl16-c,
+  -cert-dcl37-c,
+  -cert-dcl51-cpp,
+  -cert-dcl54-cpp,
+  -cert-err09-cpp,
+  -cert-err61-cpp,
+  -cert-exp42-c,
+  -cert-fio38-c,
+  -cert-flp37-c,
+  -cert-int09-c,
+  -cert-msc24-c,
+  -cert-msc30-c,
+  -cert-msc32-c,
+  -cert-msc33-c,
+  -cert-msc54-cpp,
+  -cert-oop11-cpp,
+  -cert-oop54-cpp,
+  -cert-pos44-c,
+  -cert-pos47-c,
+  -cert-sig30-c,
+  -cert-str34-c
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/usdeed/(base|bin|core)/|/usdeed/ed\.h'
+CheckOptions:
+  # A class with deleted copy operations has no implicit move operations.
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
+  # System and PanelBase, the base classes of extension points, only have a
+  # virtual default destructor.
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
+  # These macros define types and members: no template can do this.
+  cppcoreguidelines-macro-usage.AllowedRegexp: '^(REGISTER_[A-Z_]+|ED_DISABLE_COPY_AND_ASSIGN)$'

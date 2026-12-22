@@ -8,7 +8,7 @@ class Context;
 
 class PanelBase {
 public:
-  virtual ~PanelBase() {};
+  virtual ~PanelBase() = default;
 
   virtual void Draw(Context &) = 0;
 };

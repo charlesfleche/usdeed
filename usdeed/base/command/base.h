@@ -14,10 +14,10 @@ public:
   virtual void Redo() = 0;
   virtual void Undo() = 0;
 
-  const std::string &GetText() const;
-  void SetText(std::string &&);
+  [[nodiscard]] const std::string &GetText() const;
+  void SetText(std::string &&text);
 
-  bool IsObsolete() const;
+  [[nodiscard]] bool IsObsolete() const;
   void SetObsolete();
 
 private:

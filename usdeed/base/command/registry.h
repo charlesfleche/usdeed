@@ -14,43 +14,42 @@
 ED_NAMESPACE_OPEN_SCOPE
 
 class CommandRegistry {
-  CommandRegistry(const CommandRegistry &) = delete;
-  CommandRegistry &operator=(const CommandRegistry &) = delete;
-
 public:
   static CommandRegistry &GetInstance();
 
-  void GetAllCommandTypes(std::set<PXR_NS::TfType> &) const;
-  std::string GetCommandLabel(const PXR_NS::TfType &) const;
+  void GetAllCommandTypes(std::set<PXR_NS::TfType> &types) const;
+  [[nodiscard]] std::string GetCommandLabel(const PXR_NS::TfType &type) const;
 
 private:
   friend class PXR_NS::TfSingleton<CommandRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(CommandRegistry);
+
   CommandRegistry();
-  virtual ~CommandRegistry() = default;
+  ~CommandRegistry() = default;
 };
 
 class CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  typedef std::unique_ptr<CommandBase> CommandPtr;
+  using CommandPtr = std::unique_ptr<CommandBase>;
 
-  virtual CommandPtr CreateNewCommand() const = 0;
+  [[nodiscard]] virtual CommandPtr CreateNewCommand() const = 0;
 };
 
 template <std::derived_from<CommandBase> T>
 class CommandFactory : public CommandFactoryBase {
 public:
-  typedef std::unique_ptr<T> TypedCommandPtr;
+  using TypedCommandPtr = std::unique_ptr<T>;
 
-  CommandPtr CreateNewCommand() const override {
+  [[nodiscard]] CommandPtr CreateNewCommand() const override {
     return CreateNewTypedCommand();
   }
-  TypedCommandPtr CreateNewTypedCommand() const {
+  [[nodiscard]] TypedCommandPtr CreateNewTypedCommand() const {
     return std::make_unique<T>();
   }
 };
 
-CommandFactoryBase::CommandPtr CreateNewCommand(const PXR_NS::TfType &);
+CommandFactoryBase::CommandPtr CreateNewCommand(const PXR_NS::TfType &type);
 
 template <std::derived_from<CommandBase> CommandType>
 CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
@@ -62,6 +61,8 @@ CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_COMMAND(CommandType)                                          \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
                                                                                \
@@ -70,3 +71,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::CommandFactory<CommandType>>();                     \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

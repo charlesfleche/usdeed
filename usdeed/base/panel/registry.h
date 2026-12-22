@@ -13,19 +13,18 @@ class PanelBase;
 class Context;
 
 class PanelRegistry {
-  PanelRegistry(const PanelRegistry &) = delete;
-  PanelRegistry &operator=(const PanelRegistry &) = delete;
-
 public:
   static PanelRegistry &GetInstance();
 
-  void Draw(Context &);
+  void Draw(Context &ctx);
 
 private:
   friend class PXR_NS::TfSingleton<PanelRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(PanelRegistry);
+
   PanelRegistry();
-  virtual ~PanelRegistry() = default;
+  ~PanelRegistry() = default;
 
   std::vector<std::unique_ptr<PanelBase>> _panels;
 };

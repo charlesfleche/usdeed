@@ -11,23 +11,22 @@ ED_NAMESPACE_OPEN_SCOPE
 class Context;
 
 class ContextManager {
-  typedef std::unique_ptr<Context> ContextPtr;
-
-  ContextManager(const ContextManager &) = delete;
-  ContextManager &operator=(const ContextManager &) = delete;
+  using ContextPtr = std::unique_ptr<Context>;
 
 public:
   static ContextManager &GetInstance();
 
   Context &GetCurrentContext();
-  void SetNextContext(ContextPtr);
+  void SetNextContext(ContextPtr ctx);
   void UpdateCurrentContextIfNeeded();
 
 private:
   friend class PXR_NS::TfSingleton<ContextManager>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(ContextManager);
+
   ContextManager();
-  virtual ~ContextManager() = default;
+  ~ContextManager() = default;
 
   ContextPtr _current;
   ContextPtr _next;

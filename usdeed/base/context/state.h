@@ -8,10 +8,13 @@ class Context;
 
 class ContextStateBase {
 public:
-  ContextStateBase(Context &);
+  explicit ContextStateBase(Context &ctx);
   virtual ~ContextStateBase() = default;
 
 protected:
+  // The OpenUSD style that the context states of core use: a new name changes
+  // the API.
+  // NOLINTNEXTLINE(bugprone-reserved-identifier)
   Context &_GetContext();
 
 private:

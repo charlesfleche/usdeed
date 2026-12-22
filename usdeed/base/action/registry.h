@@ -22,14 +22,14 @@ public:
 
   ActionBase &GetAction(const PXR_NS::TfType &type);
 
-  void GetAllActionTypes(std::set<PXR_NS::TfType> &) const;
-  std::string GetActionLabel(const PXR_NS::TfType &) const;
+  void GetAllActionTypes(std::set<PXR_NS::TfType> &types) const;
+  [[nodiscard]] std::string GetActionLabel(const PXR_NS::TfType &type) const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionRegistry);
 
   ActionRegistry();
-  virtual ~ActionRegistry() = default;
+  ~ActionRegistry() = default;
 
   std::map<PXR_NS::TfType, std::unique_ptr<ActionBase>> _actions;
 
@@ -38,19 +38,23 @@ private:
 
 class ActionFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  typedef std::unique_ptr<ActionBase> ActionPtr;
+  using ActionPtr = std::unique_ptr<ActionBase>;
 
-  virtual ActionPtr CreateNewAction() const = 0;
+  [[nodiscard]] virtual ActionPtr CreateNewAction() const = 0;
 };
 
 template <std::derived_from<ActionBase> T>
 class ActionFactory : public ActionFactoryBase {
 public:
-  ActionPtr CreateNewAction() const override { return std::make_unique<T>(); }
+  [[nodiscard]] ActionPtr CreateNewAction() const override {
+    return std::make_unique<T>();
+  }
 };
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_ACTION(ActionType)                                            \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
                                                                                \
@@ -59,3 +63,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::ActionFactory<ActionType>>();                       \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

@@ -2,9 +2,14 @@
 #include "usdeed/base/context/manager.h"
 #include "usdeed/base/system/system.h"
 
+#include "usdeed/ed.h"
+#include <memory>
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/instantiateSingleton.h>
 #include <pxr/base/tf/registryManager.h>
+#include <pxr/base/tf/singleton.h>
+#include <pxr/pxr.h>
+#include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
 TF_INSTANTIATE_SINGLETON(ED_NS::SystemRegistry);
@@ -32,6 +37,8 @@ int SystemRegistry::RunSystems() {
   auto &manager = ContextManager::GetInstance();
 
   _running = true;
+  // A system calls RequestExit() from Run().
+  // cppcheck-suppress knownConditionTrueFalse
   while (_running) {
     Context &ctx = manager.GetCurrentContext();
     for (auto &system : systems) {

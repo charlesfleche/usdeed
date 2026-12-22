@@ -1,16 +1,19 @@
 #include "usdeed/base/context/context.h"
 
+#include "usdeed/ed.h"
 #include <atomic>
 #include <cstdint>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-static uint64_t _NextID() {
+namespace {
+uint64_t NextID() {
   static std::atomic<uint64_t> counter{0};
   return ++counter;
 }
+} // namespace
 
-Context::Context() : _id(_NextID()) {}
+Context::Context() : _id(NextID()) {}
 
 uint64_t Context::GetId() const { return _id; }
 
