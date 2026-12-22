@@ -15,6 +15,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from run import semantic
+
 HERE = Path(__file__).resolve().parent
 REPO = "charlesfleche/usdeed"
 SECRET = "check-secret"
@@ -385,17 +387,26 @@ def check_refusals(tmp, env):
         assert code != 0 and message in output and not calls, (name, output)
 
 
-def pr_data(branch, base="main", state="OPEN", head="", body="", **extra):
+def pr_data(branch, base="main", state="OPEN", head="", body="", title="fix: x",
+            **extra):
     review = {"id": 1, "user": {"login": "charlesfleche"}, "state": "APPROVED",
               "body": body, "commit_id": "a" * 40}
     return {"state": state, "isDraft": False, "isCrossRepository": False,
-            "baseRefName": base, "headRefName": branch, "headRefOid": head,
+            "baseRefName": base, "headRefName": branch, "headRefOid": head, "title": title,
             "reviews": [review], **extra}
 
 
 def gh_calls(tmp, command):
     lines = (tmp / "pulls.calls").read_text().splitlines()
     return {c[2]: c for c in map(json.loads, lines) if c[:2] == ["pr", command]}
+
+
+def check_titles():
+    for title in ["fix: x", "feat(do): x", "feat!: x", "refactor(core)!: x (#1)"]:
+        assert semantic(title), title
+    for title in ["", "Add x", "fix:x", "fix: ", "fix : x", "Fix: x", "feature: x",
+                  "fix(): x", "fix(a: x", "fix(a)b: x", "fix(a)(b): x", "fix!(a): x"]:
+        assert not semantic(title), title
 
 
 def check_merges(tmp, env):
@@ -408,7 +419,9 @@ def check_merges(tmp, env):
         blocked["reviews"].append(
             {**blocked["reviews"][0], "id": 2, "state": "CHANGES_REQUESTED"})
         return {
-            "1": pr_data(task, base="dev/6-x/main", head=head, body="and more"),
+            # Only the title of a pull request to main counts.
+            "1": pr_data(task, base="dev/6-x/main", head=head, body="and more",
+                         title="Add x"),
             "2": pr_data("12-x"),
             "3": pr_data("13-x", body="one thing"),
             "4": pr_data("14-x", comments=[{"id": 9}]),
@@ -418,9 +431,10 @@ def check_merges(tmp, env):
             "9": pr_data("19-x", isDraft=True),
             "10": pr_data("20-x", isCrossRepository=True),
             "11": pr_data("21-x", base="other"),
+            "12": pr_data("22-x", title="Add x"),
         }
 
-    numbers = ["1", "2", "3", "4", "5", "6", "7", "9", "10", "11"]
+    numbers = ["1", "2", "3", "4", "5", "6", "7", "9", "10", "11", "12"]
     code, output, calls, _ = check_run(
         tmp / "merge", env, [f"merge-{n}" for n in numbers], prepare=prepare)
     assert code == 0, output
@@ -428,14 +442,19 @@ def check_merges(tmp, env):
     assert set(merges) == {"1", "2", "3", "4", "5"}, output
     for number, call in merges.items():
         assert call[3:-1] == [
-            "--repo", REPO, "--merge" if number == "1" else "--squash",
+            "--repo", REPO,
+            *(["--merge"] if number == "1"
+              else ["--squash", "--subject", f"fix: x (#{number})"]),
             "--match-head-commit", "a" * 40], call
     comments = gh_calls(tmp / "merge", "comment")
-    assert set(comments) == {"5"}, output
+    assert set(comments) == {"5", "12"}, output
+    assert comments["12"][-1].startswith("<!-- claude:error -->"), comments
+    assert "The merge of this approved pull request failed" in comments["12"][-1], comments
+    assert "not a semantic commit title" in comments["12"][-1], comments
     assert comments["5"][-1].startswith("<!-- claude:error -->"), comments
     assert "not mergeable" in comments["5"][-1], comments
     # The Feature of the Task, then the comments to main, then the failure.
-    assert sorted(c["number"] for c in calls) == ["13", "14", "15", "6"], output
+    assert sorted(c["number"] for c in calls) == ["13", "14", "15", "22", "6"], output
     assert not (tmp / "merge" / "tree").exists(), output
 
 
@@ -611,6 +630,7 @@ def check_worktrees(tmp, env):
 
 
 def main():
+    check_titles()
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         (tmp / "bin").mkdir()
