@@ -237,8 +237,8 @@ EVENTS = [
     ("approval, other base",
      pull(317, "88-x", base="dev/3-x/8-y", state="approved"), 200, "does not merge"),
     ("Task merged", pull(306, "dev/4-x/69-y", merged=True), 200, "queued #4"),
-    ("closed, not merged", pull(307, "dev/70-x/71-y", merged=False),
-     200, "queued remove-307"),
+    ("Task closed, not merged", pull(307, "dev/70-x/71-y", merged=False),
+     200, "queued #70"),
     ("Feature merged", pull(308, "dev/72-x/main", base="main", merged=True),
      200, "queued remove-308"),
     ("Bug merged", pull(309, "73-fix", base="main", merged=True),
@@ -246,7 +246,7 @@ EVENTS = [
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "83", "merge-312",
+QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
           "merge-313", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 

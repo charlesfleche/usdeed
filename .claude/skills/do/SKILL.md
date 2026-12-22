@@ -318,7 +318,7 @@ Tell the implementer to merge `origin/<start>` into the Task branch, to solve th
 
 When you did the issue or issues that this session has to do, look at all the Tasks of the Feature.
 
-If some pull requests of Tasks are still open, or some Tasks have no pull request, end the session. The pull request of the Feature stays a draft. The user reviews the Tasks. Each merge starts `/do` again.
+If some pull requests of Tasks are still open, or some Tasks have no pull request, end the session. The pull request of the Feature stays a draft. The user reviews the Tasks. Each merge, and each close without a merge, starts `/do` again.
 
 If all are merged, or closed because the user rejected them, the Feature is done. Finish its pull request:
 

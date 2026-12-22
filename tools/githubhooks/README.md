@@ -41,6 +41,8 @@ An approval waits in the queue behind the session that runs.
 
 To get changes before the merge, use "Request changes".
 
+To reject a Task, close its pull request without a merge. `/do <feature>` starts.
+
 `run.py` removes a worktree only if it has no change that is not committed, and if its `HEAD` is the last commit of the pull request. Else it keeps the worktree, and writes the reason in the log. It does this also after a merge or a close by hand. It does not delete branches.
 
 ## Environment
