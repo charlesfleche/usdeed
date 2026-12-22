@@ -41,6 +41,16 @@
       "Bash(git worktree list:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)"
+    ],
+    "deny": [
+      "Bash(git *push *origin main)",
+      "Bash(git *push *origin main *)",
+      "Bash(git *push *origin +main)",
+      "Bash(git *push *origin +main *)",
+      "Bash(git *push *origin *:main)",
+      "Bash(git *push *origin *:main *)",
+      "Bash(git *push *origin *refs/heads/main)",
+      "Bash(git *push *origin *refs/heads/main *)"
     ]
   }
 }
