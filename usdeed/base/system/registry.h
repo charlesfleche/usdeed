@@ -9,7 +9,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-struct System;
+class System;
 
 class SystemRegistry {
   SystemRegistry(const SystemRegistry &) = delete;
