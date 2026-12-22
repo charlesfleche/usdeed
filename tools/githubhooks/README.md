@@ -47,7 +47,7 @@ To get changes before the merge, use "Request changes".
 |---|---|---|
 | `USDEED_HOOK_SECRET` | `webhook` | The secret of the GitHub webhook. If it is empty, each delivery fails. |
 | `USDEED_HOOK_QUEUE` | `webhook`, `run.py` | Absolute path of the queue folder. Use it for nothing else. |
-| `USDEED_HOOK_CLONE` | `run.py` | Absolute path of the clone of the sessions. |
+| `USDEED_HOOK_CLONE` | `webhook`, `run.py` | Absolute path of the clone of the sessions. |
 | `GH_TOKEN` | `webhook`, `run.py` | A GitHub token. For `run.py`, it must be the token of `charlesfleche-bot`, with the right to merge. |
 
 ## Install
@@ -58,7 +58,8 @@ To get changes before the merge, use "Request changes".
 
 | Unit | What it must do |
 |---|---|
-| `usdeed-webhook.service` | In `<clone>/tools/githubhooks`, run `webhook -verbose -template -hooks hooks.json -ip 192.168.87.12 -port 9000`. Never use `-debug`: it logs the payloads. |
+| `usdeed-webhook.service` | Set `USDEED_HOOK_CLONE`. In `<clone>/tools/githubhooks`, run `webhook -verbose -template -hooks hooks.json -ip 192.168.87.12 -port 9000`. Never use `-debug`: it logs the payloads. |
+| `ntfy-failure@.service` | Send a notification. `hooks.json` and `usdeed-run.service` start it. |
 | `usdeed-run.path` | Start `usdeed-run.service` with `DirectoryNotEmpty=<queue>`. |
 | `usdeed-run.service` | Run `<clone>/tools/githubhooks/run.py` as `Type=oneshot`, with `OnFailure=ntfy-failure@%n.service`. |
 
@@ -82,6 +83,19 @@ In the repository: Settings, Webhooks, Add webhook.
 The ruleset of `main` must require one approval, dismiss the approval after a new push, and permit only the squash merge. The bot must not be an administrator of the repository. The bot can then merge into `main` only what the maintainer approved.
 
 Do not use the auto-merge of GitHub: it needs a rule on the Feature branches, and this rule would block the direct pushes of `/do`.
+
+## Lost events
+
+The hook accepts an event, but cannot put it in the queue: `enqueue.py` is missing, or it fails. GitHub gets an HTTP 500, and the event is lost. The hook then starts `ntfy-failure@usdeed-event-lost.service`. The notification is "usdeed-event-lost failed". It has no log: `usdeed-event-lost` is not a unit, only a name. Do not put a unit with logs there: the log of `webhook` can hold text of strangers, and the notification goes to ntfy.sh.
+
+A request that is refused or ignored sends no notification.
+
+To send the lost event again:
+
+1. Find the cause: `journalctl --user -u usdeed-webhook`. Correct it.
+2. On GitHub, open Settings, Webhooks, the webhook, Recent Deliveries. Open each failed delivery, and click Redeliver. Do this within 3 days. GitHub does not do it by itself.
+
+After 3 days, add the entry to the queue by hand (see "Use").
 
 ## Use
 
@@ -112,7 +126,7 @@ touch <queue>/<issue>
 touch <queue>/merge-<pr>
 ```
 
-Send a delivery again: on GitHub, Settings, Webhooks, the webhook, Recent Deliveries, Redeliver. GitHub does not send a failed delivery again by itself, and keeps it for 3 days. The response of a delivery says what was queued, or why it was ignored.
+Send a delivery again: see "Lost events". The response of a delivery says what was queued, or why it was ignored.
 
 `run.py` moves anything that is not an entry of the "Queue" table from the queue folder to `<queue>.rejected`.
 
@@ -122,4 +136,4 @@ Send a delivery again: on GitHub, Settings, Webhooks, the webhook, Recent Delive
 tools/githubhooks/check.py
 ```
 
-It needs `webhook`, `git`, and `python3`. It starts `webhook` on a free local port, with a fake `gh` and a fake `claude`.
+It needs `webhook`, `git`, and `python3`. It starts `webhook` on a free local port, with a fake `gh`, `claude`, and `systemctl`.
