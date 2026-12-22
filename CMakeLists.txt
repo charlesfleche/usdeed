@@ -64,6 +64,12 @@ set(Python3_FIND_STRATEGY LOCATION)
 # set(PXR_FIND_OPENSUBDIV_IN_CONFIG OFF)
 set(OpenSubdiv_DIR ${USD_ROOT}/lib/cmake/OpenSubdiv)
 set(TBB_DIR ${USD_ROOT}/lib/cmake/TBB)
+set(OpenColorIO_DIR ${USD_ROOT}/lib/cmake/OpenColorIO)
+set(Ptex_DIR ${USD_ROOT}/share/cmake/Ptex)
+# pxrTargets.cmake uses these targets, but pxrConfig.cmake does not find them.
+# QUIET: an OpenUSD install without Ptex or Vulkan does not need them.
+find_package(Ptex CONFIG QUIET)
+find_package(Vulkan QUIET COMPONENTS shaderc_combined)
 include(${USD_ROOT}/pxrConfig.cmake)
 
 find_package(glfw3 3.4 REQUIRED)
