@@ -77,4 +77,4 @@ CheckOptions:
   # The project follows the naming style of OpenUSD: _GetContext and
   # _DiagnosticDelegate. Only this form is allowed: an underscore, one uppercase
   # letter, then a lowercase letter.
-  bugprone-reserved-identifier.AllowedIdentifiers: '_[A-Z][a-z][A-Za-z]*'
+  bugprone-reserved-identifier.AllowedIdentifiers: '^_[A-Z][a-z][A-Za-z]*$'
