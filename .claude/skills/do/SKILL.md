@@ -220,7 +220,7 @@ The user can comment on the draft pull request at any time. Do step 3 for it at 
 
 Take the open sub-issues of type Task or Bug one at a time, in the order of the plan. This is also their order in the Feature. Before you work on one, set its status to "In progress". For each one:
 
-- **Its pull request is merged**: the Task is done, although the issue is still open. Take the next one.
+- **Its pull request is merged**: the Task is done. Close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
 - **Its pull request is closed and not merged**: the user rejected it. Take the next one, and report it at the end.
 - **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, and its branch needs no update (see "Update a Task branch"), take the next one.
 - **No branch exists**: do steps 2, 4, 5, 6, and 7.
@@ -229,7 +229,7 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 
 When step 7 is done for a Task, start the next Task immediately, in the same session. Start a new implementer and new reviewers for each Task. Give them the path of the plan in the worktree, and the end comments of the Tasks that it depends on.
 
-A Task depends on the Tasks in its `blockedBy`. These stay open until the Feature is merged: a dependency is done when its pull request is merged. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
+A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pull request is merged. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
 
 ### Update a Task branch
 
