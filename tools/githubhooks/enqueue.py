@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 REPO = "charlesfleche/usdeed"
-IN_PROGRESS = 4  # Match the id: the name can change, "In review" can share the category.
+TODO = 3  # Match the id: the name can change, other statuses can share the category.
 
 
 def ignore(reason):
@@ -56,8 +56,8 @@ def issue_number(event, payload):
         status = payload.get("status")
         if not isinstance(status, dict) or not isinstance(status.get("id"), int):
             sys.exit("error: the status_changed payload has no integer status.id")
-        if status["id"] != IN_PROGRESS:
-            ignore("the new status is not In progress")
+        if status["id"] != TODO:
+            ignore("the new status is not Todo")
         return payload["issue"]["number"]
 
     if event == "issue_comment":

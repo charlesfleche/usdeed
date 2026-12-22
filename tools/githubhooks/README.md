@@ -11,7 +11,7 @@ GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude
 - `run.py`: takes the queue files, the oldest first, and starts one session at a time.
 - `check.py`: tests all of this.
 
-The `status_changed` payload of GitHub is in public preview, and was not seen with real data. `enqueue.py` reads `status.id` (4 is "In progress"). If the field is missing, the delivery fails with an error that says so.
+The `status_changed` payload of GitHub is in public preview, so it can change. `enqueue.py` reads `status.id` (3 is "Todo"). If the field is missing, the delivery fails with an error that says so.
 
 ## Environment
 
@@ -26,7 +26,7 @@ The `status_changed` payload of GitHub is in public preview, and was not seen wi
 
 1. Install the packages `webhook`, `gh`, `git`, and `python3`. Install Claude Code, and log in.
 2. Make a clone for the sessions only, on `main`. `git pull` must work there without a terminal: use an HTTPS URL, or an SSH key that needs no passphrase.
-3. Add the systemd user units, from the `si` repository, and turn lingering on. The units must do this:
+3. Add the systemd user units, from the `si` repository. They run only while the maintainer is logged in on `ws`. The units must do this:
 
 | Unit | What it must do |
 |---|---|

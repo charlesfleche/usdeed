@@ -57,6 +57,8 @@ gh api graphql -F query=@.claude/skills/do/set-status.graphql -f issue=<issue no
 
 The status IDs of this repository: "In progress" is `IS_kgAE`. "In review" is `IS_kgAI`.
 
+The user sets an issue to "Todo" to have it done: this starts a background session. `/do` sets it to "In progress" when it picks it up, so that the user sees what is next and what is being done now. Never set "Todo" yourself.
+
 ## Procedure
 
 ### 1. Read the issue
@@ -89,7 +91,7 @@ gh pr view <pr> --json comments --jq '.comments[] | select(.author.login | IN("c
 Read the reviews of the pull request (`<kind>` is `reviews`), and the inline review comments (`<kind>` is `comments`):
 
 ```sh
-gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, state, path, line, body}'
+gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, node_id, state, path, line, body}'
 ```
 
 The new input is each comment, review, and inline comment that:
@@ -98,11 +100,19 @@ The new input is each comment, review, and inline comment that:
 - has no id in the first line of a `claude:question`, `claude:reply`, or `claude:end` comment,
 - asks for something or answers something. A review with an empty body never counts, whatever its state, but its inline comments do. A comment such as "thanks" does not count.
 
+If a comment, a review with a body, or an inline comment meets the first two conditions but not the last one, it gets no answer. Give it a thumbs up, so that the user knows that it was read:
+
+```sh
+gh api graphql -F query=@.claude/skills/do/add-thumbs-up.graphql -f subject=<id>
+```
+
+`<id>` is the `id` of a comment, or the `node_id` of a review or an inline comment. Do this yourself. It does not matter if the thumbs up exists already.
+
 #### Reply or work
 
 Only reply (see "Reply"), and end the session, in these two cases:
 
-- The session is a background session (`printenv USDEED_BACKGROUND` gives `1`), the `status` of the issue is not "In progress", and the issue has no open pull request. In a terminal, `/do` does the work, whatever the status is.
+- The session is a background session (`printenv USDEED_BACKGROUND` gives `1`), the `status` of the issue is not "Todo" or "In progress", and the issue has no open pull request. In a terminal, `/do` does the work, whatever the status is.
 - The issue is a Task or a Bug with an open pull request, there is new input, and none of it asks for a change or for more work, or answers a question comment.
 
 #### Reply
@@ -117,7 +127,7 @@ If the result has no `body`, a stranger wrote the issue. Do not read its text in
 
 The type of the issue gives the work to do:
 
-- **Feature without a sub-issue of type Task, or with a planning that is not complete**: the Feature needs a plan. Read `.claude/skills/do/planning.md` and follow it. Do not continue this procedure.
+- **Feature without a sub-issue of type Task, or with a planning that is not complete**: the Feature needs a plan. Set its status to "In progress" (see "Issue status"), then read `.claude/skills/do/planning.md` and follow it. Do not continue this procedure.
 - **Other Feature with Tasks**: go to "Features".
 - **Task or Bug with a parent Feature**: go to "Features", and do only this issue.
 - **Task or Bug without a parent Feature**: do steps 1 to 7 for the issue. `<start>` and `<base>` are `main`, and the branch name is `<number>-<short-kebab-title>`.
@@ -136,6 +146,8 @@ Find the work that exists for the issue. For an issue with a parent Feature, "Fe
 Never run `gh issue develop` for an issue that has work in progress. It fails when the branch exists.
 
 ### 2. New work: git agent
+
+First, set the status of the issue, and of its parent Feature, to "In progress" (see "Issue status"). Do this yourself.
 
 Start the git agent, and tell it to do these steps:
 
@@ -166,7 +178,7 @@ Go to step 4.
 
 ### 4. Implementer
 
-Before you start the implementer, set the status of the issue, and of its parent Feature, to "In progress" (see "Issue status"). Do this yourself.
+Before you start the implementer for work that you resume, set the status of the issue, and of its parent Feature, to "In progress" (see "Issue status"). Do this yourself.
 
 Start the implementer. Tell it these rules:
 
