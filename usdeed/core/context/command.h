@@ -9,9 +9,9 @@ class CommandBase;
 
 class CommandState : public ContextStateBase {
 public:
-  CommandState(Context &);
+  explicit CommandState(Context &ctx);
   CommandStack &GetCommandStack();
-  const CommandStack &GetCommandStack() const;
+  [[nodiscard]] const CommandStack &GetCommandStack() const;
 
 private:
   CommandStack _commands;

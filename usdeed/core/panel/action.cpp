@@ -1,9 +1,15 @@
+#include "usdeed/ed.h"
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
+#include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
+
 #include <imgui.h>
+
+#include <set>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -11,7 +17,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ActionPanel : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void ActionPanel::Draw(Context &ctx) {

@@ -3,7 +3,6 @@
 #include "usdeed/ed.h"
 #include <pxr/base/tf/weakBase.h>
 #include <pxr/pxr.h>
-#include <usdeed/base/context/notice.h>
 #include <usdeed/base/context/state.h>
 
 #include <pxr/base/tf/notice.h>
@@ -12,24 +11,20 @@
 #include <pxr/usd/usd/notice.h>
 
 ED_NAMESPACE_OPEN_SCOPE
-#if 0
-class SelectionChanged : public ContextNotice {
-public:
-  virtual ~SelectionChanged() = default;
-};
-#endif
 class SelectionState : public ContextStateBase, public PXR_NS::TfWeakBase {
 public:
-  SelectionState(Context &);
-  virtual ~SelectionState();
+  explicit SelectionState(Context &ctx);
+  ~SelectionState() override;
 
   const PXR_NS::UsdCollectionMembershipQuery &GetMembershipQuery();
   const PXR_NS::SdfPathSet &GetIncludedPathSet();
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(SelectionState);
+
   void _SetDirty();
 
-  void _OnObjectsChangedNotice(const PXR_NS::UsdNotice::ObjectsChanged &);
+  void _OnObjectsChangedNotice(const PXR_NS::UsdNotice::ObjectsChanged &notice);
   void _ComputeAndUpdateIfNeeded();
 
   bool dirty = true;

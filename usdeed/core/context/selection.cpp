@@ -1,21 +1,31 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
+#include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
 
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/notice.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/weakPtr.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
+#include <pxr/usd/usd/collectionMembershipQuery.h>
 #include <pxr/usd/usd/common.h>
-
 #include <pxr/usd/usd/notice.h>
+#include <pxr/usd/usd/tokens.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-static UsdCollectionAPI _GetSelectionCollection(UsdStageWeakPtr stage) {
+namespace {
+
+UsdCollectionAPI _GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
   static const SdfPath prim_path("/Selection");
@@ -35,6 +45,8 @@ static UsdCollectionAPI _GetSelectionCollection(UsdStageWeakPtr stage) {
 
   return col;
 }
+
+} // namespace
 
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
   noticeKey = TfNotice::Register(TfCreateWeakPtr(this),

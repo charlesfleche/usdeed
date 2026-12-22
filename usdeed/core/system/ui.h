@@ -11,11 +11,13 @@ class Context;
 class UISystem : public System {
 public:
   UISystem();
-  virtual ~UISystem();
+  ~UISystem() override;
 
-  virtual void Run(Context &) override;
+  void Run(Context &ctx) override;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(UISystem);
+
   GLFWwindow *window = nullptr;
 };
 
