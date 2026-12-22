@@ -1,6 +1,31 @@
 query ($number: Int!) {
   repository(owner: "charlesfleche", name: "usdeed") {
     issue(number: $number) {
+      id
+      title
+      body
+      state
+      issueType {
+        name
+      }
+      parent {
+        number
+        title
+        state
+        issueType {
+          name
+        }
+      }
+      subIssues(first: 100) {
+        nodes {
+          number
+          title
+          state
+          issueType {
+            name
+          }
+        }
+      }
       linkedBranches(first: 5) {
         nodes {
           ref {

@@ -15,19 +15,19 @@ GitHub issues are the main interface between the maintainer and Claude. Planning
 
 ### Features and plans
 
-A Feature issue without sub-issues is the first draft of a feature idea. The maintainer writes a rough outline in it. Then the maintainer and Claude write a plan together.
+A Feature issue without Tasks is the first draft of a feature idea. The maintainer writes a rough outline in it. Then the maintainer starts `/do <feature number>`, and makes the plan with Claude in an interactive session (see `.claude/skills/do/planning.md`).
 
-1. Write the plan in a new file `docs/plans/AAAA-BBBB-plan_name.md`. `AAAA` is the next plan number, with four digits. `BBBB` is the number of the Feature issue, with four digits.
-2. Open one pull request for each new plan.
-3. When the maintainer merges the plan pull request, create sub-issues of type Task in the Feature issue, one for each step of the plan.
-
-Use the Opus model to write a plan. Use the Haiku model to create the Task issues from a merged plan.
+The session writes the plan in `docs/plans/PLAN-<feature>-<short_description>.md` on the Feature branch. `<feature>` is the number of the Feature issue with four digits, for example `PLAN-0004-poc_cleanup.md`. Then it creates a sub-issue of type Task in the Feature issue for each step of the plan, and opens a draft pull request from the Feature branch to `main`. Another session does the implementation.
 
 ### Implementation
 
-Do implementation work only in Task and Bug issues. A Feature issue holds the plan and its sub-issues, not code.
+The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). For a Task or a Bug, it does this issue. For a Feature with Tasks, it does all the open Tasks, in the order of the plan. It does not wait for the review of a Task before it starts the next one.
 
-The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`).
+Each pull request implements one Task or one Bug. The pull request of a Feature is a draft from the start, so that the maintainer can comment on it. It becomes ready when all its Tasks are merged into the Feature branch.
+
+### Models
+
+Opus does the planning and the code reviews. Sonnet writes the code.
 
 ### Scope
 
@@ -40,12 +40,23 @@ A pull request does only what its issue asks.
 
 Never work in the main clone at `/home/charles/src/usdeed`. The maintainer uses it for experiments, and it must stay clean.
 
+Branch names:
+
+- Task or Bug without a parent Feature: `<number>-<short-name>`. It starts from `main` and merges into `main`.
+- Feature: `dev/<feature>-<short-name>/main`. It starts from `main` and merges into `main`.
+- Task of a Feature: `dev/<feature>-<short-name>/<task>-<short-name>`. It merges into the Feature branch. It starts from the Feature branch, or from the branch of a Task that it depends on and that is not merged yet.
+
 When you start work on an issue:
 
-1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <number>-<short-name> --base main`.
+1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base <start branch>`.
 2. Fetch the branch and make a worktree for it: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
 3. Do all the work in that worktree.
 4. Open the pull request from that branch, and reference the issue in it.
+5. Before you stop, leave a comment on the pull request with the context that another agent needs to continue the work.
+
+The maintainer merges the pull requests, with squash. A Feature is one commit on `main`, and so is a Task or Bug without a parent Feature.
+
+To fix a conflict with `main`, rebase the branch on `origin/main` and push it with `--force-with-lease`. Do not merge `main` into the branch. Rebase a Feature branch only when none of its Task pull requests is open.
 
 Never push to `main`. When a pull request is closed or merged, remove its worktree.
 
