@@ -294,6 +294,8 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 - **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), and it has no failed merge (see "Failed merge"), take the next one.
 - **No branch exists**: do steps 2, 4, 5, 6, and 7.
 
+Before you do these steps for a Task, look at the pull request of the Feature. If it is ready, the Task was added later: tell the git agent to make it a draft again with `gh pr ready <pr> --undo`, where `<pr>` is the pull request of the Feature. A ready pull request can be merged without the Task. "Finish the Feature" makes it ready again.
+
 `<base>` is always the Feature branch. `<start>` is the Feature branch too, with one exception: if the Task needs the code of an earlier Task whose pull request is not merged yet, `<start>` is the branch of that Task. If there is more than one, start from the last one, and merge the others into the new branch. The body of the pull request then says which pull request to merge first, and links to the diff of this Task only: `https://github.com/charlesfleche/usdeed/compare/<start>...<branch>`.
 
 When step 7 is done for a Task, start the next Task immediately, in the same session. Start a new implementer and new reviewers for each Task. Give them the path of the plan in the worktree, and the end comments of the Tasks that it depends on.
