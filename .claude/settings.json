@@ -31,7 +31,6 @@
       "Bash(gh api repos/charlesfleche/usdeed/pulls/*/comments --paginate --jq *)",
       "Bash(gh api repos/charlesfleche/usdeed/pulls/*/reviews --paginate --jq *)",
       "Bash(git fetch origin --prune)",
-      "Bash(git push origin:*)",
       "Bash(git worktree add:*)",
       "Bash(git worktree list:*)",
       "Bash(git add:*)",
