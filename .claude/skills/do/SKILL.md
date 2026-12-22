@@ -60,6 +60,12 @@ The status IDs of this repository: "In progress" is `IS_kgAE`. "In review" is `I
 
 The user sets an issue to "Todo" to have it done: this starts a background session. `/do` sets it to "In progress" when it picks it up, so that the user sees what is next and what is being done now. Never set "Todo" yourself.
 
+## Pull request titles
+
+The title of a pull request is the semantic release commit title that it will yield: `<type>(<scope>): <description>`, for example `fix(do): make a ready Feature a draft when a late Task starts` or `docs: merge Tasks into the Feature branch with merge commits`. The scope is optional. A squash merge makes the title the commit title on `main`.
+
+Each pull request has such a title from the start, also a draft. Choose it from the issue, and give it to the agent that opens the pull request. Write it yourself: do not copy the issue title into a shell command.
+
 ## Procedure
 
 ### 1. Read the issue
@@ -155,7 +161,7 @@ Start the git agent, and tell it to do these steps:
 1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base <start>`.
 2. Fetch the branch, and make the worktree: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
 3. Make an empty commit: `git -C <worktree> commit --allow-empty -m "Start work on #<number>"`. Push it: `git -C <worktree> push origin <branch>`.
-4. Open a draft pull request: `gh pr create --draft --base <base> --head <branch> --title "Work on #<number>" --body "<first line>"`. `<first line>` is `Closes #<number>`. For an issue with a parent Feature, it is `Task #<number> of #<feature>`.
+4. Open a draft pull request: `gh pr create --draft --base <base> --head <branch> --title "<title>" --body "<first line>"`. `<title>` follows "Pull request titles". `<first line>` is `Closes #<number>`. For an issue with a parent Feature, it is `Task #<number> of #<feature>`.
 5. Report the worktree path and the pull request number.
 
 The draft pull request exists from the start, so that questions and errors always have a place.
@@ -236,11 +242,11 @@ When no finding is open, ask the implementer to update the text of the end comme
 
 ### 7. Finish
 
-Start the git agent, and tell it to do these steps:
+Check that the title of the pull request still describes the real change: the scope can change during the work. Then start the git agent, and tell it to do these steps:
 
 1. Push the branch.
 2. Update the pull request body with `gh pr edit <pr> --body-file -`. The body keeps its first line (see step 2), and contains a short summary of the change, the review findings and how they were resolved, the issues of the out-of-scope bugs, and what was not tested.
-3. Give the pull request a semantic title, for example `fix: ...` or `feat: ...`, with `gh pr edit <pr> --title`.
+3. Set the checked title (see "Pull request titles"): `gh pr edit <pr> --title "<title>"`.
 4. Mark the pull request as ready: `gh pr ready <pr>`.
 5. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
 6. Set the issue status to "In review" (see "Issue status").

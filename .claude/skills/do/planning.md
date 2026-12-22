@@ -74,7 +74,7 @@ Open the pull request of the Feature now, so that the user can comment on it fro
 gh pr create --draft --base main --head <branch> --title "<title>" --body-file - <<'EOF' ... EOF
 ```
 
-Write `<title>` yourself: do not copy the issue title into a shell command. The body has `Closes #<number>` for the Feature only, then a short summary, the path of the plan file, and the list of the Tasks without a closing keyword.
+`<title>` follows "Pull request titles" in `SKILL.md`. The body has `Closes #<number>` for the Feature only, then a short summary, the path of the plan file, and the list of the Tasks without a closing keyword.
 
 Then post the handoff comment with `gh pr comment <pr> --body-file -`. Its first line is `<!-- claude:end <id> ... -->`, with the ids of the comments on the Feature that the plan covers. It says that the plan is ready, that the implementation did not start, and which Task is first. Add only the context that the plan does not have.
 
