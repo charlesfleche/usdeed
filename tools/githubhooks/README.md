@@ -32,11 +32,11 @@ The `status_changed` payload of GitHub is in public preview, and was not seen wi
 |---|---|
 | `usdeed-webhook.service` | In `<clone>/tools/githubhooks`, run `webhook -verbose -template -hooks hooks.json -ip 192.168.87.12 -port 9000`. Never use `-debug`: it logs the payloads. |
 | `usdeed-run.path` | Start `usdeed-run.service` with `DirectoryNotEmpty=<queue>`. |
-| `usdeed-run.service` | Run `<clone>/tools/githubhooks/run.py` as `Type=oneshot`, with `TimeoutStartSec=6h` and `OnFailure=ntfy-failure@%n.service`. |
+| `usdeed-run.service` | Run `<clone>/tools/githubhooks/run.py` as `Type=oneshot`, with `OnFailure=ntfy-failure@%n.service`. |
 
 The hook is at `/hooks/usdeed`. The proxy sends `https://githubhooks.charlesfleche.net/usdeed` there.
 
-`TimeoutStartSec` limits one run of `run.py`, with all the sessions of this run.
+`run.py` stops a session after 6 hours, and continues with the next one. Do not set `TimeoutStartSec` in the unit: it would limit all the sessions of a run together.
 
 Restart `usdeed-webhook.service` after a change of `hooks.json`.
 

@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 BOT = "charlesfleche-bot"
+SESSION_TIMEOUT = 6 * 60 * 60  # seconds
 
 
 def check_token():
@@ -32,7 +33,7 @@ def session(number, clone):
     subprocess.run(
         ["claude", "-p", f"/do {number}", "--permission-mode", "auto",
          "--session-id", session_id],
-        cwd=clone, stdin=subprocess.DEVNULL, check=True,
+        cwd=clone, stdin=subprocess.DEVNULL, check=True, timeout=SESSION_TIMEOUT,
     )
 
 
