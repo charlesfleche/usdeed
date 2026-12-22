@@ -54,7 +54,7 @@ When you start work on an issue:
 4. Open the pull request from that branch, and reference the issue in it.
 5. Before you stop, leave a comment on the pull request with the context that another agent needs to continue the work.
 
-The maintainer merges the pull requests, with squash. A Feature is one commit on `main`, and so is a Task or Bug without a parent Feature.
+The maintainer merges the pull requests. A pull request to `main` is merged with squash: a Feature is one commit on `main`, and so is a Task or Bug without a parent Feature. A Task pull request is merged into the Feature branch with a merge commit, so that a Task that starts from the branch of another Task gets no false conflicts.
 
 To fix a conflict with `main`, rebase the branch on `origin/main` and push it with `--force-with-lease`. Do not merge `main` into the branch. Rebase a Feature branch only when none of its Task pull requests is open.
 
