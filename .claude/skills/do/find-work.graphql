@@ -4,9 +4,11 @@ query ($number: Int!) {
       id
       title
       body
+      author {
+        login
+      }
       state
       status {
-        id
         name
       }
       issueType {
@@ -15,6 +17,9 @@ query ($number: Int!) {
       parent {
         number
         title
+        author {
+          login
+        }
         state
         issueType {
           name
@@ -24,6 +29,9 @@ query ($number: Int!) {
         nodes {
           number
           title
+          author {
+            login
+          }
           state
           issueType {
             name
@@ -37,7 +45,7 @@ query ($number: Int!) {
           }
         }
       }
-      closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
+      closedByPullRequestsReferences(first: 50, includeClosedPrs: false) {
         nodes {
           number
           headRefName
