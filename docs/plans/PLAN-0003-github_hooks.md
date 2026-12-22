@@ -90,11 +90,11 @@ GitHub moves an issue to "In progress" when a draft pull request is linked to it
 ### Split between the repositories
 
 - `usdeed` has the hook rules, the scripts, the README, and the changes to `/do`.
-- `si`, the Ansible repository of the home machines, has the package, the systemd units, lingering, the secrets, and the Caddy site. Its roles already own their systemd units. The changes go in a branch without a pull request, and the maintainer merges it.
+- `si`, the Ansible repository of the home machines, has the package, the systemd units, the secrets, and the Caddy site. Its roles already own their systemd units. The changes go in a branch without a pull request, and the maintainer merges it.
 
 ### Availability
 
-Lingering is on for the user, so that the services run without a login. GitHub does not send failed deliveries again. The maintainer can send them again by hand on GitHub for 3 days.
+The services are user units, and run only while the maintainer is logged in on `ws`. A logout stops them, and the session that runs. Lingering is off: it would start all the user units of `ws` at boot. GitHub does not send failed deliveries again. The maintainer can send them again by hand on GitHub for 3 days.
 
 ## Tasks
 
@@ -106,5 +106,5 @@ Lingering is on for the user, so that the services run without a login. GitHub d
 ## Out of scope
 
 - Parallel sessions.
-- Automatic catch-up of the events missed while `ws` is off.
+- Automatic catch-up of the events missed while `ws` is off, or while nobody is logged in.
 - Detection of open terminal sessions.
