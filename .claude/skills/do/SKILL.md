@@ -315,7 +315,7 @@ If some pull requests of Tasks are still open, or some Tasks have no pull reques
 If all are merged, or closed because the user rejected them, the Feature is done. Finish its pull request:
 
 1. Tell the git agent to make the worktree of the Feature branch if its folder does not exist, and to run `git -C <worktree> pull --ff-only`. This gets the merged Tasks.
-2. If the pull request is ready, and it has no new input, no conflict with `main`, and no failed merge, end the session.
+2. If the pull request is ready, and it has no new input, no conflict with `main`, and no failed merge, set the status of the Feature to "In review" (see "Issue status"), and end the session. A Task that was added later sets it to "In progress".
 3. Start an implementer (step 4). Tell it to build the Feature branch, and to address the new input. If there is a conflict with `main`, do "Conflicts with main".
 4. If the implementer changed code, do steps 5 and 6 for its changes.
 5. Do step 7 for the pull request, with the number of the Feature.
