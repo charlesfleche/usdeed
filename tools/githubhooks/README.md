@@ -11,7 +11,7 @@ GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude
 - `run.py`: takes the queue files, the oldest first, and starts one session at a time.
 - `check.py`: tests all of this.
 
-The `status_changed` payload of GitHub is in public preview, and was not seen with real data. `enqueue.py` reads `status.id` (4 is "In progress"). If the field is missing, the delivery fails with an error that says so.
+The `status_changed` payload of GitHub is in public preview, and was not seen with real data. `enqueue.py` reads `status.id` (3 is "Todo"). If the field is missing, the delivery fails with an error that says so.
 
 ## Environment
 

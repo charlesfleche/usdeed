@@ -130,8 +130,8 @@ NO_RULE = "Hook rules were not satisfied"
 FORK = "stranger/usdeed"
 # (name, event and payload, HTTP status, text of the response)
 EVENTS = [
-    ("In progress", status(101, 4), 200, "queued #101"),
-    ("other status", status(60, 1), 200, "not In progress"),
+    ("Todo", status(101, 3), 200, "queued #101"),
+    ("In progress", status(60, 4), 200, "not Todo"),
     ("no status.id", ("issues", payload("status_changed", issue={"number": 61})),
      500, "no integer status.id"),
     ("new issue", ("issues", payload("opened", issue={"number": 62})), 200, NO_RULE),
