@@ -7,13 +7,13 @@
 
 #include <pxr/base/gf/transform.h>
 #include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
 #include <atomic>
-#include <format>
 #include <random>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -47,7 +47,7 @@ static GfMatrix4d _RandomTransform() {
   return transform.GetMatrix();
 }
 
-static int _NextIndex() {
+static unsigned int _NextIndex() {
   static std::atomic<unsigned int> idx{1};
   return idx.fetch_add(1);
 }
@@ -59,7 +59,7 @@ void CylinderAction::Execute(Context &ctx) {
   const auto c = count(rng);
   for (uint i = 0; i < c; ++i) {
     const auto path = SdfPath::AbsoluteRootPath().AppendChild(
-        TfToken(std::format("Cylinder{}", _NextIndex())));
+        TfToken(TfStringPrintf("Cylinder%u", _NextIndex())));
     auto cyl = UsdGeomCylinder_1::Define(GetValidStage(ctx), path);
     TF_AXIOM(cyl);
 

@@ -9,8 +9,6 @@
 
 #include <imgui.h>
 
-#include <ranges>
-
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -35,8 +33,10 @@ void UndoPanel::Draw(Context &ctx) {
       const CommandBase *current =
           stack.CanUndo() ? &stack.GetCurrentCommand() : nullptr;
 
-      for (const auto &[i, command] :
-           std::views::enumerate(stack.GetCommands()) | std::views::reverse) {
+      const auto &commands = stack.GetCommands();
+      for (auto i = commands.size(); i-- > 0;) {
+        const auto &command = commands[i];
+
         ImGui::TableNextRow();
 
         int column = -1;
@@ -45,7 +45,7 @@ void UndoPanel::Draw(Context &ctx) {
         ImGui::Text("%s", command.get() == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%td", i);
+        ImGui::Text("%zu", i);
 
         ImGui::TableSetColumnIndex(++column);
         ImGui::Text("%s", command->GetText().c_str());
