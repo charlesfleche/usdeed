@@ -45,7 +45,7 @@ void UndoPanel::Draw(Context &ctx) {
         ImGui::Text("%s", command.get() == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%lu", i);
+        ImGui::Text("%td", i);
 
         ImGui::TableSetColumnIndex(++column);
         ImGui::Text("%s", command->GetText().c_str());
