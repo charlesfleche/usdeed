@@ -75,23 +75,33 @@ def commits(base, sha):
     return {c["sha"] for page in pages for c in page["commits"]}
 
 
-def open_pulls(base, fields):
-    """The open pull requests to base, drafts too, without those of forks."""
+def own_pulls(base, state, fields):
+    """The pull requests to base, drafts too, without those of forks."""
     pulls = json.loads(gh(
-        "pr", "list", "--repo", REPO, "--base", base, "--state", "open",
-        "--limit", "100", "--json", f"number,headRefOid,isCrossRepository,{fields}"))
+        "pr", "list", "--repo", REPO, "--base", base, "--state", state,
+        "--limit", "500", "--json", f"number,headRefOid,isCrossRepository,{fields}"))
     return [p for p in pulls if not p["isCrossRepository"]]
 
 
-def blocker(number, base, sha):
-    """The oldest open pull request that has commits of sha, if any."""
+def blocker(number, branch, base, sha):
+    """The pull request of another branch that is not merged, but that sha has
+    commits of, if any."""
+    branches = {}
+    for pr in sorted(own_pulls(base, "all", "headRefName,state"),
+                     key=lambda p: p["number"]):
+        branches.setdefault(pr["headRefName"], []).append(pr)
+    # A branch can have a closed pull request and a new one. Its first one gives
+    # its age, its last one its state.
+    age = branches.pop(branch, [{"number": int(number)}])[0]["number"]
     mine = commits(base, sha)
     # Shared commits have no direction: /do opens the pull request at the start of
     # a Task, so only an older one can be a dependency.
-    for other in sorted(open_pulls(base, "title"), key=lambda p: p["number"]):
+    for pulls in branches.values():
+        first, last = pulls[0], pulls[-1]
         # Not only its head: it can have new commits after sha branched from it.
-        if other["number"] < int(number) and mine & commits(base, other["headRefOid"]):
-            return other["number"]
+        if (first["number"] < age and last["state"] != "MERGED"
+                and mine & commits(base, last["headRefOid"])):
+            return last
 
 
 def open_tasks(feature, branch):
@@ -120,10 +130,10 @@ def waiting_marker(number):
 
 
 def resume(number, base, queue):
-    """Queue the approvals that waited for the merged pull request."""
+    """Queue the approvals that waited for the closed pull request."""
     marker = waiting_marker(number)
     # shortcut: gh gives only the first 100 comments, paginate if a Task gets more.
-    for pr in open_pulls(base, "comments"):
+    for pr in own_pulls(base, "open", "comments"):
         if any((c["author"] or {}).get("login") == BOT and c["body"].startswith(marker)
                for c in pr["comments"]):
             review = approval(str(pr["number"]))
@@ -147,12 +157,18 @@ def merge(number, queue):
     if not review:
         print(f"#{number}: not merged: the approval does not hold anymore")
         return
-    if feature and (other := blocker(number, pr["baseRefName"], review["commit_id"])):
-        print(f"#{number}: not merged: it waits for #{other}")
+    if feature and (other := blocker(
+            number, pr["headRefName"], pr["baseRefName"], review["commit_id"])):
+        first = other["number"]
+        print(f"#{number}: not merged: it waits for #{first}")
+        todo = (f"is not merged. Approve #{first} first" if other["state"] == "OPEN"
+                else "was closed without a merge. `/do` removes these commits, and"
+                     " this pull request then needs a new approval. To keep them,"
+                     f" reopen #{first} and approve it")
         gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
-            f"{waiting_marker(other)}\nNot merged: this pull request has commits of"
-            f" #{other}, which is not merged. Approve #{other} first. After that merge,"
-            " this approval merges this pull request, if it got no new commit.\n"))
+            f"{waiting_marker(first)}\nNot merged: this pull request has commits of"
+            f" #{first}, which {todo}. After that merge, this approval merges this"
+            " pull request, if it got no new commit.\n"))
         return
     whole = not feature and re.fullmatch(FEATURE_BRANCH, pr["headRefName"])
     if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"])):
@@ -200,8 +216,9 @@ def remove_worktree(number, clone, queue):
     if pr["state"] == "OPEN" or pr["isCrossRepository"]:
         print(f"#{number}: worktree kept: the pull request is open or from a fork")
         return
-    # Also after a merge by hand: all closed pull requests come here.
-    if pr["state"] == "MERGED" and re.fullmatch(FEATURE_BRANCH, pr["baseRefName"]):
+    # Also after a merge or a close by hand: all closed pull requests come here.
+    # Without a merge, the waiting approvals get a comment that is up to date.
+    if re.fullmatch(FEATURE_BRANCH, pr["baseRefName"]):
         resume(number, pr["baseRefName"], queue)
     listing = subprocess.run(
         ["git", "-C", clone, "worktree", "list", "--porcelain"],

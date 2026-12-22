@@ -19,7 +19,7 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 |---|---|
 | `<issue>` | It starts `/do <issue>`. |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
-| `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. After a merge into a Feature branch, it also queues the approvals that waited for it. |
+| `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. For a pull request to a Feature branch, it also queues the approvals that waited for it. |
 
 An approval waits in the queue behind the session that runs.
 
@@ -33,7 +33,8 @@ An approval waits in the queue behind the session that runs.
 
 `run.py` merges only the approved commit. It does not merge a draft, a pull request of a fork, or a pull request with another base. It does not merge if a later review requests changes.
 
-- A Task can start from a Task that is not merged yet. If the approved commit has commits of an older open pull request to the same Feature branch, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
+- A Task can start from a Task that is not merged yet. If the approved commit has commits of an older Task whose pull request to the same Feature branch is not merged, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
+- The same is true after you reject the older Task: the other pull request does not merge while it has these commits. `/do <feature>` removes these commits with a rebase, and the pull request then needs a new approval. To keep the commits, reopen the rejected pull request and approve it. A closed pull request that a new one from the same branch replaces does not count.
 - A Feature does not merge into `main` while one of its open Tasks or Bugs has no pull request, or an open one. A comment names them. Do them, or close their issues, then approve again.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
 - After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.

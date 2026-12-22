@@ -11,7 +11,6 @@
       "Bash(cmake -S:*)",
       "Bash(clang-format:*)",
       "Bash(git status:*)",
-      "Bash(git branch:*)",
       "Bash(gh issue view:*)",
       "Bash(gh issue list:*)",
       "Bash(gh pr view:*)",
@@ -44,7 +43,13 @@
       "Bash(git *push *origin *:main)",
       "Bash(git *push *origin *:main *)",
       "Bash(git *push *origin *refs/heads/main)",
-      "Bash(git *push *origin *refs/heads/main *)"
+      "Bash(git *push *origin *refs/heads/main *)",
+      "Bash(git push)",
+      "Bash(git -C * push)",
+      "Bash(git *push origin)",
+      "Bash(git *push -* origin)",
+      "Bash(git *push *origin HEAD)",
+      "Bash(git *push *origin HEAD *)"
     ]
   }
 }

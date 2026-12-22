@@ -44,7 +44,7 @@ Every comment that this skill posts on GitHub starts with an HTML marker on its 
 - `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`, except for a failed merge, which a hook posts (see "Failed merge").
 - `<!-- claude:end <id> ... -->` starts the comment that ends the work of a session on a pull request. It is the handoff to the next session, and gives the ids of the input that the session handled (see "Handoff").
 - `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply").
-- `<!-- claude:waiting <number> -->` starts a comment that a hook posts: an approved pull request is not merged, because it has commits of pull request `<number>`, or because its Feature has the open Task `<number>`. It needs no work and no reply.
+- `<!-- claude:waiting <number> -->` starts a comment that a hook posts: an approved pull request is not merged, because it has commits of pull request `<number>`, or because its Feature has the open Task `<number>`. It needs no work and no reply, except if pull request `<number>` was rejected (see "Remove the code of a rejected Task").
 
 A comment of `charlesfleche` without a marker comes from the user.
 
@@ -297,7 +297,7 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 - **Its pull request is merged**: the Task is done. Close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
 - **Its pull request is closed and not merged**: the user rejected it. Take the next one, and report it at the end.
 - **It has new input, none of it asks for a change or for more work, or answers a question comment, and there is no failed merge**: reply, and take the next one.
-- **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), and it has no failed merge (see "Failed merge"), take the next one.
+- **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), it has no code of a rejected Task (see "Remove the code of a rejected Task"), and it has no failed merge (see "Failed merge"), take the next one.
 - **No branch exists**: do steps 2, 4, 5, 6, and 7.
 
 Before you do these steps for a Task, look at the pull request of the Feature. If it is ready, the Task was added later: tell the git agent to make it a draft again with `gh pr ready <pr> --undo`, where `<pr>` is the pull request of the Feature. A ready pull request can be merged without the Task. "Finish the Feature" makes it ready again.
@@ -312,7 +312,25 @@ A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pu
 
 A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` becomes the Feature branch.
 
-Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. A Task is merged with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it.
+Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. A Task is merged with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it, except in "Remove the code of a rejected Task".
+
+### Remove the code of a rejected Task
+
+A Task is rejected when the last pull request of its branch is closed and not merged. An open Task that started from its branch still has its commits, and the hook does not merge it. Look for this before you take the next Task. `<rejected>` is the rejected pull request:
+
+1. Get its last commit: `git fetch origin pull/<rejected>/head`, then `git rev-parse FETCH_HEAD`. This also works when its branch is deleted.
+2. List the commits of the rejected Task only: `git rev-list <rejected commit> --not origin/<feature branch> origin/<older branch> ...`. Give the branch of each Task that has an open pull request older than `<rejected>`: the rejected Task can have started from it, and its commits are not rejected.
+3. List the commits of the Task: `git rev-list origin/<feature branch>..origin/<branch>`. If the two lists share a commit, the Task has code of the rejected Task.
+
+If the Task cannot work without this code, do not change its branch. Ask the user what to do (see "Questions").
+
+Else, remove the code with a rebase. Do this for the Tasks in the order in which they started from each other:
+
+1. Push the commits that are not on GitHub. Write down the last commit of the Task branch, `<old commit>`: the Tasks that started from this branch need it.
+2. `<new start>` is the Feature branch. If the Task also needs an earlier Task that is open, `<new start>` is the branch of that Task, after its own rebase. `<old start>` is the rejected commit, or the `<old commit>` of that earlier Task if this Task started from it.
+3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase --onto origin/<new start> <old start>`, to solve the conflicts, and to build. The two lists of commits must then share no commit.
+4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`.
+5. Do steps 5 to 7 of the procedure. The body of the pull request no longer names the rejected pull request. The end comment says which code was removed, and that the pull request needs a new approval.
 
 ### Finish the Feature
 
@@ -339,7 +357,7 @@ Fix the conflict with a rebase, never with a merge of `main`:
 1. For a Feature, make sure that no Task pull request is open. A rebase of the Feature branch breaks the Task branches that start from it. If one is open, wait for "Finish the Feature" in a later session.
 2. Push the commits that are not on GitHub.
 3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase origin/main`, to solve the conflicts, and to build.
-4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. This is the only case where a forced push is permitted.
+4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. A forced push is permitted only here and in "Remove the code of a rejected Task".
 5. If the conflicts needed more than a mechanical fix, do steps 5 and 6 again.
 
 ## Failed merge
