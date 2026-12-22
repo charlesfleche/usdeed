@@ -4,6 +4,8 @@
 # To add a check: write a check_<name> function, and add <name> to the list.
 checks=(gcc clang format)
 
+set -o pipefail
+
 build() {
   cmake -S . --preset "$1" && cmake --build "build/$1" -j "$(nproc)"
 }

@@ -47,3 +47,6 @@ if [[ $(cat "$root/build/checked-commit" 2>/dev/null) == "$head" ]]; then
 fi
 
 "$root/tools/check.sh" >&2 || refuse "a check failed"
+# check.sh passes, but records nothing, if the worktree changed during the run.
+[[ $(cat "$root/build/checked-commit" 2>/dev/null) == "$head" ]] ||
+  refuse "the worktree changed during the checks"
