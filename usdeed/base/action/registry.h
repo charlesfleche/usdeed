@@ -3,13 +3,16 @@
 #include "usdeed/base/action/base.h"
 #include "usdeed/ed.h"
 
+#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
 
+#include <concepts>
 #include <map>
 #include <memory>
 #include <pxr/pxr.h>
 #include <set>
+#include <string>
 
 ED_NAMESPACE_OPEN_SCOPE
 
