@@ -46,14 +46,6 @@ public:
   ActionPtr CreateNewAction() const override { return std::make_unique<T>(); }
 };
 
-template <std::derived_from<ActionBase> ActionType>
-ActionFactory<ActionType>::TypedActionPtr CreateNewAction() {
-  const auto &type = PXR_NS::TfType::Find<ActionType>();
-  auto factory = type.template GetFactory<ActionFactory<ActionType>>();
-  // TF_AXIOM(factory);
-  return factory->CreateNewTypedAction();
-}
-
 ED_NAMESPACE_CLOSE_SCOPE
 
 #define REGISTER_ACTION(ActionType)                                            \
