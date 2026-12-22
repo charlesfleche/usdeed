@@ -98,6 +98,14 @@ There are no tests yet.
 
 Format C++ with `clang-format` (LLVM style, see `.clang-format`). Indent with two spaces (see `.editorconfig`).
 
+## Code rules
+
+- Follow the C++ Core Guidelines and write modern C++.
+- A `.h` file is public API. Prefer a `.cpp` file without a header for an implementation, unless a header is necessary. See the panels in `usdeed/core/panel`.
+- The code runs only on Linux for now. Add nothing that blocks Windows and macOS.
+- Use C++20, but no library feature that GCC 11 does not have, for example `std::format`. OpenUSD tests with GCC 11.5. GCC 11 is not on `ws`, the workstation of the maintainer, so no check finds this.
+- The project uses semantic versioning. The versions follow from the semantic commit titles on `main` (see "Pull request titles" in `.claude/skills/do/SKILL.md`). Do not automate versions, tags, or releases yet: that comes before the first release.
+
 ## Architecture
 
 All project code is in the `ed` namespace. Use the macros in `usdeed/ed.h` (`ED_NAMESPACE_OPEN_SCOPE`, `ED_NS`, `ED_DISABLE_COPY_AND_ASSIGN`).
