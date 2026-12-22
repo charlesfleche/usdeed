@@ -41,7 +41,16 @@ elif "PULLS_FILE" in os.environ:
     stdin = sys.stdin.read() if "--body-file" in args else ""
     with open(f"{{file}}.calls", "a") as calls:
         print(json.dumps([*args, stdin]), file=calls)
-    if args[0] == "api" and "/compare/" in args[1]:
+    if args[:2] == ["api", "graphql"]:
+        number = next(a for a in args if a.startswith("number="))[7:]
+        tasks = next((p["tasks"] for p in pulls.values()
+                      if "tasks" in p and p["headRefName"] == f"dev/{{number}}-x/main"), None)
+        if tasks is None:
+            sys.exit("fake gh: GraphQL error")
+        nodes = [{{"number": n, "state": s, "issueType": {{"name": t}}}} for n, s, t in tasks]
+        print(json.dumps(
+            {{"data": {{"repository": {{"issue": {{"subIssues": {{"nodes": nodes}}}}}}}}}}))
+    elif args[0] == "api" and "/compare/" in args[1]:
         base, sha = args[1].split("/compare/")[1].split("...")
         mine = next((p["commits"][:p["commits"].index(sha) + 1]
                      for p in pulls.values() if sha in p.get("commits", [])), [sha])
@@ -56,12 +65,14 @@ elif "PULLS_FILE" in os.environ:
         print(json.dumps(pr.get("comments", []) if inline else [pr["reviews"]]))
     elif args[1] == "list":
         base = args[args.index("--base") + 1]
+        state = args[args.index("--state") + 1]
         print(json.dumps([
             {{"number": int(n), "headRefOid": p["headRefOid"],
               "isCrossRepository": p["isCrossRepository"],
+              "headRefName": p["headRefName"], "state": p["state"],
               "title": "", "comments": p.get("thread", [])}}
             for n, p in pulls.items()
-            if p["state"] == "OPEN" and p["baseRefName"] == base]))
+            if state in ("all", p["state"].lower()) and p["baseRefName"] == base]))
     elif args[1] == "comment":
         pulls[args[2]].setdefault("thread", []).append(
             {{"author": {{"login": "charlesfleche-bot"}}, "body": stdin}})
@@ -492,6 +503,51 @@ def check_dependencies(tmp, env):
     assert code == 0 and not merged_numbers(tmp / "stale"), output
 
 
+def check_open_tasks(tmp, env):
+    def task(feature, number, state="MERGED", fork=False):
+        pr = pr_data(f"dev/{feature}-x/{number}-y", base=f"dev/{feature}-x/main",
+                     state=state)
+        pr["isCrossRepository"] = fork
+        return pr
+
+    def feature(number, tasks=None):
+        return pr_data(f"dev/{number}-x/main", **({} if tasks is None else {"tasks": tasks}))
+
+    def pulls(tmp, clone):
+        return {
+            # 8 has no pull request of ours, 9 has an open one after a closed one.
+            "30": feature(6, [(8, "OPEN", "Task"), (9, "OPEN", "Bug"),
+                              (10, "OPEN", "Task"), (11, "OPEN", "Task"),
+                              (12, "CLOSED", "Task"), (13, "OPEN", "Feature")]),
+            "31": task(6, 8, fork=True),
+            "32": task(6, 9, state="CLOSED"),
+            "33": task(6, 9, state="OPEN"),
+            "34": task(6, 10),
+            "35": task(6, 11, state="CLOSED"),
+            # Merged, rejected, and closed Tasks do not block.
+            "40": feature(7, [(14, "OPEN", "Task"), (15, "OPEN", "Bug"),
+                              (16, "CLOSED", "Task")]),
+            "41": task(7, 14),
+            "42": task(7, 15, state="CLOSED"),
+            "50": feature(5),  # The lookup fails.
+        }
+
+    code, output, calls, _ = check_run(
+        tmp / "tasks", env, ["merge-30", "merge-40"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "tasks") == ["40"], output
+    comments = gh_calls(tmp / "tasks", "comment")
+    assert set(comments) == {"30"}, output
+    comment = comments["30"][-1]
+    assert comment.startswith("<!-- claude:waiting 8 -->"), comment
+    assert "open Tasks: #8, #9." in comment, comment
+    assert not calls, output
+
+    code, output, _, _ = check_run(
+        tmp / "lookup", env, ["merge-50"], prepare=pulls)
+    assert code != 0 and "failed: merge-50" in output, output
+    assert not merged_numbers(tmp / "lookup"), output
+
+
 def check_worktrees(tmp, env):
     names = ["clean", "untracked", "modified", "ahead", "open"]
 
@@ -533,7 +589,7 @@ def main():
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_new_event,
                       check_refusals, check_merges, check_dependencies,
-                      check_worktrees]
+                      check_open_tasks, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")
