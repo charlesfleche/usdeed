@@ -54,7 +54,8 @@ add_compile_options(
     -Wcast-qual
     -Wconversion
     -Wdouble-promotion
-    -Werror
+    # Debug only: an optimized build has other warnings.
+    $<$<CONFIG:Debug>:-Werror>
     -Wextra
     -Wformat
     -Wformat-nonliteral

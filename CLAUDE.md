@@ -66,7 +66,7 @@ Never push to `main`. When a pull request is closed or merged, the hook removes 
 
 The build uses CMake and an OpenUSD install. Always build against the most recent OpenUSD install in `~/opt`: the `~/opt/OpenUSD-v<version>` directory with the highest version. To find it, run `ls -d ~/opt/OpenUSD-v*/ | sort -V | tail -1`.
 
-GCC 14 and Clang 19 must both build all the code. Each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
+GCC 14 and Clang 19 must both build all the code. In a Debug build, each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
 
 The presets `gcc` and `clang` (with the coverage of LLVM) of `CMakePresets.json` build in Debug, in `build/gcc` and `build/clang`. They take `USD_ROOT` from the environment, and need CMake 3.21:
 
