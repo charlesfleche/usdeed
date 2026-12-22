@@ -10,7 +10,7 @@ Opus does the planning, in this session and not in an agent. If you are not an O
 
 ## 2. Prepare
 
-Read the Feature and its comments: `gh issue view <number> --comments`. Read the code that it affects. Look up the facts yourself, and ask the user only for decisions.
+Read the Feature: `gh issue view <number> --json title,body`. Read its comments with the command of "Read the conversation" in `SKILL.md`, not with `--comments`, which shows the comments of strangers. Read the code that it affects. Look up the facts yourself, and ask the user only for decisions.
 
 ## 3. Grill the user
 

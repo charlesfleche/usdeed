@@ -5,6 +5,10 @@ query ($number: Int!) {
       title
       body
       state
+      status {
+        id
+        name
+      }
       issueType {
         name
       }
@@ -37,6 +41,9 @@ query ($number: Int!) {
         nodes {
           number
           headRefName
+          author {
+            login
+          }
         }
       }
     }
