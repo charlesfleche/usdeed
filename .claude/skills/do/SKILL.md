@@ -20,6 +20,7 @@ For an implementation, you are the orchestrator. You start the agents below with
 - The session starts in the session clone: the main clone `/home/charles/src/usdeed`, or the separate clone of the background sessions. Run every command from there. Never use `cd`.
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`. Push with `git -C <worktree> push origin <branch>`.
 - Never edit the session clone or the main clone. All changes go in the worktree.
+- A `pre-push` hook runs the checks, and refuses a push when one fails (see "Failed checks"). Never use `git push --no-verify`, except as "Failed checks" says.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, the facts it needs from the earlier steps, and the text of the issue and of all the conversation that you read. Tell it not to read issues, pull requests, or comments on GitHub, except with a command that this file gives for it.
 - Use the same implementer and the same reviewers for all the work on one issue. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
@@ -194,12 +195,13 @@ Start the implementer. Tell it these rules:
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
+- Before each report, commit all changes, and run `<worktree>/tools/check.sh`. It can run longer than the time limit of one command: then run it in the background. Fix what fails, commit, and run it again. After 3 failed attempts, stop, and report the check that fails, its output, and what you tried.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
 - At the end, report the commits, the open questions, what was skipped, and what was not tested. Write the text of the end comment (see "Handoff").
 
-If the implementer reports questions, go to "Questions". If it reports a blocking error, go to "Errors".
+If the implementer reports questions, go to "Questions". If it reports a blocking error, go to "Errors". If it reports a check that fails after 3 attempts, go to "Failed checks".
 
 ### 5. Reviews
 
@@ -360,6 +362,22 @@ Fix the conflict with a rebase, never with a merge of `main`:
 4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. A forced push is permitted only here and in "Remove the code of a rejected Task".
 5. If the conflicts needed more than a mechanical fix, do steps 5 and 6 again.
 
+## Failed checks
+
+The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuses a push when a check fails. It also refuses changes that are not committed, and a commit that is not `HEAD` of the worktree. These two are not failed checks: commit the changes, and push from the worktree of the branch.
+
+When the hook refuses a push for a failed check, tell the implementer to fix it. It has 3 attempts, and the attempts that it reported count.
+
+After 3 failed attempts:
+
+1. Tell the git agent to push without the hook: `git -C <worktree> push --no-verify origin <branch>`. For a push after a rebase, add `--force-with-lease`.
+2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. It starts with `<!-- claude:question -->`. It gives the check that fails, its output, and what was tried.
+3. Add the label `question`: `gh pr edit <pr> --add-label question`.
+4. If the pull request is not a draft, make it one: `gh pr ready <pr> --undo`. The hook does not merge a draft.
+5. Post the end comment (see "Handoff"). It says that the work waits for the answer.
+
+Then end the session. In a Feature, continue with the Tasks that do not depend on this one, and end the session after them.
+
 ## Failed merge
 
 The user approved the pull request, and the hook could not merge it. There is a failed merge when the handoff (see step 3) is an error comment that says "The merge of this approved pull request failed". It is work to do, also with no new input.
@@ -409,7 +427,7 @@ Do this when the work needs the user's input. Collect all the questions about th
 
 Start the git agent, and tell it to do these steps:
 
-1. Push the branch, so that the user can see the current work.
+1. Push the branch, so that the user can see the current work. If a check fails, "Failed checks" applies, also to unfinished work: do its 3 attempts and its steps, and post your questions too.
 2. Post one comment for each question with `gh pr comment <pr> --body-file -`. Each comment starts with `<!-- claude:question -->`. It gives the context, the question, and the options with a recommendation.
 3. Add the label `question`: `gh pr edit <pr> --add-label question`.
 4. Post the end comment (see "Handoff"). It says that the work waits for the answers.
@@ -422,7 +440,7 @@ Do this when the session cannot continue: a command is refused, a tool fails, or
 
 Post the error comment yourself, not with an agent, because the agent can be the part that fails.
 
-1. If commits exist that are not pushed, push the branch.
+1. If commits exist that are not pushed, push the branch. If a check fails, "Failed checks" applies, also to unfinished work. If you cannot make its 3 attempts, do not push. The error comment then says that the commits are only in the worktree.
 2. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. If no pull request exists, post it on the issue with `gh issue comment <number> --body-file -`. The comment starts with `<!-- claude:error -->`. It gives the step that failed, the command, the exact error, what is done, and what the user must do. It also gives the context of "Handoff", if you have it.
 3. If a pull request exists, add the label `help wanted`: `gh pr edit <pr> --add-label "help wanted"`.
 

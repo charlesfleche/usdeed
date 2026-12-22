@@ -139,6 +139,22 @@ with my_editor.UndoScope("Bulk Edit"):
     * CommandRegistry::GetInstance().CanExecute(commandTfType, context) to grey out commands in UI
 
 
+## Checks
+
+Run all the checks (GCC build, Clang build, format):
+
+```sh
+tools/check.sh
+```
+
+Turn on the `pre-push` hook once for each clone. It then runs the checks before each push:
+
+```sh
+git config core.hooksPath tools/githooks
+```
+
+Only `/do` may skip the hook with `git push --no-verify`, after 3 failed attempts to fix the checks.
+
 ## Dependencies
 
 - cmake
