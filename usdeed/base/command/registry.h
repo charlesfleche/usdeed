@@ -2,11 +2,11 @@
 
 #include "usdeed/base/command/base.h"
 
-#include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
 
 #include <memory>
+#include <set>
 
 ED_NAMESPACE_OPEN_SCOPE
 
