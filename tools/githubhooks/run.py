@@ -61,6 +61,50 @@ def approval(number):
         return reviews[-1]
 
 
+def commits(base, sha):
+    pages = json.loads(gh(
+        "api", f"repos/{REPO}/compare/{base}...{sha}", "--paginate", "--slurp"))
+    return {c["sha"] for page in pages for c in page["commits"]}
+
+
+def open_pulls(base, fields):
+    """The open pull requests to base, drafts too, without those of forks."""
+    pulls = json.loads(gh(
+        "pr", "list", "--repo", REPO, "--base", base, "--state", "open",
+        "--limit", "100", "--json", f"number,headRefOid,isCrossRepository,{fields}"))
+    return [p for p in pulls if not p["isCrossRepository"]]
+
+
+def blocker(number, base, sha):
+    """The oldest open pull request that has commits of sha, if any."""
+    mine = commits(base, sha)
+    # Shared commits have no direction: /do opens the pull request at the start of
+    # a Task, so only an older one can be a dependency.
+    for other in sorted(open_pulls(base, "title"), key=lambda p: p["number"]):
+        # Not only its head: it can have new commits after sha branched from it.
+        if other["number"] < int(number) and mine & commits(base, other["headRefOid"]):
+            return other["number"]
+
+
+def waiting_marker(number):
+    return f"<!-- claude:waiting {number} -->"
+
+
+def resume(number, base, queue):
+    """Queue the approvals that waited for the merged pull request."""
+    marker = waiting_marker(number)
+    # shortcut: gh gives only the first 100 comments, paginate if a Task gets more.
+    for pr in open_pulls(base, "comments"):
+        if any((c["author"] or {}).get("login") == BOT and c["body"].startswith(marker)
+               for c in pr["comments"]):
+            review = approval(str(pr["number"]))
+            if review and review["commit_id"] == pr["headRefOid"]:
+                entry = queue / f"merge-{pr['number']}"
+                entry.touch()
+                # Before all sessions: they can push, and the approval gets old.
+                os.utime(entry, (0, 0))
+
+
 def merge(number, queue):
     check_token()
     pr = view(number)
@@ -73,6 +117,13 @@ def merge(number, queue):
     review = approval(number)
     if not review:
         print(f"#{number}: not merged: the approval does not hold anymore")
+        return
+    if feature and (other := blocker(number, pr["baseRefName"], review["commit_id"])):
+        print(f"#{number}: not merged: it waits for #{other}")
+        gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
+            f"{waiting_marker(other)}\nNot merged: this pull request has commits of"
+            f" #{other}, which is not merged. Approve #{other} first. After that merge,"
+            " this approval merges this pull request, if it got no new commit.\n"))
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
     # starts in all cases, so only main needs this.
@@ -106,11 +157,14 @@ def report_failure(number, branch, reason, queue):
         (queue / str(issue)).touch()
 
 
-def remove_worktree(number, clone):
+def remove_worktree(number, clone, queue):
     pr = view(number)
     if pr["state"] == "OPEN" or pr["isCrossRepository"]:
         print(f"#{number}: worktree kept: the pull request is open or from a fork")
         return
+    # Also after a merge by hand: all closed pull requests come here.
+    if pr["state"] == "MERGED" and re.fullmatch(FEATURE_BRANCH, pr["baseRefName"]):
+        resume(number, pr["baseRefName"], queue)
     listing = subprocess.run(
         ["git", "-C", clone, "worktree", "list", "--porcelain"],
         check=True, stdout=subprocess.PIPE, text=True, timeout=60,
@@ -162,7 +216,9 @@ def main():
     queue.mkdir(parents=True, exist_ok=True)
     failed = []
     # List again after each session: events arrive during a session.
-    while entries := sorted(queue.iterdir(), key=lambda p: p.lstat().st_mtime_ns):
+    # "remove-" first: it can queue a merge that must run before the sessions.
+    while entries := sorted(queue.iterdir(), key=lambda p: (
+            not p.name.startswith("remove-"), p.lstat().st_mtime_ns)):
         entry = entries[0]
         name = entry.name
         match = re.fullmatch(r"(merge-|remove-)?([0-9]+)", name)
@@ -181,7 +237,7 @@ def main():
             if kind == "merge-":
                 merge(number, queue)
             elif kind == "remove-":
-                remove_worktree(number, clone)
+                remove_worktree(number, clone, queue)
             else:
                 session(number, clone)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:

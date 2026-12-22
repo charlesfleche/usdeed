@@ -44,6 +44,7 @@ Every comment that this skill posts on GitHub starts with an HTML marker on its 
 - `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`, except for a failed merge, which a hook posts (see "Failed merge").
 - `<!-- claude:end <id> ... -->` starts the comment that ends the work of a session on a pull request. It is the handoff to the next session, and gives the ids of the input that the session handled (see "Handoff").
 - `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply").
+- `<!-- claude:waiting <pr> -->` starts a comment that a hook posts: an approved pull request is not merged, because it has commits of pull request `<pr>`. It needs no work and no reply.
 
 A comment of `charlesfleche` without a marker comes from the user.
 

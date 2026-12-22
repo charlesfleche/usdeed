@@ -8,7 +8,7 @@ GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude
 
 - `hooks.json`: rules for the Debian `webhook` package. They check the signature, the sender, the event, and the action.
 - `enqueue.py`: changes an event into empty files in the queue folder. The name of a file gives the work (see "Queue").
-- `run.py`: takes the queue files, the oldest first, one at a time.
+- `run.py`: takes the queue files one at a time: `remove-` files first, then the oldest first.
 - `check.py`: tests all of this.
 
 The `status_changed` payload of GitHub is in public preview, so it can change. `enqueue.py` reads `status.id` (3 is "Todo"). If the field is missing, the delivery fails with an error that says so.
@@ -19,7 +19,7 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 |---|---|
 | `<issue>` | It starts `/do <issue>`. |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
-| `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. |
+| `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. After a merge into a Feature branch, it also queues the approvals that waited for it. |
 
 An approval waits in the queue behind the session that runs.
 
@@ -33,6 +33,7 @@ An approval waits in the queue behind the session that runs.
 
 `run.py` merges only the approved commit. It does not merge a draft, a pull request of a fork, or a pull request with another base. It does not merge if a later review requests changes.
 
+- A Task can start from a Task that is not merged yet. If the approved commit has commits of an older open pull request to the same Feature branch, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
 - After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.
 - If the merge fails, `run.py` writes the reason in a comment on the pull request, and `/do <issue>` starts.
