@@ -281,7 +281,7 @@ The body of the pull request has `Closes #<number>` for the Feature only. It lis
 
 The user can comment on the draft pull request at any time. Do step 3 for it at the start of each session, but do not go to step 4. Answer a comment that is only a question with a reply, and continue. Give each other new comment, on this pull request or on the Feature, to the implementer of the Task that it is about. If it is about a Task that is merged, or about no Task, keep it for "Finish the Feature".
 
-An approval merges a Task, also when it has comments. Read the reviews and the inline comments of each merged Task pull request (see "Read the conversation"). Their new input is input for the Feature: handle it like a comment on the draft pull request. It is new only if its id is in no marker on the Task pull request and on the Feature pull request. Before the session ends, post an end comment on this pull request if it addressed new input. It says where each comment was addressed. Its marker does not list the comments that are still to do, so that they stay new input.
+An approval merges a Task, also when it has comments. Read the reviews and the inline comments of each merged Task pull request (see "Read the conversation"). Their new input is input for the Feature: handle it like a comment on the draft pull request. It is new only if its id is in no marker on the Task pull request and on the Feature pull request. Before the session ends, post an end comment on the pull request of the Feature if it addressed new input: comments on that pull request or on the Feature, or approval reviews of merged Tasks. It says where each one was addressed. Its marker does not list the input that is still to do, so that it stays new input.
 
 ### Do the Tasks
 
