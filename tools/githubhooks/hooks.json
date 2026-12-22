@@ -1,0 +1,40 @@
+[
+  {
+    "id": "usdeed",
+    "http-methods": ["POST"],
+    "execute-command": "./enqueue.py",
+    "pass-file-to-command": [
+      { "source": "entire-payload", "envname": "USDEED_HOOK_PAYLOAD" }
+    ],
+    "pass-environment-to-command": [
+      { "source": "header", "name": "X-GitHub-Event", "envname": "USDEED_HOOK_EVENT" }
+    ],
+    "include-command-output-in-response": true,
+    "include-command-output-in-response-on-error": true,
+    "trigger-rule": {
+      "and": [
+        { "match": {
+            "type": "payload-hmac-sha256",
+            "secret": "{{ getenv "USDEED_HOOK_SECRET" | js }}",
+            "parameter": { "source": "header", "name": "X-Hub-Signature-256" } } },
+        { "match": {
+            "type": "value", "value": "charlesfleche",
+            "parameter": { "source": "payload", "name": "sender.login" } } },
+        { "or": [
+          { "and": [
+            { "match": { "type": "value", "value": "issues", "parameter": { "source": "header", "name": "X-GitHub-Event" } } },
+            { "match": { "type": "value", "value": "status_changed", "parameter": { "source": "payload", "name": "action" } } } ] },
+          { "and": [
+            { "match": { "type": "value", "value": "issue_comment", "parameter": { "source": "header", "name": "X-GitHub-Event" } } },
+            { "match": { "type": "value", "value": "created", "parameter": { "source": "payload", "name": "action" } } } ] },
+          { "and": [
+            { "match": { "type": "value", "value": "pull_request_review", "parameter": { "source": "header", "name": "X-GitHub-Event" } } },
+            { "match": { "type": "value", "value": "submitted", "parameter": { "source": "payload", "name": "action" } } } ] },
+          { "and": [
+            { "match": { "type": "value", "value": "pull_request", "parameter": { "source": "header", "name": "X-GitHub-Event" } } },
+            { "match": { "type": "value", "value": "closed", "parameter": { "source": "payload", "name": "action" } } } ] }
+        ] }
+      ]
+    }
+  }
+]
