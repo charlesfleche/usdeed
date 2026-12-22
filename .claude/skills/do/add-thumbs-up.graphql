@@ -1,0 +1,6 @@
+# Tells the user that their comment, review, or inline comment was read.
+mutation ($subject: ID!) {
+  addReaction(input: {subjectId: $subject, content: THUMBS_UP}) {
+    reaction { content }
+  }
+}
