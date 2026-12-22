@@ -2,21 +2,89 @@
 # Run all the checks, in parallel. When they pass, record the tested commit.
 
 # To add a check: write a check_<name> function, and add <name> to the list.
-checks=(gcc clang format)
+checks=(gcc clang format tidy cppcheck)
 
 set -o pipefail
 
-build() {
-  cmake -S . --preset "$1" && cmake --build "build/$1" -j "$(nproc)"
-}
+build() { cmake --build "build/$1" -j "$(nproc)"; }
 
-check_gcc() { build gcc; }
+check_gcc() { cmake -S . --preset gcc && build gcc; }
 
+# Configured before the checks start: tidy and cppcheck read this folder too.
 check_clang() { build clang; }
 
 check_format() {
   git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |
     xargs -0 -r clang-format --dry-run --Werror
+}
+
+# The .cpp files of the folders that clang-tidy checks. #121 adds core.
+tidy_sources=('usdeed/base/*.cpp' 'usdeed/bin/*.cpp')
+
+# The commit that the change starts from: the last one that passed all the
+# checks in this build folder, else the merge base with origin/main.
+change_base() {
+  local last
+  last=$(cat "$last_passed" 2>/dev/null)
+  if [[ -n $last ]] && git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
+    echo "$last"
+  else
+    git merge-base origin/main HEAD
+  fi
+}
+
+# The .cpp files that the change affects: the changed ones, and those that
+# include a changed header, directly or not. All of them if there is no base,
+# or if the change is about how the files are checked or compiled.
+affected_sources() {
+  local base changed all headers names includers file
+  all=$(git ls-files --cached --others --exclude-standard -- "${tidy_sources[@]}") ||
+    return 1
+  if base=$(change_base); then
+    changed=$(git diff --name-only --no-renames "$base" &&
+      git ls-files --others --exclude-standard) || return 1
+  fi
+  if [[ -z $base ]] ||
+    grep -qxE '\.clang-tidy|tools/check\.sh|CMakePresets\.json|(.*/)?CMakeLists\.txt' <<<"$changed"; then
+    changed=$all
+  fi
+  headers=$(grep '\.h$' <<<"$changed")
+  while [[ -n $headers ]]; do
+    # An include can name each end of the path: a/b/c.h, b/c.h, or c.h.
+    names=$(awk -F/ '{ n = $NF; print n; for (i = NF - 1; i; i--) { n = $i "/" n; print n } }' <<<"$headers" |
+      sed 's/\./\\./g' | paste -sd '|')
+    includers=$(git grep --untracked -lE \
+      "^[[:space:]]*#[[:space:]]*include[[:space:]]*[\"<]($names)[\">]" -- usdeed)
+    # Only the headers that are new: each one is looked up once.
+    headers=$(grep '\.h$' <<<"$includers" | grep -vxF -f <(echo "$changed"))
+    changed+=$'\n'$includers
+  done
+  while read -r file; do
+    if [[ -f $file ]] && grep -qxF -- "$file" <<<"$changed"; then
+      echo "$file"
+    fi
+  done <<<"$all"
+}
+
+check_tidy() {
+  local files
+  files=$(affected_sources) || return 1
+  [[ -n $files ]] || return 0
+  echo "$files"
+  # --config-file: see .clang-tidy.
+  xargs -d '\n' -n 1 -P "$(nproc)" \
+    clang-tidy -p build/clang --config-file=.clang-tidy --quiet <<<"$files"
+}
+
+# No unusedFunction: the users of base are not checked. cppcheck does not read
+# the OpenUSD headers, so it must get their namespace macros.
+check_cppcheck() {
+  cppcheck --project="$PWD/build/clang/compile_commands.json" \
+    --file-filter="$PWD/usdeed/base/*" --file-filter="$PWD/usdeed/bin/*" \
+    --enable=warning,style,performance,portability --std=c++20 \
+    --inline-suppr --error-exitcode=1 --quiet -j "$(nproc)" \
+    -DPXR_NAMESPACE_OPEN_SCOPE= -DPXR_NAMESPACE_CLOSE_SCOPE= \
+    -DPXR_NAMESPACE_USING_DIRECTIVE=
 }
 
 # The commit of HEAD, or nothing if a change is not committed.
@@ -41,10 +109,18 @@ flock 9 || exit 1
 
 stamp=build/checked-commit
 rm -f "$stamp"
+# Stays after a failed run: only change_base reads it, never the hook.
+last_passed=build/last-passed-commit
 commit=$(clean_head)
 
 logs=$(mktemp -d) || exit 1
 trap 'rm -rf "$logs"' EXIT
+
+if ! cmake -S . --preset clang >"$logs/configure" 2>&1; then
+  cat "$logs/configure"
+  echo "check.sh: failed checks: clang (configure)" >&2
+  exit 1
+fi
 
 pids=()
 for check in "${checks[@]}"; do
@@ -71,6 +147,7 @@ fi
 
 if [[ -n $commit && $commit == "$(clean_head)" ]]; then
   echo "$commit" >"$stamp"
+  echo "$commit" >"$last_passed"
   echo "check.sh: all checks passed for $commit"
 else
   echo "check.sh: all checks passed. Changes are not committed, so no commit is recorded."
