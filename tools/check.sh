@@ -18,8 +18,8 @@ check_format() {
     xargs -0 -r clang-format --dry-run --Werror
 }
 
-# The .cpp files of the folders that clang-tidy checks. #121 adds core.
-tidy_sources=('usdeed/base/*.cpp' 'usdeed/bin/*.cpp')
+# The .cpp files of the folders that clang-tidy checks.
+tidy_sources=('usdeed/base/*.cpp' 'usdeed/bin/*.cpp' 'usdeed/core/*.cpp')
 
 # The commit that the change starts from: the last one that passed all the
 # checks in this build folder, else the merge base with origin/main.
@@ -83,6 +83,7 @@ check_tidy() {
 check_cppcheck() {
   cppcheck --project="$PWD/build/clang/compile_commands.json" \
     --file-filter="$PWD/usdeed/base/*" --file-filter="$PWD/usdeed/bin/*" \
+    --file-filter="$PWD/usdeed/core/*" \
     --enable=warning,style,performance,portability \
     --inline-suppr --error-exitcode=1 --quiet -j "$(nproc)" \
     -DPXR_NAMESPACE_OPEN_SCOPE= -DPXR_NAMESPACE_CLOSE_SCOPE= \
