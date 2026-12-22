@@ -7,14 +7,16 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ContextNotice : public BaseNotice {
 public:
-  ContextNotice(Context &);
-  virtual ~ContextNotice() = default;
+  explicit ContextNotice(Context &ctx);
+  ~ContextNotice() override = default;
 
   // TODO: is it possible to prevent copy / assign ?
 
   Context &GetContext();
 
 private:
+  // A notice lives only while TfNotice sends it: the context outlives it.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
   Context &_ctx;
 };
 
