@@ -71,8 +71,6 @@ const CommandStack::StackType &CommandStack::GetCommands() const {
   return _commands;
 }
 
-CommandStack::IndexType CommandStack::GetCurrentIndex() const { return _idx; }
-
 const CommandBase &CommandStack::GetCurrentCommand() const {
   return const_cast<CommandStack *>(this)->GetCurrentCommand();
 }

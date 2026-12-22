@@ -31,7 +31,6 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(CommandStack);
 
-  IndexType GetCurrentIndex() const;
   CommandBase &GetCurrentCommand();
 
   IndexType _idx = -1;
