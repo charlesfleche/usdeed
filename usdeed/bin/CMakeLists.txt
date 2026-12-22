@@ -13,3 +13,5 @@ target_compile_definitions(${CMAKE_PROJECT_NAME}
      PRIVATE
      ED_CORE_PLUGINFO="$<TARGET_FILE_DIR:usdeedCore>/plugInfo.json"
 )
+
+add_dependencies(${CMAKE_PROJECT_NAME} usdeedCore)
