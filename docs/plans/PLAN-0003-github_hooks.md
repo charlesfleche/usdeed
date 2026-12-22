@@ -79,6 +79,14 @@ Sessions run one at a time for the whole repository. Parallel sessions can come 
 - For a Feature without Tasks, it plans on GitHub: one comment on the issue for each round of questions. It creates the Tasks and the draft pull request after the maintainer approves the plan in a comment. Then it stops. The implementation needs a new trigger: a comment on the Feature or on its pull request, or a Task that moves to "In progress".
 - Planning in a terminal does not change.
 
+### Statuses that GitHub changes itself
+
+GitHub moves an issue to "In progress" when a draft pull request is linked to it, and to "In review" when this pull request is ready. A `Closes` line makes the link. The `Closes` lines of a new Feature pull request thus moved all its Tasks to "In progress".
+
+- The draft pull request of a Feature has a `Closes` line only for the Feature. It lists the Tasks without this keyword. `/do` adds the `Closes` lines of the Tasks in "Finish the Feature", when they are all done.
+- A Task then stays in the backlog until somebody starts it, and "In progress" keeps its meaning for the hook.
+- The hook can receive a status change that the maintainer did not make by hand, for example after they convert a ready pull request to a draft. The deployment tests this case.
+
 ### Split between the repositories
 
 - `usdeed` has the hook rules, the scripts, the README, and the changes to `/do`.
