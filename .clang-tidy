@@ -69,8 +69,5 @@ HeaderFilterRegex: '/usdeed/(base|bin|core)/|/usdeed/ed\.h'
 CheckOptions:
   # A class with deleted copy operations has no implicit move operations.
   cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
-  # Base classes, such as System, PanelBase, and BaseNotice, and ContextNotice
-  # only have a virtual default destructor.
-  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   # These macros define types and members: no template can do this.
   cppcoreguidelines-macro-usage.AllowedRegexp: '^(REGISTER_[A-Z_]+|ED_DISABLE_COPY_AND_ASSIGN)$'
