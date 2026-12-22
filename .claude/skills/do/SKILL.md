@@ -153,7 +153,7 @@ Go to step 4.
 2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. Then go to step 4.
    Else, read its labels and its state: `gh pr view <pr> --json labels,isDraft`.
 3. Read the conversation (see "Read the conversation").
-4. The last comment with `<!-- claude:end -->` or `<!-- claude:error -->` is the handoff of the last session: give it to the implementer in step 4.
+4. The last comment that starts with `<!-- claude:end` or `<!-- claude:error` is the handoff of the last session: give it to the implementer in step 4.
 5. If the pull request has the label `question`:
    - Make sure that each question comment has an answer in the conversation, also in the input that is not new.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again. In a Feature, continue with the Tasks that do not depend on this one.
