@@ -218,7 +218,7 @@ The user can comment on the draft pull request at any time. Do step 3 for it at 
 
 ### Do the Tasks
 
-Take the open sub-issues of type Task or Bug one at a time, in the order of the plan. This is also their order in the Feature. Before you work on one, set its status to "In progress". For each one:
+Take the open sub-issues of type Task or Bug one at a time, in the order of the plan. This is also their order in the Feature. A Task depends on the Tasks in its `blockedBy`. These stay open until the Feature is merged: a dependency is done when its pull request is merged. Before you work on one, set its status to "In progress". For each one:
 
 - **Its pull request is merged**: the Task is done, although the issue is still open. Take the next one.
 - **Its pull request is closed and not merged**: the user rejected it. Take the next one, and report it at the end.
