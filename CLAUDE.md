@@ -15,7 +15,7 @@ GitHub issues are the main interface between the maintainer and Claude. Planning
 
 ### Features and plans
 
-A Feature issue without Tasks is the first draft of a feature idea. The maintainer writes a rough outline in it. Then the maintainer starts `/do <feature number>`, and makes the plan with Claude in an interactive session (see `.claude/skills/do/planning.md`).
+A Feature issue without Tasks is the first draft of a feature idea. The maintainer writes a rough outline in it. Then the maintainer starts `/do <feature number>`, and makes the plan with Claude in an interactive session (see `.claude/skills/do/planning.md`). In a background session, the questions and the answers are comments on the Feature issue.
 
 The session writes the plan in `docs/plans/PLAN-<feature>-<short_description>.md` on the Feature branch. `<feature>` is the number of the Feature issue with four digits, for example `PLAN-0004-poc_cleanup.md`. Then it creates a sub-issue of type Task in the Feature issue for each step of the plan, and opens a draft pull request from the Feature branch to `main`. Another session does the implementation.
 
