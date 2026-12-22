@@ -42,10 +42,4 @@ std::string ActionRegistry::GetActionLabel(const TfType &type) const {
   return value.IsString() ? value.GetString() : type.GetTypeName();
 }
 
-ActionFactoryBase::ActionPtr CreateNewAction(const PXR_NS::TfType &type) {
-  auto factory = type.GetFactory<ActionFactoryBase>();
-  TF_AXIOM(factory);
-  return factory->CreateNewAction();
-}
-
 ED_NAMESPACE_CLOSE_SCOPE
