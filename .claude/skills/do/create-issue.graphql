@@ -1,5 +1,5 @@
-mutation ($title: String!, $body: String!, $type: ID!) {
-  createIssue(input: {repositoryId: "R_kgDOJfuzzA", title: $title, body: $body, issueTypeId: $type}) {
+mutation ($title: String!, $body: String!, $type: ID!, $parent: ID) {
+  createIssue(input: {repositoryId: "R_kgDOJfuzzA", title: $title, body: $body, issueTypeId: $type, parentIssueId: $parent}) {
     issue {
       number
       url
