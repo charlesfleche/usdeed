@@ -38,8 +38,11 @@ void UndoPanel::Draw(Context &ctx) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s",
-                    &(*command) == &(stack.GetCurrentCommand()) ? "*" : "");
+        // No command is current when all of them are undone.
+        ImGui::Text("%s", stack.CanUndo() &&
+                                  &(*command) == &(stack.GetCurrentCommand())
+                              ? "*"
+                              : "");
 
         ImGui::TableSetColumnIndex(++column);
         ImGui::Text("%lu", i);
