@@ -1,8 +1,6 @@
-// #include "usdeed/core/context/command.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 
-#include <usdeed/base/command/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
