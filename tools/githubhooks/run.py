@@ -20,6 +20,9 @@ from enqueue import FEATURE_BRANCH, REPO, TASK_BRANCH, issue_of
 BOT = "charlesfleche-bot"
 USER = "charlesfleche"
 SESSION_TIMEOUT = 6 * 60 * 60  # seconds
+# The types of the Angular convention, the default of semantic-release.
+TYPES = ("build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert",
+         "style", "test")
 # 100 is the largest number of sub-issues that GitHub permits.
 SUB_ISSUES = """query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -48,10 +51,19 @@ def gh(*args, **kwargs):
     ).stdout
 
 
+def semantic(title):
+    """Whether title is `<type>(<scope>)!: <description>`, scope and `!` optional."""
+    # No regular expression: the title is text from GitHub.
+    head, _, description = title.partition(": ")
+    kind, paren, scope = head.removesuffix("!").partition("(")
+    return bool(description.strip()) and kind in TYPES and (
+        not paren or (len(scope) > 1 and scope.find(")") == len(scope) - 1))
+
+
 def view(number):
     return json.loads(gh(
         "pr", "view", number, "--repo", REPO, "--json",
-        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid"))
+        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,title"))
 
 
 def approval(number):
@@ -178,6 +190,15 @@ def merge(number, queue):
             f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks:"
             f" {names}. Do them (set their status to \"Todo\"), or close their"
             " issues. Then approve this pull request again.\n"))
+        return
+    # The squash takes the commit title on main from the title, except for a branch
+    # with one commit. The versions will come from these commit titles.
+    if not feature and not semantic(pr["title"]):
+        report_failure(
+            number, pr["headRefName"],
+            "The title is not a semantic commit title: <type>(<scope>)!: <description>,"
+            f" with the scope and the ! optional. The types are: {', '.join(TYPES)}.",
+            queue)
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
     # starts in all cases, so only main needs this.
