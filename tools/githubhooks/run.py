@@ -55,7 +55,7 @@ def approval(number):
         if (r["user"] or {}).get("login") == USER
         and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
         # An approval that Claude wrote as the user does not count.
-        and not (r["state"] == "APPROVED" and r["body"].startswith("<!-- claude:"))
+        and not (r["state"] == "APPROVED" and (r["body"] or "").startswith("<!-- claude:"))
     ]
     if reviews and reviews[-1]["state"] == "APPROVED":
         return reviews[-1]
@@ -76,7 +76,7 @@ def merge(number, queue):
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
     # starts in all cases, so only main needs this.
-    comments = not feature and (review["body"].strip() or json.loads(gh(
+    comments = not feature and ((review["body"] or "").strip() or json.loads(gh(
         "api", f"repos/{REPO}/pulls/{number}/reviews/{int(review['id'])}/comments")))
     try:
         gh("pr", "merge", number, "--repo", REPO,
