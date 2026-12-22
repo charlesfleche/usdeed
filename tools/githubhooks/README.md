@@ -34,6 +34,7 @@ An approval waits in the queue behind the session that runs.
 `run.py` merges only the approved commit. It does not merge a draft, a pull request of a fork, or a pull request with another base. It does not merge if a later review requests changes.
 
 - A Task can start from a Task that is not merged yet. If the approved commit has commits of an older open pull request to the same Feature branch, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
+- A Feature does not merge into `main` while one of its open Tasks or Bugs has no pull request, or an open one. A comment names them. Do them, or close their issues, then approve again.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
 - After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.
 - If the merge fails, `run.py` writes the reason in a comment on the pull request, and `/do <issue>` starts.

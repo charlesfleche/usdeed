@@ -15,11 +15,19 @@ import time
 import uuid
 from pathlib import Path
 
-from enqueue import FEATURE_BRANCH, REPO, issue_of
+from enqueue import FEATURE_BRANCH, REPO, TASK_BRANCH, issue_of
 
 BOT = "charlesfleche-bot"
 USER = "charlesfleche"
 SESSION_TIMEOUT = 6 * 60 * 60  # seconds
+# 100 is the largest number of sub-issues that GitHub permits.
+SUB_ISSUES = """query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      subIssues(first: 100) { nodes { number state issueType { name } } }
+    }
+  }
+}"""
 
 
 def check_token():
@@ -86,6 +94,27 @@ def blocker(number, base, sha):
             return other["number"]
 
 
+def open_tasks(feature, branch):
+    """The open Tasks and Bugs of the Feature without a merged or closed pull request."""
+    owner, name = REPO.split("/")
+    data = json.loads(gh(
+        "api", "graphql", "-f", f"query={SUB_ISSUES}", "-f", f"owner={owner}",
+        "-f", f"name={name}", "-F", f"number={feature}"))
+    # By branch name: GitHub links no issue to a pull request to a Feature branch.
+    pulls = json.loads(gh(
+        "pr", "list", "--repo", REPO, "--base", branch, "--state", "all",
+        "--limit", "500", "--json", "headRefName,state,isCrossRepository"))
+    states = {}
+    for p in pulls:
+        task = re.fullmatch(TASK_BRANCH, p["headRefName"])
+        if task and not p["isCrossRepository"]:
+            states.setdefault(int(task[2]), set()).add(p["state"])
+    return sorted(
+        i["number"] for i in data["data"]["repository"]["issue"]["subIssues"]["nodes"]
+        if i["state"] == "OPEN" and (i["issueType"] or {}).get("name") in ("Task", "Bug")
+        and (i["number"] not in states or "OPEN" in states[i["number"]]))
+
+
 def waiting_marker(number):
     return f"<!-- claude:waiting {number} -->"
 
@@ -124,6 +153,15 @@ def merge(number, queue):
             f"{waiting_marker(other)}\nNot merged: this pull request has commits of"
             f" #{other}, which is not merged. Approve #{other} first. After that merge,"
             " this approval merges this pull request, if it got no new commit.\n"))
+        return
+    whole = not feature and re.fullmatch(FEATURE_BRANCH, pr["headRefName"])
+    if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"])):
+        names = ", ".join(f"#{task}" for task in tasks)
+        print(f"#{number}: not merged: open Tasks: {names}")
+        gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
+            f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks:"
+            f" {names}. Do them (set their status to \"Todo\"), or close their"
+            " issues. Then approve this pull request again.\n"))
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
     # starts in all cases, so only main needs this.
