@@ -171,7 +171,7 @@ Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the folder `<worktree>` does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`. If the hook refuses this push, continue: the implementer fixes it in step 4.
+1. If the folder `<worktree>` does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`. If the hook refuses this push, continue: the implementer fixes it in step 4, also if the pull request is ready and has no new input.
 2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. Then go to step 4.
    Else, read its labels and its state: `gh pr view <pr> --json labels,isDraft`.
 3. Read the conversation (see "Read the conversation").
@@ -364,7 +364,7 @@ Fix the conflict with a rebase, never with a merge of `main`:
 
 ## Failed checks
 
-The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuses a push when a check fails. It also refuses changes that are not committed, and a commit that is not `HEAD` of the worktree. These two are not failed checks: commit the changes, and push from the worktree of the branch.
+The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuses a push when a check fails. It also refuses changes that are not committed, a commit that is not `HEAD` of the worktree, and a push when the worktree changed during the checks. These three are not failed checks, and do not count as an attempt: commit or clean the worktree, and push again from the worktree of the branch.
 
 When the hook refuses a push for a failed check, tell the implementer to fix it. It has 3 attempts, and the attempts that it reported count.
 
