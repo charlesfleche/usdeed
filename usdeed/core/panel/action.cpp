@@ -25,9 +25,9 @@ void ActionPanel::Draw(Context &ctx) {
   auto &registry = ActionRegistry::GetInstance();
 
   std::set<TfType> types;
-  registry.GetAllActionTypes(types);
+  ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
-    if (ImGui::Button(registry.GetActionLabel(type).c_str())) {
+    if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
       registry.GetAction(type).Execute(ctx);
     }
   }

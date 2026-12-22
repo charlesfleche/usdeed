@@ -10,13 +10,11 @@ public:
   explicit ContextNotice(Context &ctx);
   ~ContextNotice() override = default;
 
-  // TODO: is it possible to prevent copy / assign ?
-
   Context &GetContext();
 
 private:
-  // A notice lives only while TfNotice sends it: the context outlives it.
-  // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
+  ED_DISABLE_COPY_AND_ASSIGN(ContextNotice);
+
   Context &_ctx;
 };
 

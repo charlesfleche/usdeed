@@ -25,12 +25,11 @@ public:
 
 void CommandPanel::Draw(Context & /*ctx*/) {
   ImGui::Begin("Commands");
-  const auto &registry = CommandRegistry::GetInstance();
 
   std::set<TfType> types;
-  registry.GetAllCommandTypes(types);
+  CommandRegistry::GetAllCommandTypes(types);
   for (auto &&type : types) {
-    if (ImGui::Button(registry.GetCommandLabel(type).c_str())) {
+    if (ImGui::Button(CommandRegistry::GetCommandLabel(type).c_str())) {
       //      ExecuteCommand(ctx, CreateNewCommand(type));
     }
   }

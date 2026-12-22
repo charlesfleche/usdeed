@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/context/state.h>
 
 #include <pxr/base/gf/vec2i.h>
@@ -17,6 +18,8 @@ public:
   [[nodiscard]] double GetFramebufferAspectRatio() const;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(UiState);
+
   PXR_NS::GfVec2i _framebuffer_size{0, 0};
 };
 

@@ -13,9 +13,13 @@ class Context;
 
 class System {
 public:
+  System() = default;
   virtual ~System() = default;
 
   virtual void Run(Context &) = 0;
+
+private:
+  ED_DISABLE_COPY_AND_ASSIGN(System);
 };
 
 class SystemFactoryBase : public PXR_NS::TfType::FactoryBase {

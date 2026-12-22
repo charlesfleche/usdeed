@@ -32,6 +32,8 @@ public:
   void Draw(Context &ctx) override;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(HydraPanel);
+
   UsdImagingGLEngine &_GetEngine(const Context &ctx);
 
   std::unique_ptr<UsdImagingGLEngine> _engine;

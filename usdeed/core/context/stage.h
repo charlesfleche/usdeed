@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <pxr/pxr.h>
 #include <usdeed/base/context/state.h>
 
@@ -25,6 +26,8 @@ public:
   GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(StageState);
+
   PXR_NS::UsdStageRefPtr _stage;
 };
 

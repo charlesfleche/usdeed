@@ -29,15 +29,11 @@ CommandRegistry &CommandRegistry::GetInstance() {
   return TfSingleton<CommandRegistry>::GetInstance();
 }
 
-// Public API of the registry object: keep it an instance method.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-void CommandRegistry::GetAllCommandTypes(std::set<TfType> &types) const {
+void CommandRegistry::GetAllCommandTypes(std::set<TfType> &types) {
   TfType::Find<CommandBase>().GetAllDerivedTypes(&types);
 }
 
-// Public API of the registry object: keep it an instance method.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-std::string CommandRegistry::GetCommandLabel(const TfType &type) const {
+std::string CommandRegistry::GetCommandLabel(const TfType &type) {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();
