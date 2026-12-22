@@ -10,8 +10,8 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 int main(void) {
-  const auto &&registered = PlugRegistry::GetInstance().RegisterPlugins(
-      ED_CORE_PLUGINFO);
+  const auto &&registered =
+      PlugRegistry::GetInstance().RegisterPlugins(ED_CORE_PLUGINFO);
   assert(registered.size() > 0);
 
   for (const auto &plugin : registered) {

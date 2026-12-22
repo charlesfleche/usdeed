@@ -100,6 +100,24 @@ Other dependencies: GLFW 3.4, OpenGL, mold (optional linker). CMake downloads De
 
 The app opens a GLFW window. It needs a display.
 
+## Checks
+
+`tools/check.sh` runs all the checks in parallel: the GCC build, the Clang build, and the format check. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+
+The `pre-push` hook `tools/githooks/pre-push` refuses a push when a check fails. Turn it on once for each clone:
+
+```sh
+git config core.hooksPath tools/githooks
+```
+
+**Warning:** with this setting, a branch brings its own hooks, and git runs them on a checkout. Never check out the branch of a stranger in this clone or its worktrees. Read it on GitHub, or in a clone without the setting.
+
+The path is relative to the worktree: a branch without `tools/githooks` has no hook, and git says nothing.
+
+The hook skips a push that changes only `docs/`, `*.md`, or `.claude`. It refuses changes that are not committed, and a pushed commit that is not `HEAD`. It does not run the checks again for the commit in `build/checked-commit`. So you can run `tools/check.sh` first, and then push.
+
+Do not use `git push --no-verify`. Only `/do` uses it, after 3 failed attempts to fix the checks (see "Failed checks" in `.claude/skills/do/SKILL.md`).
+
 ## Tests
 
 There are no tests yet.
