@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check the hook: a real webhook on a local port, a fake gh and a fake claude."""
+"""Check the hook: a real webhook on a local port, with fake commands."""
 
 import hashlib
 import hmac
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -81,18 +82,28 @@ sys.exit(number == "7")
 """
 
 
+FAKE_SYSTEMCTL = """#!/bin/sh
+echo "$*" >> "$SYSTEMCTL_CALLS"
+"""
+NOTIFY = "--user start --no-block ntfy-failure@usdeed-event-lost.service"
+
+
+def notified(file):
+    return file.read_text().splitlines() if file.exists() else []
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
-def start_webhook(env, log):
+def start_webhook(env, log, cwd=HERE):
     port = free_port()
     server = subprocess.Popen(
         ["webhook", "-verbose", "-template", "-hooks", "hooks.json",
          "-ip", "127.0.0.1", "-port", str(port)],
-        cwd=HERE, env=env, stdout=log, stderr=log,
+        cwd=cwd, env=env, stdout=log, stderr=log,
     )
     for _ in range(100):
         try:
@@ -206,8 +217,9 @@ QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "83", "merge-312",
 
 
 def check_hook(tmp, env):
-    queue = tmp / "queue"
-    env = {**env, "USDEED_HOOK_QUEUE": str(queue), "USDEED_HOOK_SECRET": SECRET}
+    queue, calls = tmp / "queue", tmp / "notified"
+    env = {**env, "USDEED_HOOK_QUEUE": str(queue), "USDEED_HOOK_SECRET": SECRET,
+           "USDEED_HOOK_CLONE": str(HERE.parents[1]), "SYSTEMCTL_CALLS": str(calls)}
     with open(tmp / "webhook.log", "w+") as log:
         server, url = start_webhook(env, log)
         try:
@@ -215,9 +227,13 @@ def check_hook(tmp, env):
                 responses = pool.map(lambda e: post(url, *e[1]), EVENTS)
                 for (name, _, code, text), got in zip(EVENTS, responses):
                     assert got[0] == code and text in got[1], (name, got)
+            # One for each accepted event that failed, with no other text.
+            failed = [NOTIFY] * sum(code == 500 for _, _, code, _ in EVENTS)
+            assert notified(calls) == failed, notified(calls)
             code, text = post(url, *comment(76), secret="wrong")
             assert code == 500 and "queued" not in text, (code, text)
             assert {p.name for p in queue.iterdir()} == QUEUED, list(queue.iterdir())
+            assert notified(calls) == failed, notified(calls)
         finally:
             server.terminate()
             server.wait()
@@ -233,6 +249,31 @@ def check_hook(tmp, env):
         try:
             code, text = post(url, *comment(77), secret="")
             assert code != 200 and not (tmp / "empty").exists(), (code, text)
+            assert notified(calls) == failed, notified(calls)
+        finally:
+            server.terminate()
+            server.wait()
+
+
+def check_lost_event(tmp, env):
+    """The folder of the scripts is deleted and made again while webhook runs."""
+    clone, calls = tmp / "moved", tmp / "moved.notified"
+    scripts = clone / "tools" / "githubhooks"
+    shutil.copytree(HERE, scripts)
+    env = {**env, "USDEED_HOOK_QUEUE": str(tmp / "moved.queue"),
+           "USDEED_HOOK_SECRET": SECRET, "USDEED_HOOK_CLONE": str(clone),
+           "SYSTEMCTL_CALLS": str(calls)}
+    with open(tmp / "moved.log", "w") as log:
+        server, url = start_webhook(env, log, cwd=scripts)
+        try:
+            shutil.rmtree(scripts)
+            code, text = post(url, *comment(78))
+            assert code == 500 and "not found" in text, (code, text)
+            assert notified(calls) == [NOTIFY], notified(calls)
+            shutil.copytree(HERE, scripts)
+            code, text = post(url, *comment(78))
+            assert code == 200 and "queued #78" in text, (code, text)
+            assert notified(calls) == [NOTIFY], notified(calls)
         finally:
             server.terminate()
             server.wait()
@@ -395,15 +436,16 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         (tmp / "bin").mkdir()
-        for name, text in [("gh", FAKE_GH), ("claude", FAKE_CLAUDE)]:
+        for name, text in [("gh", FAKE_GH), ("claude", FAKE_CLAUDE),
+                           ("systemctl", FAKE_SYSTEMCTL)]:
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         # The short PATH of systemd. HOME hides the real claude and git config.
         env = {"PATH": f"{tmp}/bin:/usr/bin:/bin", "HOME": str(tmp),
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
-            checks = [check_hook, check_sessions, check_new_event, check_refusals,
-                      check_merges, check_worktrees]
+            checks = [check_hook, check_lost_event, check_sessions, check_new_event,
+                      check_refusals, check_merges, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")

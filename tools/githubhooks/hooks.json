@@ -2,7 +2,11 @@
   {
     "id": "usdeed",
     "http-methods": ["POST"],
-    "execute-command": "./enqueue.py",
+    "execute-command": "/bin/sh",
+    "pass-arguments-to-command": [
+      { "source": "string", "name": "-c" },
+      { "source": "string", "name": "cd / && \"$USDEED_HOOK_CLONE/tools/githubhooks/enqueue.py\" || { status=$?; systemctl --user start --no-block ntfy-failure@usdeed-event-lost.service; exit $status; }" }
+    ],
     "pass-file-to-command": [
       { "source": "entire-payload", "envname": "USDEED_HOOK_PAYLOAD" }
     ],
