@@ -83,7 +83,7 @@ Sessions run one at a time for the whole repository. Parallel sessions can come 
 
 GitHub moves an issue to "In progress" when a draft pull request is linked to it, and to "In review" when this pull request is ready. A `Closes` line makes the link. The `Closes` lines of a new Feature pull request thus moved all its Tasks to "In progress".
 
-- The draft pull request of a Feature has a `Closes` line only for the Feature. It lists the Tasks without this keyword. `/do` adds the `Closes` lines of the Tasks in "Finish the Feature", when they are all done.
+- The draft pull request of a Feature has a `Closes` line only for the Feature. It lists the Tasks without this keyword. `/do` closes a Task when its pull request is merged into the Feature branch.
 - A Task then stays in the backlog until somebody starts it, and "In progress" keeps its meaning for the hook.
 - The hook can receive a status change that the maintainer did not make by hand, for example after they convert a ready pull request to a draft. The deployment tests this case.
 
