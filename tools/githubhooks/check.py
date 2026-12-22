@@ -442,7 +442,9 @@ def check_merges(tmp, env):
     assert set(merges) == {"1", "2", "3", "4", "5"}, output
     for number, call in merges.items():
         assert call[3:-1] == [
-            "--repo", REPO, "--merge" if number == "1" else "--squash",
+            "--repo", REPO,
+            *(["--merge"] if number == "1"
+              else ["--squash", "--subject", f"fix: x (#{number})"]),
             "--match-head-commit", "a" * 40], call
     comments = gh_calls(tmp / "merge", "comment")
     assert set(comments) == {"5", "12"}, output

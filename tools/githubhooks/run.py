@@ -53,11 +53,7 @@ def gh(*args, **kwargs):
 
 def semantic(title):
     """Whether title is `<type>(<scope>)!: <description>`, scope and `!` optional."""
-    # No regular expression: the title is text from GitHub.
-    head, _, description = title.partition(": ")
-    kind, paren, scope = head.removesuffix("!").partition("(")
-    return bool(description.strip()) and kind in TYPES and (
-        not paren or (len(scope) > 1 and scope.find(")") == len(scope) - 1))
+    return re.fullmatch(rf"({'|'.join(TYPES)})(\([^()]+\))?!?: \S.*", title)
 
 
 def view(number):
@@ -191,8 +187,7 @@ def merge(number, queue):
             f" {names}. Do them (set their status to \"Todo\"), or close their"
             " issues. Then approve this pull request again.\n"))
         return
-    # The squash takes the commit title on main from the title, except for a branch
-    # with one commit. The versions will come from these commit titles.
+    # The squash makes the title the commit title on main, which gives the version.
     if not feature and not semantic(pr["title"]):
         report_failure(
             number, pr["headRefName"],
@@ -204,9 +199,12 @@ def merge(number, queue):
     # starts in all cases, so only main needs this.
     comments = not feature and ((review["body"] or "").strip() or json.loads(gh(
         "api", f"repos/{REPO}/pulls/{number}/reviews/{int(review['id'])}/comments")))
+    # Without --subject, GitHub takes the title of the commit of a branch with only
+    # one, and the title can change after the check.
+    method = (["--merge"] if feature
+              else ["--squash", "--subject", f"{pr['title']} (#{number})"])
     try:
-        gh("pr", "merge", number, "--repo", REPO,
-           "--merge" if feature else "--squash",
+        gh("pr", "merge", number, "--repo", REPO, *method,
            "--match-head-commit", review["commit_id"], stderr=subprocess.PIPE)
     except subprocess.SubprocessError as error:
         if view(number)["state"] != "MERGED":
