@@ -263,7 +263,7 @@ The planning session makes the Feature branch, with the plan in `docs/plans/PLAN
 - If the Feature branch does not exist, tell the git agent to do step 2 for the Feature: `<number>` is the Feature, and `<start>` and `<base>` are `main`. Then come back here: do not go to step 4 for the Feature.
 - If the branch exists without a pull request, tell the git agent to open the draft pull request.
 
-The body of the pull request has `Closes #<number>` for the Feature only. It lists the Tasks without a closing keyword, also a Task that was added later: GitHub moves each issue of a `Closes` line to "In progress". The Task pull requests do not close their issues, because GitHub does this only for a merge into `main`.
+The body of the pull request has `Closes #<number>` for the Feature only. It lists the Tasks without a closing keyword, also a Task that was added later: GitHub moves each issue of a `Closes` line to "In progress".
 
 The user can comment on the draft pull request at any time. Do step 3 for it at the start of each session, but do not go to step 4. Answer a comment that is only a question with a reply, and continue. Give each other new comment, on this pull request or on the Feature, to the implementer of the Task that it is about. If it is about a Task that is merged, or about no Task, keep it for "Finish the Feature". Before the session ends, post an end comment on this pull request if it addressed new input. It says where each comment was addressed. Its marker does not list the comments that are still to do, so that they stay new input.
 
@@ -301,7 +301,7 @@ If all are merged, or closed because the user rejected them, the Feature is done
 2. If the pull request is ready, and it has no new input, and no conflict with `main`, end the session.
 3. Start an implementer (step 4). Tell it to build the Feature branch, and to address the new input. If there is a conflict with `main`, do "Conflicts with main".
 4. If the implementer changed code, do steps 5 and 6 for its changes.
-5. Do step 7 for the pull request, with the number of the Feature. In the body, add a `Closes #<task>` line for each Task that is done, but not for a Task that the user rejected.
+5. Do step 7 for the pull request, with the number of the Feature.
 
 The user merges this pull request with squash: a Feature is one commit on `main`.
 
