@@ -4,24 +4,26 @@ Feature: #3
 
 ## Goal
 
-The actions of the maintainer on GitHub start Claude sessions on the workstation `ws`, without a terminal.
+The actions of the maintainer on GitHub start Claude sessions on the workstation `ws`, without a terminal. An approval merges the pull request.
 
 ```
 GitHub -> Caddy on pi (https://githubhooks.charlesfleche.net/usdeed)
        -> webhook on ws (192.168.87.12:9000)
-       -> queue folder (one file for each issue)
-       -> claude -p "/do <issue>"
+       -> queue folder (one file for each piece of work)
+       -> claude -p "/do <issue>", or gh
 ```
 
-## What starts a session
+## What the events do
 
-| Event | GitHub event and action | Session |
+| Event | GitHub event and action | Result |
 |---|---|---|
 | A Feature, Task or Bug moves to "Todo" | `issues`, `status_changed` | `/do <issue>` |
 | A comment on an issue | `issue_comment`, `created` | `/do <issue>` |
 | A comment on a pull request | `issue_comment`, `created` (the payload has `issue.pull_request`) | `/do <issue of the pull request>` |
-| A submitted review | `pull_request_review`, `submitted` | `/do <issue of the pull request>` |
-| A merged Task pull request | `pull_request`, `closed`, with `merged` true | `/do <Feature>` |
+| A review that requests changes or comments | `pull_request_review`, `submitted` | `/do <issue of the pull request>` |
+| An approval | `pull_request_review`, `submitted`, with `state` `approved` | Merge the pull request (see "An approval merges") |
+| A merged Task pull request | `pull_request`, `closed`, with `merged` true | `/do <Feature>`, and remove the worktree |
+| Another closed pull request | `pull_request`, `closed` | Remove the worktree |
 
 Rules for all the events:
 
@@ -52,17 +54,27 @@ Rejected:
 - A Python server of our own, run with `uv`: more code to maintain.
 - A self-hosted GitHub Actions runner: GitHub advises against it for a public repository.
 
-### Every event becomes an issue number
+### Every event becomes a file name
 
-An accepted event writes a file named after the issue number in a queue folder. A systemd path unit (`DirectoryNotEmpty=`) starts a oneshot service that takes the files one at a time.
+An accepted event writes an empty file in a queue folder. Its name is an issue number, `merge-<pr>`, or `remove-<pr>`. A systemd path unit (`DirectoryNotEmpty=`) starts a oneshot service that takes the files one at a time.
 
-- Only a number goes from the public payload to Claude.
+- Only a number goes from the public payload to Claude, and to the names of the files.
 - Events for the same issue merge. This is safe, because `/do` reads all the new comments.
 - The queue survives a restart.
-- The run script removes the file before it starts the session. An event that arrives during the session makes the file again, so it is not lost, and a session that fails does not loop.
+- The run script removes the file before it does the work. An event that arrives during the session makes the file again, so it is not lost, and a session that fails does not loop.
 - To pause, stop the path unit. The events wait in the queue. The maintainer does this before commenting on an issue that is open in a terminal session.
 
 Sessions run one at a time for the whole repository. Parallel sessions can come later.
+
+### An approval merges
+
+The review is the only input of the maintainer on a pull request. `run.py` merges with `gh pr merge`, without a Claude session: the rule is fixed, so a model is not necessary. `/do` never merges. `tools/githubhooks/README.md` gives the rules.
+
+- The merge is in the queue service, not in the webhook: GitHub waits only 10 seconds, and a timeout would leave an unknown result. The cost is that an approval waits for the running session.
+- `run.py` reads the pull request and the reviews again before the merge, because the approval can be old. It passes the approved commit to `--match-head-commit`.
+- The bot merges, so the hook drops the `closed` event. `run.py` queues the next work itself.
+- Worktrees are removed in the queue service too, so that no session runs at the same time. `--force` is never used.
+- Rejected: the auto-merge of GitHub. It waits only if a rule of the base branch requires an approval. This rule on the Feature branches would also block the direct pushes of `/do`.
 
 ### The session
 

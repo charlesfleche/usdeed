@@ -1,17 +1,45 @@
 # GitHub hooks
 
-The actions of the maintainer on GitHub start `/do <issue>` sessions on `ws`. The plan is in `docs/plans/PLAN-0003-github_hooks.md`.
+The actions of the maintainer on GitHub start `/do <issue>` sessions on `ws`. An approval merges the pull request. The plan is in `docs/plans/PLAN-0003-github_hooks.md`.
 
 ```
-GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude
+GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude, or gh
 ```
 
 - `hooks.json`: rules for the Debian `webhook` package. They check the signature, the sender, the event, and the action.
-- `enqueue.py`: changes an event into an issue number, and makes an empty file with this name in the queue folder.
-- `run.py`: takes the queue files, the oldest first, and starts one session at a time.
+- `enqueue.py`: changes an event into empty files in the queue folder. The name of a file gives the work (see "Queue").
+- `run.py`: takes the queue files, the oldest first, one at a time.
 - `check.py`: tests all of this.
 
 The `status_changed` payload of GitHub is in public preview, so it can change. `enqueue.py` reads `status.id` (3 is "Todo"). If the field is missing, the delivery fails with an error that says so.
+
+## Queue
+
+| File | What `run.py` does |
+|---|---|
+| `<issue>` | It starts `/do <issue>`. |
+| `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
+| `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. |
+
+An approval waits in the queue behind the session that runs.
+
+## Reviews
+
+| Review of `charlesfleche` | Result |
+|---|---|
+| Approve | The hook merges the pull request: with a merge commit into a Feature branch, with a squash into `main`. |
+| Request changes | `/do` works on the pull request again. |
+| Comment | `/do` replies or works. |
+
+`run.py` merges only the approved commit. It does not merge a draft, a pull request of a fork, or a pull request with another base. It does not merge if a later review requests changes.
+
+- After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
+- After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.
+- If the merge fails, `run.py` writes the reason in a comment on the pull request, and `/do <issue>` starts.
+
+To get changes before the merge, use "Request changes".
+
+`run.py` removes a worktree only if it has no change that is not committed, and if its `HEAD` is the last commit of the pull request. Else it keeps the worktree, and writes the reason in the log. It does this also after a merge or a close by hand. It does not delete branches.
 
 ## Environment
 
@@ -20,7 +48,7 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 | `USDEED_HOOK_SECRET` | `webhook` | The secret of the GitHub webhook. If it is empty, each delivery fails. |
 | `USDEED_HOOK_QUEUE` | `webhook`, `run.py` | Absolute path of the queue folder. Use it for nothing else. |
 | `USDEED_HOOK_CLONE` | `run.py` | Absolute path of the clone of the sessions. |
-| `GH_TOKEN` | `webhook`, `run.py` | A GitHub token. For `run.py`, it must be the token of `charlesfleche-bot`. |
+| `GH_TOKEN` | `webhook`, `run.py` | A GitHub token. For `run.py`, it must be the token of `charlesfleche-bot`, with the right to merge. |
 
 ## Install
 
@@ -49,6 +77,12 @@ In the repository: Settings, Webhooks, Add webhook.
 - Secret: the value of `USDEED_HOOK_SECRET`
 - Events: Issues, Issue comments, Pull requests, Pull request reviews
 
+## Protect `main`
+
+The ruleset of `main` must require one approval, dismiss the approval after a new push, and permit only the squash merge. The bot must not be an administrator of the repository. The bot can then merge into `main` only what the maintainer approved.
+
+Do not use the auto-merge of GitHub: it needs a rule on the Feature branches, and this rule would block the direct pushes of `/do`.
+
 ## Use
 
 Pause, for example before you comment on an issue that is open in a terminal. The events wait in the queue. A session that runs continues.
@@ -71,15 +105,16 @@ cd <clone>
 claude --resume <session id>
 ```
 
-Start a session again, for example after a failure. A failed session does not start again by itself.
+Do an entry again, for example after a failure. A failed entry does not start again by itself.
 
 ```sh
 touch <queue>/<issue>
+touch <queue>/merge-<pr>
 ```
 
-Send a delivery again: on GitHub, Settings, Webhooks, the webhook, Recent Deliveries, Redeliver. GitHub does not send a failed delivery again by itself, and keeps it for 3 days. The response of a delivery says `queued #<issue>`, or why it was ignored.
+Send a delivery again: on GitHub, Settings, Webhooks, the webhook, Recent Deliveries, Redeliver. GitHub does not send a failed delivery again by itself, and keeps it for 3 days. The response of a delivery says what was queued, or why it was ignored.
 
-`run.py` moves anything that is not an issue number from the queue folder to `<queue>.rejected`.
+`run.py` moves anything that is not an entry of the "Queue" table from the queue folder to `<queue>.rejected`.
 
 ## Check
 

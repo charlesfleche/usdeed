@@ -41,7 +41,7 @@ Start every agent with `subagent_type: general-purpose` and the model in this ta
 Every comment that this skill posts on GitHub starts with an HTML marker on its first line. The user cannot see it, but the skill can find it.
 
 - `<!-- claude:question -->` starts a question comment. In a planning, it also gives the ids of the input that the session handled.
-- `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`.
+- `<!-- claude:error -->` starts an error comment. The pull request then has the label `help wanted`, except for a failed merge, which a hook posts (see "Failed merge").
 - `<!-- claude:end <id> ... -->` starts the comment that ends the work of a session on a pull request. It is the handoff to the next session, and gives the ids of the input that the session handled (see "Handoff").
 - `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply").
 
@@ -73,7 +73,7 @@ gh api graphql -F query=@.claude/skills/do/find-work.graphql -F number=$ARGUMENT
   | .closedByPullRequestsReferences.nodes |= map(select(ok))'
 ```
 
-If the issue is not open, stop.
+If the issue is not open, do "Input after a merge", and stop.
 
 Then find the pull request of the issue, read the conversation, and look at "Reply or work". Do this before you change anything on GitHub.
 
@@ -113,7 +113,7 @@ gh api graphql -F query=@.claude/skills/do/add-thumbs-up.graphql -f subject=<id>
 Only reply (see "Reply"), and end the session, in these two cases:
 
 - The session is a background session (`printenv USDEED_BACKGROUND` gives `1`), the `status` of the issue is not "Todo" or "In progress", and the issue has no open pull request. In a terminal, `/do` does the work, whatever the status is.
-- The issue is a Task or a Bug with an open pull request, there is new input, and none of it asks for a change or for more work, or answers a question comment.
+- The issue is a Task or a Bug with an open pull request, there is new input, none of it asks for a change or for more work, or answers a question comment, and there is no failed merge (see "Failed merge").
 
 #### Reply
 
@@ -173,7 +173,7 @@ Go to step 4.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again. In a Feature, continue with the Tasks that do not depend on this one.
    - If all the questions have an answer, tell the git agent to remove the label: `gh pr edit <pr> --remove-label question`.
 6. If the pull request has the label `help wanted`, the last session stopped on an error, and the user started this session after giving the help. Tell the git agent to remove the label: `gh pr edit <pr> --remove-label "help wanted"`. If the error happens again, "Errors" adds the label again.
-7. For a Task or Bug without a parent Feature: if the pull request is ready, has no new input, and has no conflict with `main` (see "Conflicts with main"), end the session.
+7. For a Task or Bug without a parent Feature: if the pull request is ready, has no new input, no conflict with `main` (see "Conflicts with main"), and no failed merge (see "Failed merge"), end the session.
 8. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment. The end comment answers its questions.
 
 ### 4. Implementer
@@ -245,7 +245,7 @@ Start the git agent, and tell it to do these steps:
 6. Set the issue status to "In review" (see "Issue status").
 7. Post the end comment (see "Handoff"). It says that the work is ready for review.
 
-Do not merge the pull request.
+Do not merge the pull request. An approval of the user merges it: a hook does this.
 
 ## Features
 
@@ -279,7 +279,9 @@ The planning session makes the Feature branch, with the plan in `docs/plans/PLAN
 
 The body of the pull request has `Closes #<number>` for the Feature only. It lists the Tasks without a closing keyword, also a Task that was added later: GitHub moves each issue of a `Closes` line to "In progress".
 
-The user can comment on the draft pull request at any time. Do step 3 for it at the start of each session, but do not go to step 4. Answer a comment that is only a question with a reply, and continue. Give each other new comment, on this pull request or on the Feature, to the implementer of the Task that it is about. If it is about a Task that is merged, or about no Task, keep it for "Finish the Feature". Before the session ends, post an end comment on this pull request if it addressed new input. It says where each comment was addressed. Its marker does not list the comments that are still to do, so that they stay new input.
+The user can comment on the draft pull request at any time. Do step 3 for it at the start of each session, but do not go to step 4. Answer a comment that is only a question with a reply, and continue. Give each other new comment, on this pull request or on the Feature, to the implementer of the Task that it is about. If it is about a Task that is merged, or about no Task, keep it for "Finish the Feature".
+
+An approval merges a Task, also when it has comments. Read the reviews and the inline comments of each merged Task pull request (see "Read the conversation"). Their new input is input for the Feature: handle it like a comment on the draft pull request. It is new only if its id is in no marker on the Task pull request and on the Feature pull request. Before the session ends, post an end comment on the pull request of the Feature if it addressed new input: comments on that pull request or on the Feature, or approval reviews of merged Tasks. It says where each one was addressed. Its marker does not list the input that is still to do, so that it stays new input.
 
 ### Do the Tasks
 
@@ -287,8 +289,8 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 
 - **Its pull request is merged**: the Task is done. Close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
 - **Its pull request is closed and not merged**: the user rejected it. Take the next one, and report it at the end.
-- **It has new input, and none of it asks for a change or for more work, or answers a question comment**: reply, and take the next one.
-- **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, and its branch needs no update (see "Update a Task branch"), take the next one.
+- **It has new input, none of it asks for a change or for more work, or answers a question comment, and there is no failed merge**: reply, and take the next one.
+- **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), and it has no failed merge (see "Failed merge"), take the next one.
 - **No branch exists**: do steps 2, 4, 5, 6, and 7.
 
 `<base>` is always the Feature branch. `<start>` is the Feature branch too, with one exception: if the Task needs the code of an earlier Task whose pull request is not merged yet, `<start>` is the branch of that Task. If there is more than one, start from the last one, and merge the others into the new branch. The body of the pull request then says which pull request to merge first, and links to the diff of this Task only: `https://github.com/charlesfleche/usdeed/compare/<start>...<branch>`.
@@ -299,25 +301,25 @@ A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pu
 
 ### Update a Task branch
 
-A Task branch needs an update when its `<start>` has commits that it does not have: the user merged a pull request, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` becomes the Feature branch.
+A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` becomes the Feature branch.
 
-Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. The user merges a Task with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it.
+Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. A Task is merged with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it.
 
 ### Finish the Feature
 
 When you did the issue or issues that this session has to do, look at all the Tasks of the Feature.
 
-If some pull requests of Tasks are still open, or some Tasks have no pull request, end the session. The pull request of the Feature stays a draft. The user reviews and merges the Tasks, and starts `/do` again.
+If some pull requests of Tasks are still open, or some Tasks have no pull request, end the session. The pull request of the Feature stays a draft. The user reviews the Tasks. Each merge starts `/do` again.
 
 If all are merged, or closed because the user rejected them, the Feature is done. Finish its pull request:
 
 1. Tell the git agent to make the worktree of the Feature branch if its folder does not exist, and to run `git -C <worktree> pull --ff-only`. This gets the merged Tasks.
-2. If the pull request is ready, and it has no new input, and no conflict with `main`, end the session.
+2. If the pull request is ready, and it has no new input, no conflict with `main`, and no failed merge, end the session.
 3. Start an implementer (step 4). Tell it to build the Feature branch, and to address the new input. If there is a conflict with `main`, do "Conflicts with main".
 4. If the implementer changed code, do steps 5 and 6 for its changes.
 5. Do step 7 for the pull request, with the number of the Feature.
 
-The user merges this pull request with squash: a Feature is one commit on `main`.
+An approval of the user merges this pull request with squash: a Feature is one commit on `main`.
 
 ## Conflicts with main
 
@@ -330,6 +332,22 @@ Fix the conflict with a rebase, never with a merge of `main`:
 3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase origin/main`, to solve the conflicts, and to build.
 4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. This is the only case where a forced push is permitted.
 5. If the conflicts needed more than a mechanical fix, do steps 5 and 6 again.
+
+## Failed merge
+
+The user approved the pull request, and the hook could not merge it. There is a failed merge when the handoff (see step 3) is an error comment that says "The merge of this approved pull request failed". It is work to do, also with no new input.
+
+1. Read the error in the comment. Fix the cause if you can. For a conflict with `main`, see "Conflicts with main". For a conflict of a Task with its Feature branch, see "Update a Task branch". For a commit that is newer than the approval, there is nothing to fix.
+2. Do step 7, also if nothing changed. The end comment says why the merge failed, what you did, and that the pull request needs a new approval.
+
+## Input after a merge
+
+An approval with comments merges a pull request to `main`, and the merge closes the issue. This is for a closed issue with a merged pull request to `main`. Find it: `gh pr list --state merged --base main --limit 500 --json number,headRefName,author`, with the author `charlesfleche` or `charlesfleche-bot`. Its branch is `<issue>-...` or `dev/<issue>-.../main`.
+
+Read the conversation of the issue and of this pull request. If there is no new input, stop. Never change code: the branch is merged.
+
+- Answer each question with a reply.
+- For each request for work, create a Task or Bug issue in the backlog, as in "Out-of-scope bugs" (`type` is `IT_kwDOACccGs4Cj7YD` for a Task). The body quotes the request and names the pull request. Name the new issue in the reply. The user moves it to "Todo" to have it done.
 
 ## Handoff
 
