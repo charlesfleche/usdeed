@@ -28,16 +28,8 @@ add_library(ImGui
     ${IMGUI_SOURCE_DIR}/backends/imgui_impl_opengl3.h
     ${IMGUI_SOURCE_DIR}/backends/imgui_impl_opengl3_loader.h
 )
-target_compile_options(ImGui
-  PUBLIC
-  -Wno-old-style-cast
-  -Wno-useless-cast
-  -Wno-switch-default
-  -Wno-double-promotion
-  -Wno-suggest-attribute=format
-)
 target_include_directories(ImGui
-    PUBLIC
+    SYSTEM PUBLIC
         ${IMGUI_SOURCE_DIR}
         ${IMGUI_SOURCE_DIR}/backends
 )

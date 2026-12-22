@@ -11,40 +11,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_definitions(
     -DTBB_SUPPRESS_DEPRECATED_MESSAGES=1
 )
-add_compile_options(
-  #    -flto  # TODO: add later
-    # -fvisibility=hidden
-    -pedantic-errors
-    # -Wabi
-    -Wall
-    -Wcast-align
-    -Wcast-qual
-    -Wdouble-promotion
-    -Wduplicated-cond
-    # -Werror  # TODO: ensure this on CI
-    -Wextra
-    -Wformat
-    -Wformat-nonliteral
-    -Wformat-security
-    -Winvalid-pch
-    -Wlogical-op
-    -Wmissing-declarations
-    -Wmissing-format-attribute
-    -Wmissing-include-dirs
-    -Wno-deprecated  # TODO: remove
-    -Wnull-dereference
-    -Wodr
-    -Wpedantic
-    -Wpointer-arith
-    -Wredundant-decls
-    -Wshadow
-    -Wsuggest-final-methods
-    -Wsuggest-final-types
-    -Wsuggest-override
-    -Wswitch-default
-    -Wswitch-enum
-    -Wuseless-cast
-)
 include_directories(
     ${CMAKE_SOURCE_DIR}
 )
@@ -76,4 +42,48 @@ find_package(glfw3 3.4 REQUIRED)
 find_package(OpenGL REQUIRED)
 
 add_subdirectory(extern)
+
+# After extern: the third-party code compiles without these warnings.
+add_compile_options(
+  #    -flto  # TODO: add later
+    # -fvisibility=hidden
+    -pedantic-errors
+    # -Wabi
+    -Wall
+    -Wcast-align
+    -Wcast-qual
+    -Wconversion
+    -Wdouble-promotion
+    -Werror
+    -Wextra
+    -Wformat
+    -Wformat-nonliteral
+    -Wformat-security
+    -Winvalid-pch
+    -Wmissing-declarations
+    -Wmissing-format-attribute
+    -Wmissing-include-dirs
+    -Wno-deprecated  # TODO: remove
+    -Wnull-dereference
+    -Wodr
+    -Wold-style-cast
+    -Wpedantic
+    -Wpointer-arith
+    -Wredundant-decls
+    -Wshadow
+    -Wsuggest-override
+    -Wswitch-default
+    -Wswitch-enum
+)
+# Options that Clang does not know.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(
+        -Wduplicated-cond
+        -Wlogical-op
+        -Wsuggest-final-methods
+        -Wsuggest-final-types
+        -Wuseless-cast
+    )
+endif ()
+
 add_subdirectory(usdeed)

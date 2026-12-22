@@ -18,7 +18,7 @@ void CommandStack::PushCommand(CommandStack::CommandPtrType command) {
   }
 
   // Delete all commands that have been undone
-  _commands.resize((_idx + 1));
+  _commands.resize(static_cast<StackType::size_type>(_idx + 1));
 
   // Push the new command to the top of the stack
   _commands.push_back(command);
@@ -36,7 +36,7 @@ void CommandStack::Redo() {
   command.Redo();
 
   if (command.IsObsolete()) {
-    _commands.resize((_idx));
+    _commands.resize(static_cast<StackType::size_type>(_idx));
     --_idx;
   }
 }
@@ -50,7 +50,7 @@ void CommandStack::Undo() {
   command.Undo();
 
   if (command.IsObsolete()) {
-    _commands.resize((_idx));
+    _commands.resize(static_cast<StackType::size_type>(_idx));
   }
   --_idx;
 }
@@ -79,7 +79,7 @@ CommandBase &CommandStack::GetCurrentCommand() {
   TF_AXIOM(_idx >= 0);
   TF_AXIOM(_idx < static_cast<IndexType>(_commands.size()));
 
-  auto &ptr = _commands[_idx];
+  auto &ptr = _commands[static_cast<StackType::size_type>(_idx)];
   TF_AXIOM(ptr);
 
   return *ptr;
