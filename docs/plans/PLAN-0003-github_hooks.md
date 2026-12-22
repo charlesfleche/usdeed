@@ -69,7 +69,7 @@ Sessions run one at a time for the whole repository. Parallel sessions can come 
 - `claude -p "/do <issue>" --permission-mode auto`. The allowlist of `.claude/settings.json` applies, and a classifier judges the other commands. The allowlist alone stops the work at each unlisted command. Bypassing the permissions is not acceptable, because the sessions can read text from strangers.
 - It starts in a separate clone, updated from `main` before each session. An experiment in the main clone then cannot break the background work.
 - It refuses to run without `GH_TOKEN` of `charlesfleche-bot`.
-- systemd stops it after 6 hours, so that it cannot block the queue.
+- `run.py` stops it after 6 hours, so that it cannot block the queue. A systemd limit would count all the sessions of a run together.
 - If it fails, `OnFailure=ntfy-failure@%n.service` alerts the maintainer. This unit exists on `ws`, and sends the last 20 lines of the journal through ntfy.sh. The journal must not hold a secret.
 
 ### What `/do` does in the background
