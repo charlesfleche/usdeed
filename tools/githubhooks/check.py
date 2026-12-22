@@ -441,7 +441,7 @@ def check_merges(tmp, env):
 
 def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot"):
     """A pull request to a Feature branch, approved at its last commit."""
-    pr = pr_data("dev/6-x/8-y", base="dev/6-x/main", state=state,
+    pr = pr_data(f"dev/6-x/8-{commits[-1]}", base="dev/6-x/main", state=state,
                  head=commits[-1], commits=list(commits))
     pr["reviews"][0]["commit_id"] = commits[-1]
     if waits:
@@ -501,6 +501,41 @@ def check_dependencies(tmp, env):
     code, output, _, _ = check_run(
         tmp / "stale", env, ["remove-20", "remove-23"], prepare=stale)
     assert code == 0 and not merged_numbers(tmp / "stale"), output
+
+    # 21 started from 20, and 20 is rejected. 24 waited for 23, then 23 too.
+    def rejected(tmp, clone):
+        return {"20": task_pr("a1", state="CLOSED"), "21": task_pr("a1", "b1"),
+                "23": task_pr("d1", state="CLOSED"),
+                "24": task_pr("d1", "e1", waits=23)}
+
+    code, output, _, _ = check_run(
+        tmp / "rejected", env, ["merge-21", "remove-23"], prepare=rejected)
+    assert code == 0 and not merged_numbers(tmp / "rejected"), output
+    comments = gh_calls(tmp / "rejected", "comment")
+    for number, other in [("21", "20"), ("24", "23")]:
+        comment = comments[number][-1]
+        assert comment.startswith(f"<!-- claude:waiting {other} -->"), comment
+        assert f"reopen #{other}" in comment, comment
+
+    # A branch with a closed pull request and a new one. 25 is replaced by 30,
+    # and 26 started from it. 27 is replaced by 29, and 28 started from it.
+    def replaced(tmp, clone):
+        def again(pr):
+            return {**pr, "state": "CLOSED"}
+
+        first, second = task_pr("a1"), task_pr("c1")
+        return {"25": again(first), "26": task_pr("a1", "b1"), "27": again(second),
+                "28": task_pr("c1", "d1"), "29": second, "30": first}
+
+    code, output, _, _ = check_run(
+        tmp / "replaced", env, ["merge-26"], prepare=replaced)
+    assert code == 0 and not merged_numbers(tmp / "replaced"), output
+    comment = gh_calls(tmp / "replaced", "comment")["26"][-1]
+    assert "Approve #30 first" in comment, comment
+    # Neither its own closed pull request, nor the dependent 28, blocks 29.
+    code, output, _, _ = check_run(
+        tmp / "same", env, ["merge-29", "merge-30"], prepare=replaced)
+    assert code == 0 and merged_numbers(tmp / "same") == ["29", "30"], output
 
 
 def check_open_tasks(tmp, env):
