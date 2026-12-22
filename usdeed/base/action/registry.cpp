@@ -20,7 +20,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 ED_NAMESPACE_OPEN_SCOPE
 
 ActionRegistry::ActionRegistry() {
-  // TfSingleton keeps the memory for the life of the process.
+  // False positive: the analyzer does not see that TF_FATAL_ERROR exits.
   // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
   TfSingleton<ActionRegistry>::SetInstanceConstructed(*this);
 }
