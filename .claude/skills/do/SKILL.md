@@ -235,7 +235,7 @@ If a Task has open questions, do not start the Tasks that depend on it. Continue
 
 A Task branch needs an update when its `<start>` has commits that it does not have: the user merged a pull request, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` becomes the Feature branch.
 
-Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. The user merges with squash, so a conflict can show the same change on the two sides. Never rebase a Task branch, and never force a push to it.
+Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. The user merges a Task with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it.
 
 ### Finish the Feature
 
