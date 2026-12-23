@@ -14,3 +14,16 @@ leak:Tf_RegistryManagerImpl::AddRegistryFunction
 # them is still reported.
 leak:ArchVStringPrintf
 leak:std::vector<std::__cxx11::basic_string<*>*>::_M_realloc_append<std::__cxx11::basic_string<
+
+# The stack of this string stops in libstdc++: our binaries hide their symbols,
+# so OpenUSD does not call their copy of std::string, which has frame pointers.
+# It hides only the characters of a leaked string.
+leak:std::__cxx11::basic_string<*>::_M_mutate
+
+# testPlugin edits a stage and loads a plugin. OpenUSD keeps the identities of
+# the specs, a change list, and the data of its trace collector.
+leak:Sdf_IdentityRegistry::Identify
+leak:Sdf_ChangeManager::_GetListFor
+leak:TraceCollector::_PerThreadData::GetCollectionData
+leak:TraceEventList::TraceEventList
+leak:TraceEventContainer::_Node::New
