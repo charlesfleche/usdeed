@@ -17,13 +17,15 @@ class ED_BASE_API ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using ContextStatePtr = std::unique_ptr<ContextStateBase>;
 
-  virtual ContextStatePtr CreateNewContextState(Context &) const = 0;
+  [[nodiscard]] virtual ContextStatePtr
+  CreateNewContextState(Context &) const = 0;
 };
 
 template <std::derived_from<ContextStateBase> ContextStateType>
 class ContextStateFactory final : public ContextStateFactoryBase {
 public:
-  ContextStatePtr CreateNewContextState(Context &ctx) const override {
+  [[nodiscard]] ContextStatePtr
+  CreateNewContextState(Context &ctx) const override {
     return std::make_unique<ContextStateType>(ctx);
   }
 };

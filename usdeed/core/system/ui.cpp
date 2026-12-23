@@ -49,12 +49,12 @@ enum GlfwErrorCodes {
   GlfwPlatformUnavailable = GLFW_PLATFORM_UNAVAILABLE
 };
 
-void _GlfwErrorCallback(int error, const char *description) {
+void GlfwErrorCallback(int error, const char *description) {
   TF_ERROR(static_cast<GlfwErrorCodes>(error), "%s", description);
 }
 
-void _GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
-                      int /*mods*/) {
+void GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
+                     int /*mods*/) {
   if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
     glfwSetWindowShouldClose(window, GLFW_TRUE);
   }
@@ -65,7 +65,7 @@ void _GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
 UISystem::UISystem() {
   GarchGLApiLoad();
 
-  glfwSetErrorCallback(_GlfwErrorCallback);
+  glfwSetErrorCallback(GlfwErrorCallback);
 
   if (glfwInit() == GLFW_FALSE) {
     // Only the main thread calls exit().
@@ -84,7 +84,7 @@ UISystem::UISystem() {
   }
   glfwMakeContextCurrent(window);
 
-  glfwSetKeyCallback(window, _GlfwKeyCallback);
+  glfwSetKeyCallback(window, GlfwKeyCallback);
 
   glEnable(GL_DEPTH_TEST);
 

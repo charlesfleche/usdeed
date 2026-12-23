@@ -17,12 +17,12 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace {
 
 // The context of each Run.
-std::vector<uint64_t> &FirstRuns() {
+[[nodiscard]] std::vector<uint64_t> &FirstRuns() {
   static std::vector<uint64_t> runs;
   return runs;
 }
 
-std::vector<uint64_t> &SecondRuns() {
+[[nodiscard]] std::vector<uint64_t> &SecondRuns() {
   static std::vector<uint64_t> runs;
   return runs;
 }

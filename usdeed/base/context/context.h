@@ -24,7 +24,7 @@ public:
   [[nodiscard]] ED_BASE_API uint64_t GetId() const;
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  ContextStateType &Get() {
+  [[nodiscard]] ContextStateType &Get() {
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
     if (!_states.contains(type)) {
       auto factory = type.template GetFactory<ContextStateFactoryBase>();

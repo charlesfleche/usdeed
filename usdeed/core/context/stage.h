@@ -10,19 +10,19 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
+[[nodiscard]] PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
 
 class StageState final : public ContextStateBase {
 public:
   explicit StageState(Context &ctx);
   ~StageState() override = default;
 
-  PXR_NS::UsdStageWeakPtr GetStage();
+  [[nodiscard]] PXR_NS::UsdStageWeakPtr GetStage();
   void SetStage(PXR_NS::UsdStageRefPtr stage);
 
-  PXR_NS::UsdCollectionAPI GetSelectionCollection();
+  [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
-  static PXR_NS::UsdCollectionAPI
+  [[nodiscard]] static PXR_NS::UsdCollectionAPI
   GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
@@ -31,6 +31,6 @@ private:
   PXR_NS::UsdStageRefPtr _stage;
 };
 
-PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
+[[nodiscard]] PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
 
 ED_NAMESPACE_CLOSE_SCOPE
