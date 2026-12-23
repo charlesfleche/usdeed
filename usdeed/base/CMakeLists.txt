@@ -19,6 +19,8 @@ add_library(${target}
   context/context.h
   context/manager.h
   context/manager.cpp
+  context/notice.cpp
+  context/notice.h
   context/state.cpp
   context/state.h
   context/stateregistry.h
@@ -45,3 +47,16 @@ target_link_libraries(${target}
     tf
     plug
 )
+
+foreach (test
+  testActionRegistry
+  testCommandRegistry
+  testCommandStack
+  testContext
+  testContextManager
+  testContextNotice
+  testPanelRegistry
+  testSystemRegistry
+)
+  ed_add_test(${test} ${target})
+endforeach ()

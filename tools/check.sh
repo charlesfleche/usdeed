@@ -8,10 +8,14 @@ set -o pipefail
 
 build() { cmake --build "build/$1" -j "$(nproc)"; }
 
-check_gcc() { cmake -S . --preset gcc && build gcc; }
+run_tests() {
+  ctest --test-dir "build/$1" -j "$(nproc)" --output-on-failure --no-tests=error
+}
+
+check_gcc() { cmake -S . --preset gcc && build gcc && run_tests gcc; }
 
 # Configured before the checks start: tidy and cppcheck read this folder too.
-check_clang() { build clang; }
+check_clang() { build clang && run_tests clang; }
 
 check_format() {
   git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |

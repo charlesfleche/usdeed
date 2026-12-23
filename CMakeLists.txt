@@ -87,4 +87,15 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     )
 endif ()
 
+enable_testing()
+
+# Adds the test `name`: the program of testenv/<name>.cpp, linked to `library`.
+function(ed_add_test name library)
+  add_executable(${name} testenv/${name}.cpp)
+  target_link_libraries(${name} PRIVATE ${library})
+  add_test(NAME ${name} COMMAND ${name})
+  # A hang fails soon. ctest waits 25 minutes by default.
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+endfunction()
+
 add_subdirectory(usdeed)

@@ -102,7 +102,7 @@ The app opens a GLFW window. It needs a display.
 
 ## Checks
 
-`tools/check.sh` runs all the checks in parallel: the GCC build, the Clang build, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+`tools/check.sh` runs all the checks in parallel: the GCC build and its tests, the Clang build and its tests, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
 
 clang-tidy and cppcheck check `usdeed/base`, `usdeed/bin`, and `usdeed/core`. All their findings are errors.
 
@@ -134,7 +134,17 @@ Do not use `git push --no-verify`. Only `/do` uses it, after 3 failed attempts t
 
 ## Tests
 
-There are no tests yet.
+The tests use CTest, as OpenUSD does. Each test is one program with `TF_AXIOM`, without a test framework. `assert` can be off, so do not use it in a test.
+
+The tests of a library are in its `testenv` folder, for example `usdeed/base/testenv/testCommandStack.cpp`. To add a test, add its name to the list in the `CMakeLists.txt` of the library. The function `ed_add_test` of the root `CMakeLists.txt` builds it. The registries are singletons, so use one program for each subject.
+
+Run the tests after a build:
+
+```sh
+ctest --test-dir build/gcc --output-on-failure
+```
+
+`tools/check.sh` runs them with both compilers. A test stops after 60 seconds.
 
 ## Formatting
 
