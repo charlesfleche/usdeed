@@ -46,7 +46,7 @@ Branch names:
 
 - Task or Bug without a parent Feature: `<number>-<short-name>`. It starts from `main` and merges into `main`.
 - Feature: `dev/<feature>-<short-name>/main`. It starts from `main` and merges into `main`.
-- Task of a Feature: `dev/<feature>-<short-name>/<task>-<short-name>`. It merges into the Feature branch. It starts from the Feature branch, or from the branch of a Task that it depends on and that is not merged yet.
+- Task of a Feature: `dev/<feature>-<short-name>/<task>-<short-name>`. It merges into the Feature branch. It starts from the Feature branch, or from the branch of a Task that it depends on and that is not merged yet. Its pull request goes to the branch that it starts from, and to the Feature branch after the merge of that Task. Do not merge it by hand before its base is the Feature branch.
 
 When you start work on an issue:
 

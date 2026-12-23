@@ -64,15 +64,19 @@ elif "PULLS_FILE" in os.environ:
         inline = parts[-1] == "comments"
         print(json.dumps(pr.get("comments", []) if inline else [pr["reviews"]]))
     elif args[1] == "list":
-        base = args[args.index("--base") + 1]
+        base = args[args.index("--base") + 1] if "--base" in args else None
         state = args[args.index("--state") + 1]
         print(json.dumps([
             {{"number": int(n), "headRefOid": p["headRefOid"],
               "isCrossRepository": p["isCrossRepository"],
               "headRefName": p["headRefName"], "state": p["state"],
+              "baseRefName": p["baseRefName"],
               "title": "", "comments": p.get("thread", [])}}
             for n, p in pulls.items()
-            if state in ("all", p["state"].lower()) and p["baseRefName"] == base]))
+            if state in ("all", p["state"].lower()) and base in (None, p["baseRefName"])]))
+    elif args[1] == "edit":
+        pulls[args[2]]["baseRefName"] = args[args.index("--base") + 1]
+        file.write_text(json.dumps(pulls))
     elif args[1] == "comment":
         pulls[args[2]].setdefault("thread", []).append(
             {{"author": {{"login": "charlesfleche-bot"}}, "body": stdin}})
@@ -235,7 +239,10 @@ EVENTS = [
     ("approval, fork",
      pull(316, "87-x", base="main", state="approved", repo=FORK), 200, "from a fork"),
     ("approval, other base",
-     pull(317, "88-x", base="dev/3-x/8-y", state="approved"), 200, "does not merge"),
+     pull(317, "88-x", base="release", state="approved"), 200, "does not merge"),
+    ("approval, stacked",
+     pull(318, "dev/3-x/89-y", base="dev/3-x/84-y", state="approved"),
+     200, "queued merge-318"),
     ("Task merged", pull(306, "dev/4-x/69-y", merged=True), 200, "queued #4"),
     ("Task closed, not merged", pull(307, "dev/70-x/71-y", merged=False),
      200, "queued #70"),
@@ -247,7 +254,7 @@ EVENTS = [
      200, "from a fork"),
 ]
 QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
-          "merge-313", "remove-306", "remove-307", "remove-308", "remove-309"}
+          "merge-313", "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
 def check_hook(tmp, env):
@@ -439,9 +446,12 @@ def check_merges(tmp, env):
     assert not (tmp / "merge" / "tree").exists(), output
 
 
-def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot"):
-    """A pull request to a Feature branch, approved at its last commit."""
-    pr = pr_data(f"dev/6-x/8-{commits[-1]}", base="dev/6-x/main", state=state,
+def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot",
+            on=None):
+    """A pull request of a Task, approved at its last commit. Its base is the
+    Feature branch, or with "on" the branch of the Task with this last commit."""
+    base = f"dev/6-x/8-{on}" if on else "dev/6-x/main"
+    pr = pr_data(f"dev/6-x/8-{commits[-1]}", base=base, state=state,
                  head=commits[-1], commits=list(commits))
     pr["reviews"][0]["commit_id"] = commits[-1]
     if waits:
@@ -538,6 +548,80 @@ def check_dependencies(tmp, env):
     assert code == 0 and merged_numbers(tmp / "same") == ["29", "30"], output
 
 
+def edits(tmp):
+    """The new base of each pull request that got one."""
+    file = tmp / "pulls.calls"
+    calls = map(json.loads, file.read_text().splitlines())
+    return {c[2]: c[c.index("--base") + 1] for c in calls if c[:2] == ["pr", "edit"]}
+
+
+def check_stacks(tmp, env):
+    feature = "dev/6-x/main"
+
+    # 21 is stacked on 20. 23 started from 20 too, with the Feature as base.
+    def pulls(tmp, clone):
+        return {"20": task_pr("a1"), "21": task_pr("a1", "b1", on="a1"),
+                "23": task_pr("a1", "e1")}
+
+    code, output, calls, _ = check_run(
+        tmp / "stack", env, ["merge-21", "merge-23"], prepare=pulls)
+    assert code == 0 and not calls and not merged_numbers(tmp / "stack"), output
+    assert not edits(tmp / "stack"), output
+    comments = gh_calls(tmp / "stack", "comment")
+    for number in ["21", "23"]:
+        assert comments[number][-1].startswith("<!-- claude:waiting 20 -->"), comments
+        assert "Approve #20 first" in comments[number][-1], comments
+
+    # After the merge of 20, both merge into the Feature branch.
+    code, output, calls, _ = check_run(
+        tmp / "stack-order", env, ["merge-21", "merge-23", "merge-20"],
+        prepare=pulls)
+    assert code == 0, output
+    merged = merged_numbers(tmp / "stack-order")
+    assert merged[0] == "20" and sorted(merged[1:]) == ["21", "23"], output
+    assert edits(tmp / "stack-order") == {"21": feature}, output
+    assert [c["number"] for c in calls] == ["6"], output
+
+    # By hand. 22 has no approval: it only gets the new base.
+    code, output, _, _ = check_run(
+        tmp / "stack-hand", env, ["remove-20"], prepare=lambda *_: {
+            "20": task_pr("a1", state="MERGED"),
+            "21": task_pr("a1", "b1", on="a1", waits=20),
+            "22": task_pr("a1", "c1", on="a1")})
+    assert code == 0 and merged_numbers(tmp / "stack-hand") == ["21"], output
+    assert edits(tmp / "stack-hand") == {"21": feature, "22": feature}, output
+
+    # The approval runs, and the base did not change yet.
+    code, output, _, _ = check_run(
+        tmp / "stack-late", env, ["merge-21"], prepare=lambda *_: {
+            "20": task_pr("a1", state="MERGED"),
+            "21": task_pr("a1", "b1", on="a1")})
+    assert code == 0 and merged_numbers(tmp / "stack-late") == ["21"], output
+    assert edits(tmp / "stack-late") == {"21": feature}, output
+
+    # Without a merge of 20, the base stays.
+    code, output, _, _ = check_run(
+        tmp / "stack-rejected", env, ["remove-20"], prepare=lambda *_: {
+            "20": task_pr("a1", state="CLOSED"),
+            "21": task_pr("a1", "b1", on="a1", waits=20)})
+    assert code == 0 and not merged_numbers(tmp / "stack-rejected"), output
+    assert not edits(tmp / "stack-rejected"), output
+    assert "reopen #20" in gh_calls(tmp / "stack-rejected", "comment")["21"][-1]
+
+    # The base is a Task branch of another Feature, also with a merged one.
+    def foreign(tmp, clone):
+        other = pr_data("dev/7-x/8-z", base="dev/7-x/main", state="MERGED",
+                        head="f1")
+        pr = task_pr("g1")
+        pr["baseRefName"] = other["headRefName"]
+        return {"20": other, "21": pr}
+
+    code, output, _, _ = check_run(
+        tmp / "stack-foreign", env, ["merge-21"], prepare=foreign)
+    assert code == 0 and not merged_numbers(tmp / "stack-foreign"), output
+    assert not edits(tmp / "stack-foreign"), output
+
+
 def check_open_tasks(tmp, env):
     def task(feature, number, state="MERGED", fork=False):
         pr = pr_data(f"dev/{feature}-x/{number}-y", base=f"dev/{feature}-x/main",
@@ -565,16 +649,26 @@ def check_open_tasks(tmp, env):
             "41": task(7, 14),
             "42": task(7, 15, state="CLOSED"),
             "50": feature(5),  # The lookup fails.
+            # Stacked: 17 is rejected. 19 is merged, but only into the branch of
+            # 18, which is rejected too.
+            "60": feature(4, [(17, "OPEN", "Task")]),
+            "61": {**task(4, 17, state="CLOSED"), "baseRefName": "dev/4-x/16-y"},
+            "70": feature(3, [(19, "OPEN", "Task")]),
+            "71": {**task(3, 19), "baseRefName": "dev/3-x/18-y",
+                   "headRefOid": "h1"},
         }
 
     code, output, calls, _ = check_run(
-        tmp / "tasks", env, ["merge-30", "merge-40"], prepare=pulls)
-    assert code == 0 and merged_numbers(tmp / "tasks") == ["40"], output
+        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70"],
+        prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60"], output
     comments = gh_calls(tmp / "tasks", "comment")
-    assert set(comments) == {"30"}, output
+    assert set(comments) == {"30", "70"}, output
+    assert "open Tasks: #19." in comments["70"][-1], comments
     comment = comments["30"][-1]
     assert comment.startswith("<!-- claude:waiting 8 -->"), comment
     assert "open Tasks: #8, #9." in comment, comment
+    # The merge of 60 has no comments, so no session.
     assert not calls, output
 
     code, output, _, _ = check_run(
@@ -624,7 +718,7 @@ def main():
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_new_event,
                       check_refusals, check_merges, check_dependencies,
-                      check_open_tasks, check_worktrees]
+                      check_stacks, check_open_tasks, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")

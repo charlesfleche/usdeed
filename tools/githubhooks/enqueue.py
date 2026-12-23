@@ -92,7 +92,9 @@ def entries(event, payload):
         if pr["draft"]:
             ignore(f"pull request #{number} is a draft")
         base = pr["base"]["ref"]
-        if base != "main" and not re.fullmatch(FEATURE_BRANCH, base):
+        # A Task branch is the base of a stacked pull request: run.py checks it.
+        if base != "main" and not (re.fullmatch(FEATURE_BRANCH, base)
+                                   or re.fullmatch(TASK_BRANCH, base)):
             ignore(f"pull request #{number} has a base that the hook does not merge into")
         return [f"merge-{number}"]
 
