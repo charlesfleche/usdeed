@@ -67,6 +67,9 @@ UISystem::UISystem() {
 
   glfwSetErrorCallback(GlfwErrorCallback);
 
+  // No GTK title bar: a faster start, without libdecor, GTK, and librsvg.
+  glfwInitHint(GLFW_WAYLAND_LIBDECOR, GLFW_WAYLAND_DISABLE_LIBDECOR);
+
   if (glfwInit() == GLFW_FALSE) {
     // Only the main thread calls exit().
     // NOLINTNEXTLINE(concurrency-mt-unsafe)
