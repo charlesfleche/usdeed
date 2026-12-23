@@ -16,9 +16,12 @@ PXR_NAMESPACE_USING_DIRECTIVE
 // Not in a namespace: its TfType name is then the class name.
 class TestAction final : public ED_NS::ActionBase {
 public:
-  void Execute(ED_NS::Context &ctx) override { executedOn = ctx.GetId(); }
+  void Execute(ED_NS::Context &ctx) override { _executedOn = ctx.GetId(); }
 
-  uint64_t executedOn = 0;
+  [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
+
+private:
+  uint64_t _executedOn = 0;
 };
 
 REGISTER_ACTION(TestAction)
@@ -41,6 +44,6 @@ int main() {
 
   ED_NS::Context ctx;
   action.Execute(ctx);
-  TF_AXIOM(dynamic_cast<TestAction &>(action).executedOn == ctx.GetId());
+  TF_AXIOM(dynamic_cast<TestAction &>(action).ExecutedOn() == ctx.GetId());
   return 0;
 }

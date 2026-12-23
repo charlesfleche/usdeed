@@ -21,7 +21,7 @@ public:
 REGISTER_COMMAND(TestCommand)
 
 int main() {
-  auto &registry = ED_NS::CommandRegistry::GetInstance();
+  const auto &registry = ED_NS::CommandRegistry::GetInstance();
   TF_AXIOM(&registry == &ED_NS::CommandRegistry::GetInstance());
 
   const TfType type = TfType::Find<TestCommand>();

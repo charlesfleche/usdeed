@@ -16,15 +16,23 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
 
-std::vector<uint64_t> firstRuns;
-std::vector<uint64_t> secondRuns;
+// The context of each Run.
+std::vector<uint64_t> &FirstRuns() {
+  static std::vector<uint64_t> runs;
+  return runs;
+}
+
+std::vector<uint64_t> &SecondRuns() {
+  static std::vector<uint64_t> runs;
+  return runs;
+}
 
 // Asks for a new context in the first iteration, and exits in the second one.
 class First final : public ED_NS::System {
 public:
   void Run(ED_NS::Context &ctx) override {
-    firstRuns.push_back(ctx.GetId());
-    if (firstRuns.size() == 1) {
+    FirstRuns().push_back(ctx.GetId());
+    if (FirstRuns().size() == 1) {
       ED_NS::ContextManager::GetInstance().SetNextContext(
           std::make_unique<ED_NS::Context>());
     } else {
@@ -36,7 +44,9 @@ public:
 // Added after First: it still runs in the iteration that asks for the exit.
 class Second final : public ED_NS::System {
 public:
-  void Run(ED_NS::Context &ctx) override { secondRuns.push_back(ctx.GetId()); }
+  void Run(ED_NS::Context &ctx) override {
+    SecondRuns().push_back(ctx.GetId());
+  }
 };
 
 } // namespace
@@ -52,9 +62,9 @@ PXR_NAMESPACE_CLOSE_SCOPE
 int main() {
   TF_AXIOM(ED_NS::SystemRegistry::GetInstance().RunSystems() == 0);
 
-  TF_AXIOM(firstRuns.size() == 2);
-  TF_AXIOM(secondRuns == firstRuns);
+  TF_AXIOM(FirstRuns().size() == 2);
+  TF_AXIOM(SecondRuns() == FirstRuns());
   // The new context is used from the next iteration only.
-  TF_AXIOM(firstRuns[0] != firstRuns[1]);
+  TF_AXIOM(FirstRuns()[0] != FirstRuns()[1]);
   return 0;
 }

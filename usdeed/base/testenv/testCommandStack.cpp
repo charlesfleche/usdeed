@@ -6,6 +6,7 @@
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/pxr.h>
 
+#include <cstddef>
 #include <initializer_list>
 #include <memory>
 
@@ -20,22 +21,25 @@ public:
 
   void Redo() override {
     *_value += _bit;
-    if (obsoleteOnRedo) {
+    if (_obsoleteOnRedo) {
       SetObsolete();
     }
   }
 
   void Undo() override {
     *_value -= _bit;
-    if (obsoleteOnUndo) {
+    if (_obsoleteOnUndo) {
       SetObsolete();
     }
   }
 
-  bool obsoleteOnRedo = false;
-  bool obsoleteOnUndo = false;
+  // The next Redo or Undo makes the command obsolete.
+  void ObsoleteOnRedo() { _obsoleteOnRedo = true; }
+  void ObsoleteOnUndo() { _obsoleteOnUndo = true; }
 
 private:
+  bool _obsoleteOnRedo = false;
+  bool _obsoleteOnUndo = false;
   int *_value;
   int _bit;
 };
@@ -53,25 +57,33 @@ void Check(const ED_NS::CommandStack &stack,
   TF_AXIOM(stack.CanRedo() == (position < static_cast<int>(commands.size())));
   if (position > 0) {
     TF_AXIOM(&stack.GetCurrentCommand() ==
-             stack.GetCommands()[static_cast<size_t>(position - 1)].get());
+             stack.GetCommands()[static_cast<std::size_t>(position - 1)].get());
   }
 }
 
+// The bits of the three commands of the fixture, and of two more.
+constexpr int kAllDone = 1 + 2 + 4;
+constexpr int kFourthBit = 8;
+constexpr int kFifthBit = 16;
+
 // A stack with three done commands. PushCommand does not call Redo, so the
 // value starts as if they were done.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes): the fixture is
+// only data for the tests.
 struct Fixture {
   Fixture() {
-    stack.PushCommand(a);
-    stack.PushCommand(b);
-    stack.PushCommand(c);
+    stack.PushCommand(first);
+    stack.PushCommand(second);
+    stack.PushCommand(third);
   }
 
-  int value = 7;
-  std::shared_ptr<Add> a = std::make_shared<Add>(value, 1);
-  std::shared_ptr<Add> b = std::make_shared<Add>(value, 2);
-  std::shared_ptr<Add> c = std::make_shared<Add>(value, 4);
+  int value = kAllDone;
+  std::shared_ptr<Add> first = std::make_shared<Add>(value, 1);
+  std::shared_ptr<Add> second = std::make_shared<Add>(value, 2);
+  std::shared_ptr<Add> third = std::make_shared<Add>(value, 4);
   ED_NS::CommandStack stack;
 };
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestEmptyStack() {
   ED_NS::CommandStack stack;
@@ -82,80 +94,86 @@ void TestEmptyStack() {
 }
 
 void TestEmptyPointer() {
-  Fixture f;
-  TfErrorMark mark;
-  f.stack.PushCommand(nullptr);
+  Fixture fixture;
+  const TfErrorMark mark;
+  fixture.stack.PushCommand(nullptr);
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 3);
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
 }
 
 // Rule 1: undo, then redo, gives the same state.
 void TestUndoRedo() {
-  Fixture f;
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 3);
-  TF_AXIOM(f.value == 7);
+  Fixture fixture;
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
+  TF_AXIOM(fixture.value == kAllDone);
 
-  f.stack.Undo();
-  TF_AXIOM(f.value == 3);
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 2);
-  f.stack.Undo();
-  f.stack.Undo();
-  f.stack.Undo(); // Nothing left to undo.
-  TF_AXIOM(f.value == 0);
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 0);
+  fixture.stack.Undo();
+  TF_AXIOM(fixture.value == 3);
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 2);
+  fixture.stack.Undo();
+  fixture.stack.Undo();
+  fixture.stack.Undo(); // Nothing left to undo.
+  TF_AXIOM(fixture.value == 0);
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 0);
 
-  f.stack.Redo();
-  f.stack.Redo();
-  f.stack.Redo();
-  f.stack.Redo(); // Nothing left to redo.
-  TF_AXIOM(f.value == 7);
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 3);
+  fixture.stack.Redo();
+  fixture.stack.Redo();
+  fixture.stack.Redo();
+  fixture.stack.Redo(); // Nothing left to redo.
+  TF_AXIOM(fixture.value == kAllDone);
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
 }
 
 // Rule 2: a push removes the commands that were undone.
 void TestPushRemovesUndone() {
-  Fixture f;
-  f.stack.Undo();
-  f.stack.Undo();
-  auto d = std::make_shared<Add>(f.value, 8);
-  f.stack.PushCommand(d);
-  Check(f.stack, {f.a.get(), d.get()}, 2);
+  Fixture fixture;
+  fixture.stack.Undo();
+  fixture.stack.Undo();
+  auto fourth = std::make_shared<Add>(fixture.value, kFourthBit);
+  fixture.stack.PushCommand(fourth);
+  Check(fixture.stack, {fixture.first.get(), fourth.get()}, 2);
 
-  f.stack.Undo();
-  f.stack.Undo();
-  auto e = std::make_shared<Add>(f.value, 16);
-  f.stack.PushCommand(e);
-  Check(f.stack, {e.get()}, 1);
+  fixture.stack.Undo();
+  fixture.stack.Undo();
+  auto fifth = std::make_shared<Add>(fixture.value, kFifthBit);
+  fixture.stack.PushCommand(fifth);
+  Check(fixture.stack, {fifth.get()}, 1);
 }
 
 // Rule 3: an obsolete command is not in the stack. An obsolete command at the
 // push is not a push: the undone commands stay.
 void TestObsoleteAtPush() {
-  Fixture f;
-  f.stack.Undo();
-  auto d = std::make_shared<Add>(f.value, 8);
-  d->SetObsolete();
-  f.stack.PushCommand(d);
-  Check(f.stack, {f.a.get(), f.b.get(), f.c.get()}, 2);
+  Fixture fixture;
+  fixture.stack.Undo();
+  auto fourth = std::make_shared<Add>(fixture.value, kFourthBit);
+  fourth->SetObsolete();
+  fixture.stack.PushCommand(fourth);
+  Check(fixture.stack,
+        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 2);
 }
 
 // Rule 3, on undo: the later commands go with the obsolete one.
 void TestObsoleteOnUndo() {
   Fixture top;
-  top.c->obsoleteOnUndo = true;
+  top.third->ObsoleteOnUndo();
   top.stack.Undo();
-  Check(top.stack, {top.a.get(), top.b.get()}, 2);
+  Check(top.stack, {top.first.get(), top.second.get()}, 2);
 
   Fixture middle;
-  middle.b->obsoleteOnUndo = true;
+  middle.second->ObsoleteOnUndo();
   middle.stack.Undo();
   middle.stack.Undo();
   TF_AXIOM(middle.value == 1);
-  Check(middle.stack, {middle.a.get()}, 1);
+  Check(middle.stack, {middle.first.get()}, 1);
 
   Fixture bottom;
-  bottom.a->obsoleteOnUndo = true;
+  bottom.first->ObsoleteOnUndo();
   bottom.stack.Undo();
   bottom.stack.Undo();
   bottom.stack.Undo();
@@ -168,17 +186,17 @@ void TestObsoleteOnRedo() {
   middle.stack.Undo();
   middle.stack.Undo();
   middle.stack.Undo();
-  middle.b->obsoleteOnRedo = true;
+  middle.second->ObsoleteOnRedo();
   middle.stack.Redo();
   middle.stack.Redo();
   TF_AXIOM(middle.value == 3);
-  Check(middle.stack, {middle.a.get()}, 1);
+  Check(middle.stack, {middle.first.get()}, 1);
 
   Fixture bottom;
   bottom.stack.Undo();
   bottom.stack.Undo();
   bottom.stack.Undo();
-  bottom.a->obsoleteOnRedo = true;
+  bottom.first->ObsoleteOnRedo();
   bottom.stack.Redo();
   Check(bottom.stack, {}, 0);
 }

@@ -11,13 +11,17 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
-int created = 0;
+// The number of states that were made.
+int &Created() {
+  static int created = 0;
+  return created;
+}
 } // namespace
 
 class TestState final : public ED_NS::ContextStateBase {
 public:
   explicit TestState(ED_NS::Context &ctx) : ED_NS::ContextStateBase(ctx) {
-    ++created;
+    ++Created();
   }
 
   ED_NS::Context &Owner() { return _GetContext(); }
@@ -31,16 +35,16 @@ int main() {
   TF_AXIOM(first.GetId() != second.GetId());
 
   // Made on the first access only.
-  TF_AXIOM(created == 0);
+  TF_AXIOM(Created() == 0);
   auto &state = first.Get<TestState>();
-  TF_AXIOM(created == 1);
+  TF_AXIOM(Created() == 1);
   TF_AXIOM(&first.Get<TestState>() == &state);
   TF_AXIOM(&std::as_const(first).Get<TestState>() == &state);
-  TF_AXIOM(created == 1);
+  TF_AXIOM(Created() == 1);
   TF_AXIOM(&state.Owner() == &first);
 
   // Each context has its own states.
   TF_AXIOM(&second.Get<TestState>() != &state);
-  TF_AXIOM(created == 2);
+  TF_AXIOM(Created() == 2);
   return 0;
 }

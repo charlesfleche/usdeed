@@ -10,19 +10,23 @@
 #include <pxr/pxr.h>
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
 // One entry for each Draw: the panel and the context.
-std::vector<std::pair<int, uint64_t>> draws;
+std::vector<std::pair<int, uint64_t>> &Draws() {
+  static std::vector<std::pair<int, uint64_t>> draws;
+  return draws;
+}
 } // namespace
 
 template <int Number> class TestPanel final : public ED_NS::PanelBase {
 public:
   void Draw(ED_NS::Context &ctx) override {
-    draws.emplace_back(Number, ctx.GetId());
+    Draws().emplace_back(Number, ctx.GetId());
   }
 };
 
@@ -49,13 +53,13 @@ int main() {
   registry.Draw(ctx);
 
   // The order of the panels is not specified.
-  const auto id = ctx.GetId();
-  TF_AXIOM(draws.size() == 2);
-  TF_AXIOM(draws[0].second == id && draws[1].second == id);
-  TF_AXIOM(draws[0].first + draws[1].first == 3);
+  const auto contextId = ctx.GetId();
+  TF_AXIOM(Draws().size() == 2);
+  TF_AXIOM(Draws()[0].second == contextId && Draws()[1].second == contextId);
+  TF_AXIOM(Draws()[0].first + Draws()[1].first == 3);
 
   // The same panels draw again.
   registry.Draw(ctx);
-  TF_AXIOM(draws.size() == 4);
+  TF_AXIOM(Draws().size() == 4);
   return 0;
 }
