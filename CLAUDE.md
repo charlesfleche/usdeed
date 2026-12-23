@@ -23,6 +23,8 @@ The session writes the plan in `docs/plans/PLAN-<feature>-<short_description>.md
 
 The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). For a Task or a Bug, it does this issue. For a Feature with Tasks, it does all the open Tasks, in the order of the plan. It does not wait for the review of a Task before it starts the next one.
 
+A pull request that changes the UI has an image before the change and one after (see "Screenshots" in `.claude/skills/do/SKILL.md`).
+
 Each pull request implements one Task or one Bug. The pull request of a Feature is a draft from the start, so that the maintainer can comment on it. It becomes ready when all its Tasks are merged into the Feature branch.
 
 ### Models
