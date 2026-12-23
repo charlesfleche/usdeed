@@ -30,7 +30,7 @@ public:
 };
 
 template <std::derived_from<System> T>
-class SystemFactory : public SystemFactoryBase {
+class SystemFactory final : public SystemFactoryBase {
 public:
   [[nodiscard]] std::unique_ptr<System> New() const override {
     return std::make_unique<T>();

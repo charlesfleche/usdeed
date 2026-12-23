@@ -14,7 +14,7 @@ ED_NAMESPACE_OPEN_SCOPE
 class PanelBase;
 class Context;
 
-class PanelRegistry {
+class PanelRegistry final {
 public:
   ED_BASE_API static PanelRegistry &GetInstance();
 

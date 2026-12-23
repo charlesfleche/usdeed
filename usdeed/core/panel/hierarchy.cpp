@@ -18,7 +18,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class HierarchyPanel : public PanelBase {
+class HierarchyPanel final : public PanelBase {
 public:
   void Draw(Context &ctx) override;
 };

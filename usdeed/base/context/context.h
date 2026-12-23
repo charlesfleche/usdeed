@@ -16,7 +16,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class Context {
+class Context final {
 public:
   ED_BASE_API Context();
   ~Context() = default;

@@ -12,7 +12,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
 
-class StageState : public ContextStateBase {
+class StageState final : public ContextStateBase {
 public:
   explicit StageState(Context &ctx);
   ~StageState() override = default;

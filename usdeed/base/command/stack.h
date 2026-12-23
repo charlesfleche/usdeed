@@ -10,7 +10,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandStack {
+class CommandStack final {
 public:
   using CommandPtrType = std::shared_ptr<CommandBase>;
   using StackType = std::vector<CommandPtrType>;

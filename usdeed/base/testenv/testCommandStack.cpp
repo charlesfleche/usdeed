@@ -68,7 +68,7 @@ constexpr int kAllDone = 1 + 2 + 4;
 // value starts as if they were done.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes): the fixture is
 // only data for the tests.
-struct Fixture {
+struct Fixture final {
   Fixture() {
     stack.PushCommand(first);
     stack.PushCommand(second);

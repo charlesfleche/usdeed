@@ -8,7 +8,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandBase;
 
-class CommandState : public ContextStateBase {
+class CommandState final : public ContextStateBase {
 public:
   explicit CommandState(Context &ctx);
   CommandStack &GetCommandStack();

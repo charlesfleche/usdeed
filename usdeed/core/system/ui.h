@@ -9,7 +9,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-class UISystem : public System {
+class UISystem final : public System {
 public:
   UISystem();
   ~UISystem() override;

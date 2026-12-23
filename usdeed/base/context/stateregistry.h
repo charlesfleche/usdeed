@@ -21,7 +21,7 @@ public:
 };
 
 template <std::derived_from<ContextStateBase> ContextStateType>
-class ContextStateFactory : public ContextStateFactoryBase {
+class ContextStateFactory final : public ContextStateFactoryBase {
 public:
   ContextStatePtr CreateNewContextState(Context &ctx) const override {
     return std::make_unique<ContextStateType>(ctx);

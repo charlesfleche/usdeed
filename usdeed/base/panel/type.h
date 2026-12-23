@@ -19,7 +19,7 @@ public:
 };
 
 template <std::derived_from<PanelBase> PanelType>
-class PanelFactory : public PanelFactoryBase {
+class PanelFactory final : public PanelFactoryBase {
 public:
   [[nodiscard]] std::unique_ptr<PanelBase> CreateNewPanel() const override {
     return std::make_unique<PanelType>();

@@ -29,7 +29,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-class _DiagnosticDelegate : public PXR_NS::TfDiagnosticMgr::Delegate {
+class _DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
   enum Severity : std::uint8_t {
     Status = 1 << 1,
@@ -72,7 +72,7 @@ private:
 
 } // namespace
 
-class Diagnostic : public PanelBase {
+class Diagnostic final : public PanelBase {
 public:
   Diagnostic();
   ~Diagnostic() override;
