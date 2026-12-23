@@ -34,7 +34,7 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(HydraPanel);
 
-  UsdImagingGLEngine &_GetEngine(const Context &ctx);
+  [[nodiscard]] UsdImagingGLEngine &_GetEngine(const Context &ctx);
 
   std::unique_ptr<UsdImagingGLEngine> _engine;
   UsdImagingGLRenderParams _params;

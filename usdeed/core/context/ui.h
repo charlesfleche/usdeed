@@ -12,7 +12,7 @@ public:
   explicit UiState(Context &ctx);
   ~UiState() override = default;
 
-  PXR_NS::GfVec2i &GetFramebufferSize();
+  [[nodiscard]] PXR_NS::GfVec2i &GetFramebufferSize();
   [[nodiscard]] const PXR_NS::GfVec2i &GetFramebufferSize() const;
 
   [[nodiscard]] double GetFramebufferAspectRatio() const;
