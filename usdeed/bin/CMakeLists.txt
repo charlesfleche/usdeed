@@ -43,8 +43,12 @@ if (UNIX AND NOT APPLE)
       --keep-debuginfo=yes --num-callers=30
       $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
   set_tests_properties(${app_tests} testApp.start.valgrind PROPERTIES
-    TIMEOUT 60
+    TIMEOUT 180
     ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
+  # OFFSCREEN_TIMEOUT: with ASan and under the load of tools/check.sh, a start
+  # comes close to the 30 s of the script, or takes more.
+  set_property(TEST ${app_tests} APPEND PROPERTY
+    ENVIRONMENT "OFFSCREEN_TIMEOUT=150")
   # Only the `asan` build reads ASAN_OPTIONS.
   # exitcode: an error of ASan or UBSan must not exit with 1, the status that
   # noDisplay and noEGL expect.
@@ -52,12 +56,6 @@ if (UNIX AND NOT APPLE)
   # glfwTerminate unloads, before a name that tools/lsan.supp can use.
   set_property(TEST ${app_tests} APPEND PROPERTY
     ENVIRONMENT "ASAN_OPTIONS=exitcode=99:fast_unwind_on_malloc=0")
-  if (ED_UI_TESTS)
-    # Longer: with ASan and under the load of tools/check.sh, it draws all the
-    # frames of the tests.
-    set_tests_properties(testApp.ui PROPERTIES TIMEOUT 180)
-    set_property(TEST testApp.ui APPEND PROPERTY ENVIRONMENT "OFFSCREEN_TIMEOUT=150")
-  endif ()
   set_tests_properties(testApp.start.valgrind PROPERTIES
     LABELS valgrind
     TIMEOUT 300
