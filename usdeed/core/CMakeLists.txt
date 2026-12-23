@@ -26,6 +26,10 @@ add_library(usdeedCore
   plugInfo.json
 )
 
+if (ED_UI_TESTS)
+  target_sources(usdeedCore PRIVATE testenv/uiTests.cpp)
+endif ()
+
 # Copy plugInfo.json next to usdeedCore.so: its LibraryPath is relative.
 file(GENERATE
   OUTPUT $<TARGET_FILE_DIR:usdeedCore>/plugInfo.json

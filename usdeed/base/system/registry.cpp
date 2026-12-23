@@ -50,7 +50,7 @@ int SystemRegistry::RunSystems() {
   // This registry is never destroyed: destroy the systems here, so that their
   // destructors run.
   systems.clear();
-  return 0;
+  return _exitCode;
 }
 
 void SystemRegistry::RequestExit() { _running = false; }
