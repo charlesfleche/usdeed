@@ -10,21 +10,16 @@
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-namespace {
-// The number of states that were made.
-int &Created() {
-  static int created = 0;
-  return created;
-}
-} // namespace
-
 class TestState final : public ED_NS::ContextStateBase {
 public:
   explicit TestState(ED_NS::Context &ctx) : ED_NS::ContextStateBase(ctx) {
-    ++Created();
+    ++created;
   }
 
   ED_NS::Context &Owner() { return _GetContext(); }
+
+  // The number of states that were made.
+  static inline int created = 0;
 };
 
 REGISTER_CONTEXT_STATE(TestState)
@@ -34,17 +29,21 @@ int main() {
   ED_NS::Context second;
   TF_AXIOM(first.GetId() != second.GetId());
 
+  // False positive: cppcheck does not see that Get calls the constructor,
+  // through the factory.
+  // cppcheck-suppress-begin knownConditionTrueFalse
   // Made on the first access only.
-  TF_AXIOM(Created() == 0);
+  TF_AXIOM(TestState::created == 0);
   auto &state = first.Get<TestState>();
-  TF_AXIOM(Created() == 1);
+  TF_AXIOM(TestState::created == 1);
   TF_AXIOM(&first.Get<TestState>() == &state);
   TF_AXIOM(&std::as_const(first).Get<TestState>() == &state);
-  TF_AXIOM(Created() == 1);
+  TF_AXIOM(TestState::created == 1);
   TF_AXIOM(&state.Owner() == &first);
 
   // Each context has its own states.
   TF_AXIOM(&second.Get<TestState>() != &state);
-  TF_AXIOM(Created() == 2);
+  TF_AXIOM(TestState::created == 2);
+  // cppcheck-suppress-end knownConditionTrueFalse
   return 0;
 }
