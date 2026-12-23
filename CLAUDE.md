@@ -221,7 +221,9 @@ Format C++ with `clang-format` (LLVM style, see `.clang-format`). Indent with tw
 ## Code rules
 
 - Follow the C++ Core Guidelines and write modern C++.
+- Do not add a name that starts with an underscore and an uppercase letter, for example `_GetContext`: C++ reserves these names for the compiler.
 - Mark each class or struct that is not made to be a base class as `final`.
+- Mark a function `[[nodiscard]]` when it is a mistake to ignore its result, also a non-`const` one such as `GetInstance()`, and put it on each override. Do not mark a function that is also called for its effect, and whose result is optional. clang-tidy does not find all of them.
 - A `.h` file is public API. Prefer a `.cpp` file without a header for an implementation, unless a header is necessary. See the panels in `usdeed/core/panel`.
 - The code runs only on Linux for now. Add nothing that blocks Windows and macOS.
 - Use C++20, but no library feature that GCC 11 does not have, for example `std::format`. OpenUSD tests with GCC 11.5. GCC 11 is not on `ws`, the workstation of the maintainer, so no check finds this.

@@ -29,7 +29,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-class _DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
+class DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
   enum Severity : std::uint8_t {
     Status = 1 << 1,
@@ -41,7 +41,7 @@ public:
       std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>;
 
   void IssueError(PXR_NS::TfError const &err) override {
-    _AppendDiagnostic(Error, err);
+    AppendDiagnostic(Error, err);
   }
 
   void IssueFatalError(PXR_NS::TfCallContext const & /*context*/,
@@ -50,11 +50,11 @@ public:
   }
 
   void IssueStatus(PXR_NS::TfStatus const &status) override {
-    _AppendDiagnostic(Status, status);
+    AppendDiagnostic(Status, status);
   }
 
   void IssueWarning(PXR_NS::TfWarning const &warning) override {
-    _AppendDiagnostic(Warning, warning);
+    AppendDiagnostic(Warning, warning);
   }
 
   [[nodiscard]] const Diagnostics &GetDiagnostics() const {
@@ -62,8 +62,8 @@ public:
   }
 
 private:
-  void _AppendDiagnostic(Severity severity,
-                         const PXR_NS::TfDiagnosticBase &diagnostic) {
+  void AppendDiagnostic(Severity severity,
+                        const PXR_NS::TfDiagnosticBase &diagnostic) {
     _diagnostics.emplace_back(severity, diagnostic);
   }
 
@@ -82,10 +82,10 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(Diagnostic);
 
-  std::unique_ptr<_DiagnosticDelegate> _delegate;
+  std::unique_ptr<DiagnosticDelegate> _delegate;
 };
 
-Diagnostic::Diagnostic() : _delegate(std::make_unique<_DiagnosticDelegate>()) {
+Diagnostic::Diagnostic() : _delegate(std::make_unique<DiagnosticDelegate>()) {
   TfDiagnosticMgr::GetInstance().AddDelegate(_delegate.get());
   TF_STATUS("Registered diagnostic delegate");
 }
@@ -144,9 +144,9 @@ void Diagnostic::Draw(Context & /*ctx*/) {
 ED_NAMESPACE_CLOSE_SCOPE
 
 TF_REGISTRY_FUNCTION(TfEnum) {
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Status, "Status");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Warning, "Warning");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Error, "Error");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Status, "Status");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Warning, "Warning");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Error, "Error");
 }
 
 REGISTER_PANEL(ED_NS::Diagnostic)

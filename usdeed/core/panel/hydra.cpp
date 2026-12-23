@@ -34,7 +34,7 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(HydraPanel);
 
-  UsdImagingGLEngine &_GetEngine(const Context &ctx);
+  [[nodiscard]] UsdImagingGLEngine &GetEngine(const Context &ctx);
 
   std::unique_ptr<UsdImagingGLEngine> _engine;
   UsdImagingGLRenderParams _params;
@@ -57,7 +57,7 @@ HydraPanel::HydraPanel() {
 void HydraPanel::Draw(Context &ctx) {
   const auto &paths = ctx.Get<SelectionState>().GetIncludedPathSet();
 
-  auto &engine = _GetEngine(ctx);
+  auto &engine = GetEngine(ctx);
 
   engine.SetSelected(SdfPathVector(paths.cbegin(), paths.cend()));
 
@@ -77,7 +77,7 @@ void HydraPanel::Draw(Context &ctx) {
   engine.Render(ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params);
 }
 
-UsdImagingGLEngine &HydraPanel::_GetEngine(const Context &ctx) {
+UsdImagingGLEngine &HydraPanel::GetEngine(const Context &ctx) {
   // Brute forcing engine recreation for now, we can probably be
   // way finer than that
   if (_lastContextId != ctx.GetId()) {
