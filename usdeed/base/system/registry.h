@@ -12,22 +12,21 @@ ED_NAMESPACE_OPEN_SCOPE
 class System;
 
 class SystemRegistry {
-  SystemRegistry(const SystemRegistry &) = delete;
-  SystemRegistry &operator=(const SystemRegistry &) = delete;
-
 public:
   static SystemRegistry &GetInstance();
 
   int RunSystems();
   void RequestExit();
 
-  void AddSystem(std::unique_ptr<System> &&);
+  void AddSystem(std::unique_ptr<System> &&system);
 
 private:
   friend class PXR_NS::TfSingleton<SystemRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(SystemRegistry);
+
   SystemRegistry();
-  virtual ~SystemRegistry();
+  ~SystemRegistry();
 
   bool _running = false;
   std::vector<std::unique_ptr<System>> systems;

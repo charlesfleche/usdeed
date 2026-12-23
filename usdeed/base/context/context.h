@@ -18,7 +18,7 @@ public:
   Context();
   ~Context() = default;
 
-  uint64_t GetId() const;
+  [[nodiscard]] uint64_t GetId() const;
 
   template <std::derived_from<ContextStateBase> ContextStateType>
   ContextStateType &Get() {
@@ -36,9 +36,9 @@ public:
   template <std::derived_from<ContextStateBase> ContextStateType>
   const ContextStateType &Get() const {
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
-    auto it = _states.find(type);
-    assert(it != _states.end()); // TODO: use TF_AXIOM(it != _states.end());
-    auto *ptr = dynamic_cast<const ContextStateType *>(it->second.get());
+    auto iter = _states.find(type);
+    assert(iter != _states.end()); // TODO: use TF_AXIOM
+    auto *ptr = dynamic_cast<const ContextStateType *>(iter->second.get());
     assert(ptr); // TODO: TF_AXIOM(ptr);
     return *ptr;
   }

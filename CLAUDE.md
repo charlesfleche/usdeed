@@ -102,7 +102,21 @@ The app opens a GLFW window. It needs a display.
 
 ## Checks
 
-`tools/check.sh` runs all the checks in parallel: the GCC build, the Clang build, and the format check. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+`tools/check.sh` runs all the checks in parallel: the GCC build, the Clang build, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+
+clang-tidy and cppcheck check `usdeed/base` and `usdeed/bin`. All their findings are errors.
+
+clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp`, and each `.cpp` that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files. A new OpenUSD install or a new clang-tidy does not: after such an upgrade, run the `run-clang-tidy` command below. The selection needs `clang-scan-deps`, from the `clang-tools` package.
+
+To run clang-tidy by hand on all the files, configure the `clang` preset, then run:
+
+```sh
+run-clang-tidy -p build/clang -config-file=.clang-tidy 'usdeed/(base|bin)/'
+```
+
+Give the config file: without it, clang-tidy 19 does not report the findings in the headers.
+
+Fix each finding. To disable a check for one line, use `NOLINTNEXTLINE(<check>)`, or `// cppcheck-suppress <id>` for cppcheck, and write the reason above it. To disable or configure a check for the project, edit `.clang-tidy` and write the reason there. Do this only when the project needs it.
 
 The `pre-push` hook `tools/githooks/pre-push` refuses a push when a check fails. Turn it on once for each clone:
 

@@ -12,7 +12,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  typedef std::unique_ptr<ContextStateBase> ContextStatePtr;
+  using ContextStatePtr = std::unique_ptr<ContextStateBase>;
 
   virtual ContextStatePtr CreateNewContextState(Context &) const = 0;
 };
@@ -27,6 +27,8 @@ public:
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_CONTEXT_STATE(ContextStateType)                               \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
   TF_REGISTRY_FUNCTION(TfType) {                                               \
@@ -34,3 +36,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::ContextStateFactory<ContextStateType>>();           \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

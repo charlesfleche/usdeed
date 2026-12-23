@@ -7,14 +7,14 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ContextNotice : public BaseNotice {
 public:
-  ContextNotice(Context &);
-  virtual ~ContextNotice() = default;
-
-  // TODO: is it possible to prevent copy / assign ?
+  explicit ContextNotice(Context &ctx);
+  ~ContextNotice() override = default;
 
   Context &GetContext();
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(ContextNotice);
+
   Context &_ctx;
 };
 

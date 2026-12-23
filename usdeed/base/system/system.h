@@ -13,20 +13,26 @@ class Context;
 
 class System {
 public:
+  System() = default;
   virtual ~System() = default;
 
   virtual void Run(Context &) = 0;
+
+private:
+  ED_DISABLE_COPY_AND_ASSIGN(System);
 };
 
 class SystemFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  virtual std::unique_ptr<System> New() const = 0;
+  [[nodiscard]] virtual std::unique_ptr<System> New() const = 0;
 };
 
 template <std::derived_from<System> T>
 class SystemFactory : public SystemFactoryBase {
 public:
-  std::unique_ptr<System> New() const override { return std::make_unique<T>(); }
+  [[nodiscard]] std::unique_ptr<System> New() const override {
+    return std::make_unique<T>();
+  }
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

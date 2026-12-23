@@ -2,11 +2,13 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
 
+#include "usdeed/ed.h"
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/instantiateSingleton.h>
-#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
-
-#include <cstdlib>
+#include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
+#include <set>
 
 PXR_NAMESPACE_OPEN_SCOPE
 TF_INSTANTIATE_SINGLETON(ED_NS::PanelRegistry);
@@ -25,9 +27,9 @@ PanelRegistry::PanelRegistry() {
   auto &&type = TfType::Find<PanelBase>();
   std::set<TfType> types;
   type.GetAllDerivedTypes(&types);
-  for (auto &&t : types) {
-    auto factory = t.GetFactory<PanelFactoryBase>();
-    if (factory) {
+  for (auto &&derived : types) {
+    auto *factory = derived.GetFactory<PanelFactoryBase>();
+    if (factory != nullptr) {
       _panels.push_back(factory->CreateNewPanel());
     }
   }
