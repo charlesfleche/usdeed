@@ -64,3 +64,20 @@ foreach (test
 )
   ed_add_test(${test} ${target})
 endforeach ()
+
+# libFuzzer is part of Clang only. In the asan preset, -fsanitize=fuzzer-no-link
+# guides the fuzzer. The clang build only runs the saved inputs. Only the fuzzer
+# gets -fsanitize=fuzzer, which adds a main.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  add_executable(fuzzCommandStack testenv/fuzzCommandStack.cpp)
+  target_compile_options(fuzzCommandStack PRIVATE -fsanitize=fuzzer)
+  target_link_options(fuzzCommandStack PRIVATE -fsanitize=fuzzer)
+  target_link_libraries(fuzzCommandStack PRIVATE ${target})
+  # -runs=0: run the saved inputs, and no new ones.
+  add_test(NAME fuzzCommandStack
+    COMMAND fuzzCommandStack -runs=0
+      ${CMAKE_CURRENT_SOURCE_DIR}/testenv/fuzzCommandStack.inputs)
+  set_tests_properties(fuzzCommandStack PROPERTIES
+    TIMEOUT 60
+    ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
+endif ()

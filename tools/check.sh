@@ -25,7 +25,33 @@ check_gcc() {
 # Configured before the checks start: tidy and cppcheck read this folder too.
 check_clang() { build clang && run_tests clang; }
 
-check_asan() { cmake -S . --preset asan && build asan && run_tests asan; }
+# 30 s of new inputs for the fuzzer of CommandStack, in one process, so that the
+# tests keep their cores. The first folder gets the new inputs, and keeps them
+# for the next run.
+fuzz() {
+  local dir=build/asan/fuzz
+  mkdir -p "$dir/corpus" &&
+    LSAN_OPTIONS="suppressions='$PWD/tools/lsan.supp'" \
+      build/asan/usdeed/base/fuzzCommandStack -max_total_time=30 -max_len=256 \
+      -timeout=10 -artifact_prefix="$PWD/$dir/" \
+      "$dir/corpus" usdeed/base/testenv/fuzzCommandStack.inputs
+}
+
+# The fuzzer runs at the same time as the tests, after the one build.
+check_asan() {
+  local pid status=0
+  cmake -S . --preset asan && build asan || return 1
+  fuzz >"$logs/fuzz" 2>&1 &
+  pid=$!
+  run_tests asan || status=1
+  if ! wait "$pid"; then
+    cat "$logs/fuzz"
+    echo "check.sh: the fuzzer failed. The line 'Test unit written to' above" \
+      "gives the input. To save it, see \"Fuzzing\" in CLAUDE.md."
+    status=1
+  fi
+  return "$status"
+}
 
 # The C++ files that the format check and clang-tidy check.
 sources=('*.h' '*.cpp' ':!usdeed/scratch')
