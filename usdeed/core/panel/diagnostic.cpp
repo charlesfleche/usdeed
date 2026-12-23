@@ -8,7 +8,10 @@
 #include <imgui.h>
 
 #include <iostream>
+#include <iterator>
 #include <memory>
+#include <mutex>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -42,14 +45,26 @@ public:
     _AppendDiagnostic(Warning, warning);
   }
 
-  const Diagnostics &GetDiagnostics() const { return _diagnostics; }
+  // Main thread only. The caller reads the result without the lock, because
+  // drawing can emit a diagnostic, which would lock again on the same thread.
+  const Diagnostics &GetDiagnostics() {
+    std::lock_guard lock(_mutex);
+    _diagnostics.insert(_diagnostics.end(),
+                        std::make_move_iterator(_pending.begin()),
+                        std::make_move_iterator(_pending.end()));
+    _pending.clear();
+    return _diagnostics;
+  }
 
 private:
   void _AppendDiagnostic(Severity severity,
                          const PXR_NS::TfDiagnosticBase &diagnostic) {
-    _diagnostics.push_back({severity, diagnostic});
+    std::lock_guard lock(_mutex);
+    _pending.push_back({severity, diagnostic});
   }
 
+  std::mutex _mutex;
+  Diagnostics _pending; // Guarded by _mutex, filled from any thread.
   Diagnostics _diagnostics;
 };
 
