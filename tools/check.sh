@@ -2,20 +2,30 @@
 # Run all the checks, in parallel. When they pass, record the tested commit.
 
 # To add a check: write a check_<name> function, and add <name> to the list.
-checks=(gcc clang format tidy cppcheck)
+checks=(gcc clang asan format tidy cppcheck)
 
 set -o pipefail
 
 build() { cmake --build "build/$1" -j "$(nproc)"; }
 
+# Arguments: the build folder, then more options of ctest.
 run_tests() {
-  ctest --test-dir "build/$1" -j "$(nproc)" --output-on-failure --no-tests=error
+  ctest --test-dir "build/$1" -j "$(nproc)" --output-on-failure --no-tests=error \
+    "${@:2}"
 }
 
-check_gcc() { cmake -S . --preset gcc && build gcc && run_tests gcc; }
+# `-C valgrind` adds the runs in valgrind to the tests. The "possibly lost"
+# blocks do not fail a test: the notes show them after a pass.
+check_gcc() {
+  cmake -S . --preset gcc && build gcc && run_tests gcc -C valgrind &&
+    awk '/ are possibly lost in /{p=1} p; /^==[0-9]+== $/{p=0}' \
+      build/gcc/Testing/Temporary/LastTest.log >"$logs/gcc.notes"
+}
 
 # Configured before the checks start: tidy and cppcheck read this folder too.
 check_clang() { build clang && run_tests clang; }
+
+check_asan() { cmake -S . --preset asan && build asan && run_tests asan; }
 
 check_format() {
   git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |
@@ -140,6 +150,7 @@ for i in "${!checks[@]}"; do
   check=${checks[i]}
   if wait "${pids[i]}"; then
     echo "check.sh: $check passed"
+    [[ ! -s $logs/$check.notes ]] || cat "$logs/$check.notes"
   else
     echo "check.sh: $check FAILED. Its output:"
     cat "$logs/$check"
