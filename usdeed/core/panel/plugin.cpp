@@ -1,8 +1,10 @@
+#include "usdeed/ed.h"
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
@@ -14,7 +16,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Plugin : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void Plugin::Draw(Context & /*ctx*/) {
@@ -29,15 +31,8 @@ void Plugin::Draw(Context & /*ctx*/) {
 
       ImGui::TableHeadersRow();
 
-      struct {
-        bool operator()(const PlugPluginPtrVector::value_type &a,
-                        const PlugPluginPtrVector::value_type &b) {
-          return std::less()(a->GetPath(), b->GetPath());
-        }
-      } key;
-
       auto plugins = PlugRegistry::GetInstance().GetAllPlugins();
-      sort(plugins.begin(), plugins.end(), key);
+      std::ranges::sort(plugins, {}, &PlugPlugin::GetPath);
 
       for (const auto &plugin : plugins) {
         ImGui::TableNextRow();
@@ -45,16 +40,16 @@ void Plugin::Draw(Context & /*ctx*/) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetName().c_str());
+        ImGui::TextUnformatted(plugin->GetName().c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->IsLoaded() ? "Loaded" : "");
+        ImGui::TextUnformatted(plugin->IsLoaded() ? "Loaded" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetPath().c_str());
+        ImGui::TextUnformatted(plugin->GetPath().c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetResourcePath().c_str());
+        ImGui::TextUnformatted(plugin->GetResourcePath().c_str());
       }
 
       ImGui::EndTable();

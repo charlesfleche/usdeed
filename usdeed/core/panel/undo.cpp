@@ -1,13 +1,16 @@
 #include "usdeed/core/context/command.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
-#include <pxr/base/tf/diagnosticBase.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
+
+#include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -15,7 +18,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class UndoPanel : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void UndoPanel::Draw(Context &ctx) {
@@ -42,13 +45,13 @@ void UndoPanel::Draw(Context &ctx) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", command.get() == current ? "*" : "");
+        ImGui::TextUnformatted(command.get() == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%zu", i);
+        ImGui::TextUnformatted(std::to_string(i).c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", command->GetText().c_str());
+        ImGui::TextUnformatted(command->GetText().c_str());
       }
 
       ImGui::EndTable();

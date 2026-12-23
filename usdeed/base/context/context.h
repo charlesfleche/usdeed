@@ -34,7 +34,7 @@ public:
   }
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  const ContextStateType &Get() const {
+  [[nodiscard]] const ContextStateType &Get() const {
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
     auto iter = _states.find(type);
     assert(iter != _states.end()); // TODO: use TF_AXIOM

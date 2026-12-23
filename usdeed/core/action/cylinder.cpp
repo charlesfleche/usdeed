@@ -1,3 +1,4 @@
+#include "usdeed/ed.h"
 #include <pxr/base/tf/token.h>
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
@@ -6,15 +7,14 @@
 #include "usdeed/core/context/stage.h"
 
 #include <pxr/base/gf/transform.h>
-#include <pxr/base/tf/diagnostic.h>
-#include <pxr/base/tf/stringUtils.h>
-#include <pxr/usd/sdf/changeBlock.h>
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
-#include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
 #include <atomic>
 #include <random>
+#include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -22,16 +22,24 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CylinderAction : public ActionBase {
 public:
-  void Execute(Context &) override;
+  void Execute(Context &ctx) override;
 };
 
-static GfMatrix4d _RandomTransform() {
+namespace {
+
+GfMatrix4d _RandomTransform() {
+  constexpr double maxTranslation = 2.0;
+  constexpr double maxAngle = 180.0;
+  constexpr double minScale = 0.5;
+  constexpr double maxScale = .75;
+
   thread_local static std::mt19937 rng(std::random_device{}());
-  thread_local static std::uniform_real_distribution<double> posDist(-2.0, 2.0);
-  thread_local static std::uniform_real_distribution<double> rotDist(-180.0,
-                                                                     180.0);
-  thread_local static std::uniform_real_distribution<double> scaleDist(0.5,
-                                                                       .75);
+  thread_local static std::uniform_real_distribution<double> posDist(
+      -maxTranslation, maxTranslation);
+  thread_local static std::uniform_real_distribution<double> rotDist(-maxAngle,
+                                                                     maxAngle);
+  thread_local static std::uniform_real_distribution<double> scaleDist(
+      minScale, maxScale);
 
   GfTransform transform;
 
@@ -47,19 +55,24 @@ static GfMatrix4d _RandomTransform() {
   return transform.GetMatrix();
 }
 
-static unsigned int _NextIndex() {
+unsigned int _NextIndex() {
   static std::atomic<unsigned int> idx{1};
   return idx.fetch_add(1);
 }
 
+} // namespace
+
 void CylinderAction::Execute(Context &ctx) {
   thread_local static std::mt19937 rng(std::random_device{}());
-  thread_local static std::uniform_int_distribution<uint> count(3, 7);
+  constexpr unsigned int minCylinders = 3;
+  constexpr unsigned int maxCylinders = 7;
+  thread_local static std::uniform_int_distribution<unsigned int> count(
+      minCylinders, maxCylinders);
 
-  const auto c = count(rng);
-  for (uint i = 0; i < c; ++i) {
+  const auto cylinderCount = count(rng);
+  for (unsigned int i = 0; i < cylinderCount; ++i) {
     const auto path = SdfPath::AbsoluteRootPath().AppendChild(
-        TfToken(TfStringPrintf("Cylinder%u", _NextIndex())));
+        TfToken("Cylinder" + std::to_string(_NextIndex())));
     auto cyl = UsdGeomCylinder_1::Define(GetValidStage(ctx), path);
     TF_AXIOM(cyl);
 

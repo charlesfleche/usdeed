@@ -71,3 +71,7 @@ CheckOptions:
   cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
   # These macros define types and members: no template can do this.
   cppcoreguidelines-macro-usage.AllowedRegexp: '^(REGISTER_[A-Z_]+|ED_DISABLE_COPY_AND_ASSIGN)$'
+  # The project follows the naming style of OpenUSD: _GetContext and
+  # _DiagnosticDelegate. Only this form is allowed: an underscore, one uppercase
+  # letter, then a lowercase letter.
+  bugprone-reserved-identifier.AllowedIdentifiers: '^_[A-Z][a-z][A-Za-z]*$'

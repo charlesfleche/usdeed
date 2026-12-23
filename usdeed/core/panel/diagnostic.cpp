@@ -1,14 +1,27 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
+#include "usdeed/ed.h"
 
-#include <pxr/base/plug/plugin.h>
-#include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/callContext.h>
+#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/diagnosticBase.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/base/tf/enum.h>
+#include <pxr/base/tf/error.h>
+#include <pxr/base/tf/registryManager.h>
+#include <pxr/base/tf/status.h>
+#include <pxr/base/tf/warning.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
+#include <cstdint>
 #include <iostream>
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -16,14 +29,14 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class _DiagnosticDelegate : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
-  enum Severity {
+  enum Severity : std::uint8_t {
     Status = 1 << 1,
     Warning = 1 << 2,
     Error = 1 << 3,
   };
 
-  typedef std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>
-      Diagnostics;
+  using Diagnostics =
+      std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>;
 
   void IssueError(PXR_NS::TfError const &err) override {
     _AppendDiagnostic(Error, err);
@@ -31,7 +44,7 @@ public:
 
   void IssueFatalError(PXR_NS::TfCallContext const & /*context*/,
                        std::string const &msg) override {
-    std::cerr << "Fatal: " << msg << std::endl;
+    std::cerr << "Fatal: " << msg << '\n';
   }
 
   void IssueStatus(PXR_NS::TfStatus const &status) override {
@@ -42,12 +55,14 @@ public:
     _AppendDiagnostic(Warning, warning);
   }
 
-  const Diagnostics &GetDiagnostics() const { return _diagnostics; }
+  [[nodiscard]] const Diagnostics &GetDiagnostics() const {
+    return _diagnostics;
+  }
 
 private:
   void _AppendDiagnostic(Severity severity,
                          const PXR_NS::TfDiagnosticBase &diagnostic) {
-    _diagnostics.push_back({severity, diagnostic});
+    _diagnostics.emplace_back(severity, diagnostic);
   }
 
   Diagnostics _diagnostics;
@@ -56,11 +71,13 @@ private:
 class Diagnostic : public PanelBase {
 public:
   Diagnostic();
-  virtual ~Diagnostic();
+  ~Diagnostic() override;
 
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(Diagnostic);
+
   std::unique_ptr<_DiagnosticDelegate> _delegate;
 };
 
@@ -105,13 +122,13 @@ void Diagnostic::Draw(Context & /*ctx*/) {
       int column = -1;
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", TfEnum::GetDisplayName(severity).c_str());
+      ImGui::TextUnformatted(TfEnum::GetDisplayName(severity).c_str());
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetDiagnosticCodeAsString().c_str());
+      ImGui::TextUnformatted(diagnostic.GetDiagnosticCodeAsString().c_str());
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetCommentary().c_str());
+      ImGui::TextUnformatted(diagnostic.GetCommentary().c_str());
       // }
     }
     ImGui::EndTable();

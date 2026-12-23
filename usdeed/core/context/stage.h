@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <pxr/pxr.h>
 #include <usdeed/base/context/state.h>
 
@@ -9,22 +10,24 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &);
+PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
 
 class StageState : public ContextStateBase {
 public:
-  StageState(Context &);
-  virtual ~StageState() = default;
+  explicit StageState(Context &ctx);
+  ~StageState() override = default;
 
   PXR_NS::UsdStageWeakPtr GetStage();
-  void SetStage(PXR_NS::UsdStageRefPtr);
+  void SetStage(PXR_NS::UsdStageRefPtr stage);
 
   PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
   static PXR_NS::UsdCollectionAPI
-      GetSelectionCollection(PXR_NS::UsdStageWeakPtr);
+  GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(StageState);
+
   PXR_NS::UsdStageRefPtr _stage;
 };
 
