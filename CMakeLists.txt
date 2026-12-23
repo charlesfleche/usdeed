@@ -93,12 +93,22 @@ endif ()
 enable_testing()
 
 # Adds the test `name`: the program of testenv/<name>.cpp, linked to `library`.
+# `ctest -C valgrind` also runs it in valgrind, as `name`.valgrind.
 function(ed_add_test name library)
   add_executable(${name} testenv/${name}.cpp)
   target_link_libraries(${name} PRIVATE ${library})
   add_test(NAME ${name} COMMAND ${name})
-  # A hang fails soon. ctest waits 25 minutes by default.
-  set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+  add_test(NAME ${name}.valgrind CONFIGURATIONS valgrind
+    COMMAND valgrind --error-exitcode=1 --leak-check=full
+      --errors-for-leak-kinds=definite --show-leak-kinds=definite,possible
+      --suppressions=${CMAKE_SOURCE_DIR}/tools/valgrind.supp
+      $<TARGET_FILE:${name}>)
+  set_tests_properties(${name}.valgrind PROPERTIES LABELS valgrind)
+  # TIMEOUT: a hang fails soon. ctest waits 25 minutes by default.
+  # LSAN_OPTIONS: only the `asan` build reads it.
+  set_tests_properties(${name} ${name}.valgrind PROPERTIES
+    TIMEOUT 60
+    ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
 endfunction()
 
 # Only the gcc preset: the compilers do not export the same weak symbols, and the

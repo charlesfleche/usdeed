@@ -68,7 +68,7 @@ The build uses CMake and an OpenUSD install. Always build against the most recen
 
 GCC 14 and Clang 19 must both build all the code. In a Debug build, each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
 
-The presets `gcc` (the normal build) and `clang` (with the coverage of LLVM) of `CMakePresets.json` build in Debug, in `build/gcc` and `build/clang`. They take `USD_ROOT` from the environment, and need CMake 3.21:
+The presets `gcc` (the normal build), `clang` (with the coverage of LLVM), and `asan` (Clang with ASan and UBSan) of `CMakePresets.json` build in Debug, in `build/gcc`, `build/clang`, and `build/asan`. They take `USD_ROOT` from the environment, and need CMake 3.21:
 
 ```sh
 export USD_ROOT=<most recent OpenUSD install>
@@ -102,7 +102,7 @@ The app opens a GLFW window. It needs a display.
 
 ## Checks
 
-`tools/check.sh` runs all the checks in parallel: the GCC build and its tests, the Clang build and its tests, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+`tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests, the ASan and UBSan build and its tests, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
 
 clang-tidy and cppcheck check `usdeed/base`, `usdeed/bin`, and `usdeed/core`. All their findings are errors.
 
@@ -144,7 +144,35 @@ Run the tests after a build:
 ctest --test-dir build/gcc --output-on-failure
 ```
 
-`tools/check.sh` runs them with both compilers. A test stops after 60 seconds.
+`tools/check.sh` runs them with both compilers, with ASan and UBSan, and in valgrind. A test stops after 60 seconds.
+
+### ASan and UBSan
+
+```sh
+cmake --preset asan
+cmake --build build/asan -j$(nproc)
+ctest --test-dir build/asan --output-on-failure
+```
+
+A memory error, a leak, or undefined behavior fails the test. `ctest` gives ASan the ignore list `tools/lsan.supp`. To run one test program without `ctest`, give it the list:
+
+```sh
+LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/testContext
+```
+
+The default stacks of a leak are fast, but stop early in OpenUSD. When a stack is too short to understand, add `ASAN_OPTIONS=fast_unwind_on_malloc=0` before one of these commands. It is some times slower.
+
+Add a line to the list only for a leak of a library, and write the reason above it. Name the function, not the library.
+
+### valgrind
+
+After the GCC build:
+
+```sh
+ctest --test-dir build/gcc -C valgrind -L valgrind --output-on-failure
+```
+
+Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass.
 
 ## Exported symbols
 
