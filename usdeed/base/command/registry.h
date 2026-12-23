@@ -16,7 +16,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandRegistry final {
 public:
-  ED_BASE_API static CommandRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static CommandRegistry &GetInstance();
 
   ED_BASE_API static void GetAllCommandTypes(std::set<PXR_NS::TfType> &types);
   [[nodiscard]] ED_BASE_API static std::string
@@ -51,11 +51,11 @@ public:
   }
 };
 
-ED_BASE_API CommandFactoryBase::CommandPtr
+[[nodiscard]] ED_BASE_API CommandFactoryBase::CommandPtr
 CreateNewCommand(const PXR_NS::TfType &type);
 
 template <std::derived_from<CommandBase> CommandType>
-CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
+[[nodiscard]] CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
   const auto &type = PXR_NS::TfType::Find<CommandType>();
   auto factory = type.template GetFactory<CommandFactory<CommandType>>();
   // TF_AXIOM(factory);

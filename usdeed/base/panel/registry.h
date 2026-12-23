@@ -15,7 +15,7 @@ class Context;
 
 class PanelRegistry final {
 public:
-  ED_BASE_API static PanelRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static PanelRegistry &GetInstance();
 
   ED_BASE_API void Draw(Context &ctx);
 

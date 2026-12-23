@@ -19,9 +19,9 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ActionRegistry final {
 public:
-  ED_BASE_API static ActionRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
 
-  ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
+  [[nodiscard]] ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
 
   ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
   [[nodiscard]] ED_BASE_API static std::string

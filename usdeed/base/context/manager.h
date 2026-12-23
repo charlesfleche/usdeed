@@ -15,9 +15,9 @@ class ContextManager final {
   using ContextPtr = std::unique_ptr<Context>;
 
 public:
-  ED_BASE_API static ContextManager &GetInstance();
+  [[nodiscard]] ED_BASE_API static ContextManager &GetInstance();
 
-  ED_BASE_API Context &GetCurrentContext();
+  [[nodiscard]] ED_BASE_API Context &GetCurrentContext();
   ED_BASE_API void SetNextContext(ContextPtr ctx);
   ED_BASE_API void UpdateCurrentContextIfNeeded();
 

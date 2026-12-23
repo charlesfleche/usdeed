@@ -16,7 +16,7 @@ public:
     ++created;
   }
 
-  ED_NS::Context &Owner() { return _GetContext(); }
+  [[nodiscard]] ED_NS::Context &Owner() { return _GetContext(); }
 
   // The number of states that were made.
   static inline int created = 0;
