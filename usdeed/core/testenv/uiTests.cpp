@@ -45,17 +45,10 @@ namespace {
   return ContextManager::GetInstance().GetCurrentContext();
 }
 
-// True to log the text of the next frame.
-[[nodiscard]] bool &LogNextFrame() {
-  static bool log = false;
-  return log;
-}
-
-// The GuiFunc of each test. It runs before the panels draw.
-void StartLogIfAsked(ImGuiTestContext * /*test*/) {
-  // False positive: FrameText sets it.
-  // cppcheck-suppress knownConditionTrueFalse
-  if (std::exchange(LogNextFrame(), false)) {
+// The GuiFunc of each test. It runs before the panels draw. FrameText sets the
+// variable, which the engine clears for each test.
+void StartLogIfAsked(ImGuiTestContext *test) {
+  if (std::exchange(test->GenericVars.Bool1, false)) {
     ImGui::LogToClipboard();
   }
 }
@@ -65,11 +58,14 @@ void StartLogIfAsked(ImGuiTestContext * /*test*/) {
 // one of the engine while a test runs.
 [[nodiscard]] std::string FrameText(ImGuiTestContext *test) {
   ImGui::SetClipboardText("");
-  LogNextFrame() = true;
+  test->GenericVars.Bool1 = true;
   // A test resumes just before the end of a frame: the next frame is logged,
   // and the clipboard is set at its end.
   test->Yield(2);
-  return ImGui::GetClipboardText();
+  // Null if the window closed during the test: the engine then has no
+  // clipboard.
+  const char *text = ImGui::GetClipboardText();
+  return text != nullptr ? text : "";
 }
 
 // The first line of `text` that contains `part`, or nothing.
@@ -104,7 +100,7 @@ public:
 };
 
 // The checks of the Test Engine are macros that return from the test.
-// NOLINTBEGIN
+// NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -157,7 +153,8 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(line.find("Warning") != std::string::npos);
   };
 }
-// NOLINTEND
+
+// NOLINTEND(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
 
 // Runs the tests, then makes the app exit, with the status 1 if one failed.
 class UITestSystem final : public System {
@@ -179,22 +176,19 @@ private:
   void Finish();
 
   ImGuiTestEngine *_engine = nullptr;
-  bool _finished = false;
 };
 
 UITestSystem::~UITestSystem() {
   if (_engine != nullptr) {
-    // Both orders work: the engine unbinds itself from the ImGui context, or
-    // the destruction of this context already did it.
+    // The two orders of destruction of the systems are equal only when no test
+    // runs, as after Finish. If the window closes during a test and the ImGui
+    // context goes first, the engine ends the test without frames: it fails.
     ImGuiTestEngine_AbortCurrentTest(_engine);
     ImGuiTestEngine_DestroyContext(_engine);
   }
 }
 
 void UITestSystem::Run(Context & /*ctx*/) {
-  if (_finished) {
-    return;
-  }
   if (_engine == nullptr) {
     Start();
     return;
@@ -243,7 +237,6 @@ void UITestSystem::Finish() {
     registry.SetExitCode(0);
   }
   registry.RequestExit();
-  _finished = true;
 }
 
 } // namespace

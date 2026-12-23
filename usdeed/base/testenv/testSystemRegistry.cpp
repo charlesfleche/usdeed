@@ -44,6 +44,7 @@ public:
       ED_NS::ContextManager::GetInstance().SetNextContext(
           std::make_unique<ED_NS::Context>());
     } else {
+      ED_NS::SystemRegistry::GetInstance().SetExitCode(3);
       ED_NS::SystemRegistry::GetInstance().RequestExit();
     }
   }
@@ -71,7 +72,7 @@ TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry) {
 PXR_NAMESPACE_CLOSE_SCOPE
 
 int main() {
-  TF_AXIOM(ED_NS::SystemRegistry::GetInstance().RunSystems() == 0);
+  TF_AXIOM(ED_NS::SystemRegistry::GetInstance().RunSystems() == 3);
 
   TF_AXIOM(FirstRuns().size() == 2);
   TF_AXIOM(SecondRuns() == FirstRuns());

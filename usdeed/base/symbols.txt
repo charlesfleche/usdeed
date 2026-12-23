@@ -33,6 +33,7 @@ ed::SystemRegistry::AddSystem(std::unique_ptr<ed::System, std::default_delete<ed
 ed::SystemRegistry::GetInstance()
 ed::SystemRegistry::RequestExit()
 ed::SystemRegistry::RunSystems()
+ed::SystemRegistry::SetExitCode(int)
 typeinfo for ed::ActionBase
 typeinfo for ed::ActionFactoryBase
 typeinfo for ed::BaseNotice

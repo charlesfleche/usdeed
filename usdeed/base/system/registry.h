@@ -21,7 +21,7 @@ public:
   [[nodiscard]] ED_BASE_API int RunSystems();
   ED_BASE_API void RequestExit();
   // The value that RunSystems returns. 0 by default.
-  void SetExitCode(int code) { _exitCode = code; }
+  ED_BASE_API void SetExitCode(int code);
 
   ED_BASE_API void AddSystem(std::unique_ptr<System> &&system);
 

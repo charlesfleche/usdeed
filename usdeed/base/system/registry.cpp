@@ -55,6 +55,8 @@ int SystemRegistry::RunSystems() {
 
 void SystemRegistry::RequestExit() { _running = false; }
 
+void SystemRegistry::SetExitCode(int code) { _exitCode = code; }
+
 void SystemRegistry::AddSystem(std::unique_ptr<System> &&system) {
   systems.push_back(std::move(system));
 }
