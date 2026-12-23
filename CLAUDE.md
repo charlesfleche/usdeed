@@ -114,10 +114,11 @@ To run clang-tidy by hand on all the files, configure the `clang` preset, then r
 run-clang-tidy -p build/clang -config-file=.clang-tidy 'usdeed/(base|bin|core)/'
 ```
 
-`run-clang-tidy` runs only on the `.cpp` files. For one header:
+`run-clang-tidy` runs only on the `.cpp` files. For all the headers:
 
 ```sh
-clang-tidy -p build/clang --config-file=.clang-tidy --quiet usdeed/base/context/notice.h
+git ls-files -z -- '*.h' ':!usdeed/scratch' |
+  xargs -0 -n 1 -P "$(nproc)" clang-tidy -p build/clang --config-file=.clang-tidy --quiet
 ```
 
 Give the config file: without it, clang-tidy 19 does not report the findings in the headers.
