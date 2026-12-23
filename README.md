@@ -2,7 +2,9 @@
 
 ## Notes
 
+```sh
 sudo apt install libxrandr-dev libxinerama-dev libxcursor-dev libxinput-dev libxi-dev
+```
 
 Build against the most recent OpenUSD install in `~/opt`, from the root of the repository:
 
