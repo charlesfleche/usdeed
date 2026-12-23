@@ -12,21 +12,26 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 int main() {
   auto &manager = ED_NS::ContextManager::GetInstance();
-  auto &initial = manager.GetCurrentContext();
-  TF_AXIOM(&manager.GetCurrentContext() == &initial);
+  // Compare ids, not addresses: a new context can get the freed address.
+  const auto currentId = [&manager] {
+    return manager.GetCurrentContext().GetId();
+  };
+
+  const auto initialId = currentId();
+  TF_AXIOM(currentId() == initialId);
   manager.UpdateCurrentContextIfNeeded();
-  TF_AXIOM(&manager.GetCurrentContext() == &initial);
+  TF_AXIOM(currentId() == initialId);
 
   // The last next context wins.
   manager.SetNextContext(std::make_unique<ED_NS::Context>());
   auto next = std::make_unique<ED_NS::Context>();
-  const auto *expected = next.get();
+  const auto nextId = next->GetId();
   manager.SetNextContext(std::move(next));
-  TF_AXIOM(&manager.GetCurrentContext() == &initial);
+  TF_AXIOM(currentId() == initialId);
 
   manager.UpdateCurrentContextIfNeeded();
-  TF_AXIOM(&manager.GetCurrentContext() == expected);
+  TF_AXIOM(currentId() == nextId);
   manager.UpdateCurrentContextIfNeeded();
-  TF_AXIOM(&manager.GetCurrentContext() == expected);
+  TF_AXIOM(currentId() == nextId);
   return 0;
 }

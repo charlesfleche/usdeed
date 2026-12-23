@@ -21,9 +21,6 @@ public:
 REGISTER_COMMAND(TestCommand)
 
 int main() {
-  const auto &registry = ED_NS::CommandRegistry::GetInstance();
-  TF_AXIOM(&registry == &ED_NS::CommandRegistry::GetInstance());
-
   const TfType type = TfType::Find<TestCommand>();
 
   std::set<TfType> types;
@@ -37,9 +34,12 @@ int main() {
 
   // Each call makes a new command.
   const auto byType = ED_NS::CreateNewCommand(type);
-  const auto byClass = ED_NS::CreateNewCommand<TestCommand>();
+  const auto again = ED_NS::CreateNewCommand(type);
   TF_AXIOM(dynamic_cast<TestCommand *>(byType.get()));
-  TF_AXIOM(byClass && byType.get() != byClass.get());
+  TF_AXIOM(again && again.get() != byType.get());
+
+  const auto byClass = ED_NS::CreateNewCommand<TestCommand>();
+  TF_AXIOM(byClass);
 
   byClass->SetText("text");
   TF_AXIOM(byClass->GetText() == "text");

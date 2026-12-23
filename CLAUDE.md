@@ -144,7 +144,7 @@ Run the tests after a build:
 ctest --test-dir build/gcc --output-on-failure
 ```
 
-`tools/check.sh` runs them with both compilers. A test stops after 60 seconds. With the `clang` preset, each test writes its coverage in `build/clang/profraw/<test>.profraw`.
+`tools/check.sh` runs them with both compilers. A test stops after 60 seconds.
 
 ## Formatting
 

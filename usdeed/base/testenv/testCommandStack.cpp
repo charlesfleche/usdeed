@@ -61,10 +61,8 @@ void Check(const ED_NS::CommandStack &stack,
   }
 }
 
-// The bits of the three commands of the fixture, and of two more.
+// The bits of the three commands of the fixture.
 constexpr int kAllDone = 1 + 2 + 4;
-constexpr int kFourthBit = 8;
-constexpr int kFifthBit = 16;
 
 // A stack with three done commands. PushCommand does not call Redo, so the
 // value starts as if they were done.
@@ -75,6 +73,11 @@ struct Fixture {
     stack.PushCommand(first);
     stack.PushCommand(second);
     stack.PushCommand(third);
+  }
+
+  // The stack holds the three commands, and `position` of them are done.
+  void CheckAll(int position) const {
+    Check(stack, {first.get(), second.get(), third.get()}, position);
   }
 
   int value = kAllDone;
@@ -99,35 +102,30 @@ void TestEmptyPointer() {
   fixture.stack.PushCommand(nullptr);
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
+  fixture.CheckAll(3);
 }
 
 // Rule 1: undo, then redo, gives the same state.
 void TestUndoRedo() {
   Fixture fixture;
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
+  fixture.CheckAll(3);
   TF_AXIOM(fixture.value == kAllDone);
 
   fixture.stack.Undo();
   TF_AXIOM(fixture.value == 3);
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 2);
+  fixture.CheckAll(2);
   fixture.stack.Undo();
   fixture.stack.Undo();
   fixture.stack.Undo(); // Nothing left to undo.
   TF_AXIOM(fixture.value == 0);
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 0);
+  fixture.CheckAll(0);
 
   fixture.stack.Redo();
   fixture.stack.Redo();
   fixture.stack.Redo();
   fixture.stack.Redo(); // Nothing left to redo.
   TF_AXIOM(fixture.value == kAllDone);
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 3);
+  fixture.CheckAll(3);
 }
 
 // Rule 2: a push removes the commands that were undone.
@@ -135,13 +133,13 @@ void TestPushRemovesUndone() {
   Fixture fixture;
   fixture.stack.Undo();
   fixture.stack.Undo();
-  auto fourth = std::make_shared<Add>(fixture.value, kFourthBit);
+  auto fourth = std::make_shared<Add>(fixture.value, 1);
   fixture.stack.PushCommand(fourth);
   Check(fixture.stack, {fixture.first.get(), fourth.get()}, 2);
 
   fixture.stack.Undo();
   fixture.stack.Undo();
-  auto fifth = std::make_shared<Add>(fixture.value, kFifthBit);
+  auto fifth = std::make_shared<Add>(fixture.value, 1);
   fixture.stack.PushCommand(fifth);
   Check(fixture.stack, {fifth.get()}, 1);
 }
@@ -151,11 +149,10 @@ void TestPushRemovesUndone() {
 void TestObsoleteAtPush() {
   Fixture fixture;
   fixture.stack.Undo();
-  auto fourth = std::make_shared<Add>(fixture.value, kFourthBit);
+  auto fourth = std::make_shared<Add>(fixture.value, 1);
   fourth->SetObsolete();
   fixture.stack.PushCommand(fourth);
-  Check(fixture.stack,
-        {fixture.first.get(), fixture.second.get(), fixture.third.get()}, 2);
+  fixture.CheckAll(2);
 }
 
 // Rule 3, on undo: the later commands go with the obsolete one.
