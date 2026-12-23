@@ -1,5 +1,6 @@
-// The types of the plugin, used from outside of it: this needs the symbols that
-// usdeed_base and usdeedCore export.
+// The types of the plugin, used from outside of it: this guards the functions
+// that usdeed_base exports. The symbols.txt lists guard the type information:
+// libstdc++ compares type names when the addresses differ, so this test cannot.
 
 #include "usdeed/base/action/base.h"
 #include "usdeed/base/action/registry.h"

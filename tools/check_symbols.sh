@@ -11,9 +11,11 @@ if [[ $1 == --update ]]; then
 fi
 library=$1 list=$2
 
-# The demangled names, without the address and the type of nm.
+# The demangled names, without the address and the type of nm, and without the
+# version of OpenUSD in its namespace.
 symbols() {
-  nm -D --defined-only -C "$library" | sed 's/^[0-9a-f]* *[A-Za-z] //' |
+  nm -D --defined-only -C "$library" |
+    sed -e 's/^[0-9a-f]* *[A-Za-z] //' -e 's/pxrInternal_v[^:]*::/pxr::/g' |
     LC_ALL=C sort -u
 }
 

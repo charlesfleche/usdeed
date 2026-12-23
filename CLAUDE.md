@@ -155,7 +155,7 @@ Symbols are hidden by default, also those of ImGui. To use a class or a function
 
 `usdeedCore` is a module that nobody links. It has no export macro: add one only if a symbol must be exported.
 
-The `symbols.txt` of each library folder lists the symbols that the library exports, and the tests `testSymbols_*` compare it with the library. Only the `gcc` preset runs them: the compilers do not export the same weak symbols. `usdeed/hidden.map` hides what the headers of libstdc++ export anyway. GCC also exports the type information of an enum, if the code uses it.
+The `symbols.txt` of each library folder lists the symbols that the library exports, and the tests `testSymbols_*` compare it with the library. Only the `gcc` preset runs them: the compilers do not export the same weak symbols. The linker script `usdeed/exports.map` lets a library export only symbols of the namespace `ed`: the headers of libstdc++ export `std` anyway.
 
 After an intended change, run `ctest --test-dir build/gcc -R testSymbols --output-on-failure`: each failed test prints the difference, and the command that updates its list. Check that each new line has a purpose.
 

@@ -27,6 +27,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
+namespace {
+
 class _DiagnosticDelegate : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
   enum Severity : std::uint8_t {
@@ -67,6 +69,8 @@ private:
 
   Diagnostics _diagnostics;
 };
+
+} // namespace
 
 class Diagnostic : public PanelBase {
 public:

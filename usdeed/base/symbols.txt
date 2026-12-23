@@ -1,13 +1,13 @@
-ed::ActionRegistry::GetAction(pxrInternal_v0_26_11__pxrReserved__::TfType const&)
-ed::ActionRegistry::GetActionLabel[abi:cxx11](pxrInternal_v0_26_11__pxrReserved__::TfType const&)
-ed::ActionRegistry::GetAllActionTypes(std::set<pxrInternal_v0_26_11__pxrReserved__::TfType, std::less<pxrInternal_v0_26_11__pxrReserved__::TfType>, std::allocator<pxrInternal_v0_26_11__pxrReserved__::TfType> >&)
+ed::ActionRegistry::GetAction(pxr::TfType const&)
+ed::ActionRegistry::GetActionLabel[abi:cxx11](pxr::TfType const&)
+ed::ActionRegistry::GetAllActionTypes(std::set<pxr::TfType, std::less<pxr::TfType>, std::allocator<pxr::TfType> >&)
 ed::ActionRegistry::GetInstance()
 ed::CommandBase::GetText[abi:cxx11]() const
 ed::CommandBase::IsObsolete() const
 ed::CommandBase::SetObsolete()
 ed::CommandBase::SetText(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
-ed::CommandRegistry::GetAllCommandTypes(std::set<pxrInternal_v0_26_11__pxrReserved__::TfType, std::less<pxrInternal_v0_26_11__pxrReserved__::TfType>, std::allocator<pxrInternal_v0_26_11__pxrReserved__::TfType> >&)
-ed::CommandRegistry::GetCommandLabel[abi:cxx11](pxrInternal_v0_26_11__pxrReserved__::TfType const&)
+ed::CommandRegistry::GetAllCommandTypes(std::set<pxr::TfType, std::less<pxr::TfType>, std::allocator<pxr::TfType> >&)
+ed::CommandRegistry::GetCommandLabel[abi:cxx11](pxr::TfType const&)
 ed::CommandRegistry::GetInstance()
 ed::CommandStack::CanRedo() const
 ed::CommandStack::CanUndo() const
@@ -26,7 +26,7 @@ ed::ContextNotice::ContextNotice(ed::Context&)
 ed::ContextNotice::GetContext()
 ed::ContextStateBase::ContextStateBase(ed::Context&)
 ed::ContextStateBase::_GetContext()
-ed::CreateNewCommand(pxrInternal_v0_26_11__pxrReserved__::TfType const&)
+ed::CreateNewCommand(pxr::TfType const&)
 ed::PanelRegistry::Draw(ed::Context&)
 ed::PanelRegistry::GetInstance()
 ed::SystemRegistry::AddSystem(std::unique_ptr<ed::System, std::default_delete<ed::System> >&&)

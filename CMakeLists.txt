@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-# Each library exports only its export macro, such as ED_BASE_API. Before the
+# Each library exports only what its export macro marks, such as ED_BASE_API. Before the
 # targets, so that it also applies to ImGui.
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
@@ -105,11 +105,11 @@ endfunction()
 # other builds add coverage and test code.
 option(ED_TEST_SYMBOLS "Test the exported symbols of the libraries" OFF)
 
-# For a shared library or a module: links it with usdeed/hidden.map, and tests
+# For a shared library or a module: links it with usdeed/exports.map, and tests
 # its exported symbols against the symbols.txt of its folder.
 function(ed_check_exports target)
   if (UNIX AND NOT APPLE)
-    set(map ${PROJECT_SOURCE_DIR}/usdeed/hidden.map)
+    set(map ${PROJECT_SOURCE_DIR}/usdeed/exports.map)
     target_link_options(${target} PRIVATE -Wl,--version-script=${map})
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${map})
   endif ()
