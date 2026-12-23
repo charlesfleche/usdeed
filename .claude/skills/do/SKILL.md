@@ -195,7 +195,7 @@ Start the implementer. Tell it these rules:
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
-- If the diff changes the UI, make the images of "Screenshots" before each report. Give the implementer the text of that section, with `<number>` and `<start>`.
+- If the diff changes the UI, do "Screenshots". Give the implementer the text of that section, with `<number>` and `<start>`.
 - Before each report, commit all changes, and run `<worktree>/tools/check.sh`. It can run longer than the time limit of one command: then run it in the background. Fix what fails, commit, and run it again. After 3 failed attempts, stop, and report the check that fails, its output, and what you tried.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
