@@ -15,3 +15,38 @@ target_compile_definitions(${CMAKE_PROJECT_NAME}
 )
 
 add_dependencies(${CMAKE_PROJECT_NAME} usdeedCore)
+
+# sway and Wayland: not on Windows or macOS.
+if (UNIX AND NOT APPLE)
+  # The app in a private sway (tools/offscreen.sh). noDisplay and noEGL: the two
+  # failures at the start.
+  foreach (mode start noDisplay noEGL)
+    add_test(NAME testApp.${mode}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh ${mode}
+        $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
+  endforeach ()
+  add_test(NAME testApp.start.valgrind CONFIGURATIONS valgrind
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh start
+      ${ED_VALGRIND}
+      # The app has hundreds of "possibly lost" blocks of libraries: no record of
+    # them, only their count in the summary of valgrind.
+      --show-leak-kinds=definite
+      # glfwTerminate unloads the drivers: keep their names for the suppressions.
+      --keep-debuginfo=yes --num-callers=30
+      $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
+  set_tests_properties(testApp.start testApp.noDisplay testApp.noEGL
+    testApp.start.valgrind PROPERTIES
+    TIMEOUT 60
+    ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
+  # Only the `asan` build reads ASAN_OPTIONS.
+  # exitcode: an error of ASan or UBSan must not exit with 1, the status that
+  # noDisplay and noEGL expect.
+  # fast_unwind_on_malloc: the default stacks stop in the drivers that
+  # glfwTerminate unloads, before a name that tools/lsan.supp can use.
+  set_property(TEST testApp.start testApp.noDisplay testApp.noEGL APPEND PROPERTY
+    ENVIRONMENT "ASAN_OPTIONS=exitcode=99:fast_unwind_on_malloc=0")
+  set_tests_properties(testApp.start.valgrind PROPERTIES
+    LABELS valgrind
+    TIMEOUT 300
+    ENVIRONMENT "OFFSCREEN_TIMEOUT=280")
+endif ()

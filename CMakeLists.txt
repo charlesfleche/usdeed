@@ -92,6 +92,11 @@ endif ()
 
 enable_testing()
 
+# A command that runs in valgrind goes after this one.
+set(ED_VALGRIND valgrind --error-exitcode=1 --leak-check=full
+  --errors-for-leak-kinds=definite
+  --suppressions=${CMAKE_SOURCE_DIR}/tools/valgrind.supp)
+
 # Adds the test `name`: the program of testenv/<name>.cpp, linked to `library`.
 # `ctest -C valgrind` also runs it in valgrind, as `name`.valgrind.
 function(ed_add_test name library)
@@ -99,9 +104,7 @@ function(ed_add_test name library)
   target_link_libraries(${name} PRIVATE ${library})
   add_test(NAME ${name} COMMAND ${name})
   add_test(NAME ${name}.valgrind CONFIGURATIONS valgrind
-    COMMAND valgrind --error-exitcode=1 --leak-check=full
-      --errors-for-leak-kinds=definite --show-leak-kinds=definite,possible
-      --suppressions=${CMAKE_SOURCE_DIR}/tools/valgrind.supp
+    COMMAND ${ED_VALGRIND} --show-leak-kinds=definite,possible
       $<TARGET_FILE:${name}>)
   set_tests_properties(${name}.valgrind PROPERTIES LABELS valgrind)
   # TIMEOUT: a hang fails soon. ctest waits 25 minutes by default.

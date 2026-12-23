@@ -47,6 +47,9 @@ int SystemRegistry::RunSystems() {
     }
     manager.UpdateCurrentContextIfNeeded();
   }
+  // This registry is never destroyed: destroy the systems here, so that their
+  // destructors run.
+  systems.clear();
   return 0;
 }
 

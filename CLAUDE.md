@@ -100,6 +100,14 @@ Other dependencies: GLFW 3.4, OpenGL, mold (optional linker). CMake downloads De
 
 The app opens a GLFW window. It needs a display.
 
+A session without a user never starts the app like this. It starts it only with `tools/offscreen.sh`, which runs it in a private headless `sway` with software OpenGL, saves an image of the window, and closes the window:
+
+```sh
+tools/offscreen.sh /tmp/app.png build/gcc/usdeed/bin/usdeed
+```
+
+The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines give its options.
+
 ## Checks
 
 `tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests, the ASan and UBSan build with its tests and 30 s of fuzzing, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
@@ -144,6 +152,8 @@ Run the tests after a build:
 ```sh
 ctest --test-dir build/gcc --output-on-failure
 ```
+
+The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`).
 
 `tools/check.sh` runs them with both compilers, with ASan and UBSan, and in valgrind. A test stops after 60 seconds.
 
@@ -199,7 +209,7 @@ After the GCC build:
 ctest --test-dir build/gcc -C valgrind -L valgrind --output-on-failure
 ```
 
-Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass.
+Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass. The app has hundreds of them, from libraries, so `testApp.start.valgrind` does not print them, and `tools/check.sh` prints nothing for it. Only the summary of valgrind has their count: see `ctest -V`, or `build/gcc/Testing/Temporary/LastTest.log`.
 
 ## Exported symbols
 

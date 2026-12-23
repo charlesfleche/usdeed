@@ -27,9 +27,17 @@ namespace {
   return runs;
 }
 
+// Expires when First is destroyed.
+[[nodiscard]] std::weak_ptr<int> &FirstAlive() {
+  static std::weak_ptr<int> alive;
+  return alive;
+}
+
 // Asks for a new context in the first iteration, and exits in the second one.
 class First final : public ED_NS::System {
 public:
+  First() { FirstAlive() = _alive; }
+
   void Run(ED_NS::Context &ctx) override {
     FirstRuns().push_back(ctx.GetId());
     if (FirstRuns().size() == 1) {
@@ -39,6 +47,9 @@ public:
       ED_NS::SystemRegistry::GetInstance().RequestExit();
     }
   }
+
+private:
+  std::shared_ptr<int> _alive = std::make_shared<int>();
 };
 
 // Added after First: it still runs in the iteration that asks for the exit.
@@ -66,5 +77,7 @@ int main() {
   TF_AXIOM(SecondRuns() == FirstRuns());
   // The new context is used from the next iteration only.
   TF_AXIOM(FirstRuns()[0] != FirstRuns()[1]);
+  // RunSystems destroys the systems before it returns.
+  TF_AXIOM(FirstAlive().expired());
   return 0;
 }
