@@ -4,6 +4,7 @@
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/notice.h>
+#include <pxr/pxr.h>
 
 ED_NAMESPACE_OPEN_SCOPE
 

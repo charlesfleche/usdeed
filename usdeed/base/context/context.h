@@ -3,9 +3,11 @@
 #include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
 #include "usdeed/base/context/stateregistry.h"
+#include "usdeed/ed.h"
 
 #include <cstdint>
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <cassert>
 #include <concepts>

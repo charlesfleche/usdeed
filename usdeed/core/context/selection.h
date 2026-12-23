@@ -7,7 +7,7 @@
 
 #include <pxr/base/tf/notice.h>
 #include <pxr/usd/sdf/path.h>
-#include <pxr/usd/usd/collectionAPI.h>
+#include <pxr/usd/usd/collectionMembershipQuery.h>
 #include <pxr/usd/usd/notice.h>
 
 ED_NAMESPACE_OPEN_SCOPE
