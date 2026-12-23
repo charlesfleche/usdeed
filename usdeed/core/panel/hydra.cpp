@@ -24,7 +24,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class HydraPanel : public PanelBase {
+class HydraPanel final : public PanelBase {
 public:
   HydraPanel();
   ~HydraPanel() override = default;

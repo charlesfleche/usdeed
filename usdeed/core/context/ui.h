@@ -7,7 +7,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class UiState : public ContextStateBase {
+class UiState final : public ContextStateBase {
 public:
   explicit UiState(Context &ctx);
   ~UiState() override = default;

@@ -16,7 +16,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class UndoPanel : public PanelBase {
+class UndoPanel final : public PanelBase {
 public:
   void Draw(Context &ctx) override;
 };

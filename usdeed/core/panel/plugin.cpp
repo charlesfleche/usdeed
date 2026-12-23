@@ -14,7 +14,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class Plugin : public PanelBase {
+class Plugin final : public PanelBase {
 public:
   void Draw(Context &ctx) override;
 };

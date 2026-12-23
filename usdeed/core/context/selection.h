@@ -11,7 +11,8 @@
 #include <pxr/usd/usd/notice.h>
 
 ED_NAMESPACE_OPEN_SCOPE
-class SelectionState : public ContextStateBase, public PXR_NS::TfWeakBase {
+class SelectionState final : public ContextStateBase,
+                             public PXR_NS::TfWeakBase {
 public:
   explicit SelectionState(Context &ctx);
   ~SelectionState() override;

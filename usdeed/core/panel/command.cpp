@@ -18,7 +18,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandPanel : public PanelBase {
+class CommandPanel final : public PanelBase {
 public:
   void Draw(Context &ctx) override;
 };

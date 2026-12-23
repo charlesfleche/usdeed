@@ -17,7 +17,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ActionRegistry {
+class ActionRegistry final {
 public:
   ED_BASE_API static ActionRegistry &GetInstance();
 
@@ -46,7 +46,7 @@ public:
 };
 
 template <std::derived_from<ActionBase> T>
-class ActionFactory : public ActionFactoryBase {
+class ActionFactory final : public ActionFactoryBase {
 public:
   [[nodiscard]] ActionPtr CreateNewAction() const override {
     return std::make_unique<T>();

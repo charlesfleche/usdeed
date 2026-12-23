@@ -11,7 +11,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-class ContextManager {
+class ContextManager final {
   using ContextPtr = std::unique_ptr<Context>;
 
 public:

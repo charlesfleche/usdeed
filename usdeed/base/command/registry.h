@@ -14,7 +14,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandRegistry {
+class CommandRegistry final {
 public:
   ED_BASE_API static CommandRegistry &GetInstance();
 
@@ -39,7 +39,7 @@ public:
 };
 
 template <std::derived_from<CommandBase> T>
-class CommandFactory : public CommandFactoryBase {
+class CommandFactory final : public CommandFactoryBase {
 public:
   using TypedCommandPtr = std::unique_ptr<T>;
 

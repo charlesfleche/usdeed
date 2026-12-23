@@ -20,7 +20,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CylinderAction : public ActionBase {
+class CylinderAction final : public ActionBase {
 public:
   void Execute(Context &ctx) override;
 };

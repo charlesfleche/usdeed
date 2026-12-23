@@ -12,7 +12,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class System;
 
-class SystemRegistry {
+class SystemRegistry final {
 public:
   ED_BASE_API static SystemRegistry &GetInstance();
 
