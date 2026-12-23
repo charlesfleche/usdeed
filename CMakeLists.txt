@@ -101,6 +101,7 @@ function(ed_add_test name library)
   add_test(NAME ${name}.valgrind CONFIGURATIONS valgrind
     COMMAND valgrind --error-exitcode=1 --leak-check=full
       --errors-for-leak-kinds=definite --show-leak-kinds=definite,possible
+      --suppressions=${CMAKE_SOURCE_DIR}/tools/valgrind.supp
       $<TARGET_FILE:${name}>)
   set_tests_properties(${name}.valgrind PROPERTIES LABELS valgrind)
   # TIMEOUT: a hang fails soon. ctest waits 25 minutes by default.

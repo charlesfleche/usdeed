@@ -172,7 +172,7 @@ After the GCC build:
 ctest --test-dir build/gcc -C valgrind -L valgrind --output-on-failure
 ```
 
-Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass.
+Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass.
 
 ## Exported symbols
 

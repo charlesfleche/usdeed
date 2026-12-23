@@ -1,0 +1,22 @@
+# The "definitely lost" blocks that the valgrind runs ignore. Add one only for a
+# leak of a library, and write the reason above it. Name a function.
+
+# OpenUSD keeps the identities of the specs of a stage (testPlugin edits one).
+{
+   sdf-identity
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:_Znwm
+   fun:*Sdf_IdentityRegistry*Identify*
+}
+
+# The dynamic loader keeps the dependencies of a plugin that dlopen loads.
+{
+   dlopen-dependencies
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   ...
+   fun:_dl_map_object_deps
+   ...
+}
