@@ -8,7 +8,6 @@
 #include <imgui.h>
 
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -49,9 +48,8 @@ public:
   // drawing can emit a diagnostic, which would lock again on the same thread.
   const Diagnostics &GetDiagnostics() {
     std::lock_guard lock(_mutex);
-    _diagnostics.insert(_diagnostics.end(),
-                        std::make_move_iterator(_pending.begin()),
-                        std::make_move_iterator(_pending.end()));
+    for (auto &d : _pending)
+      _diagnostics.push_back(std::move(d));
     _pending.clear();
     return _diagnostics;
   }
