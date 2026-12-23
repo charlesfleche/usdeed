@@ -8,8 +8,9 @@ leak:Tf_RegistryManagerImpl::_RegistryValue*::reserve
 leak:Tf_RegistryManagerImpl::AddRegistryFunction
 
 # OpenUSD keeps the error text of each thread until the process ends
-# (testCommandStack posts an error). The stacks stop here, so these two lines
-# also hide our own leaks of a TfStringPrintf result, and of the array of a
-# std::vector<std::string>.
+# (testCommandStack posts an error). The stacks stop at generic names, so these
+# two lines also hide the characters of a leaked TfStringPrintf result, and the
+# array of a leaked std::vector<std::string>. A leaked block of ours that owns
+# them is still reported.
 leak:ArchVStringPrintf
 leak:std::vector<std::__cxx11::basic_string<*>*>::_M_realloc_append<std::__cxx11::basic_string<
