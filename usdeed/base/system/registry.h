@@ -4,6 +4,7 @@
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
+#include <pxr/pxr.h>
 
 #include <memory>
 #include <vector>
