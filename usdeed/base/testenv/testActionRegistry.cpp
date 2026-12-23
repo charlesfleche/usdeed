@@ -46,7 +46,8 @@ int main() {
   // its owner can destroy.
   const auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
   TF_AXIOM(factory);
-  TF_AXIOM(factory->CreateNewAction().get() != &action);
+  const auto other = factory->CreateNewAction();
+  TF_AXIOM(other && other.get() != &action);
 
   ED_NS::Context ctx;
   action.Execute(ctx);

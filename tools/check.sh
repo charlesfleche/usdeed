@@ -47,7 +47,7 @@ coverage() {
   lcov=$("$llvm/llvm-cov" export -format=lcov "${args[@]}") || return 1
   # SF: a file. DA: a line of it, and its count.
   if ! grep -q '^DA:' <<<"$lcov"; then
-    echo "check.sh: the coverage has no lines: are the source folders right?"
+    echo "check.sh: llvm-cov gave no lines to measure."
     return 1
   fi
   missing=$(awk -F'[:,]' -v root="$PWD/" '
