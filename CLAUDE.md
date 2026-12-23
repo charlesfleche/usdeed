@@ -106,18 +106,12 @@ The app opens a GLFW window. It needs a display.
 
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
 
-clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp` or header, and each `.cpp` and header that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files. A new OpenUSD install or a new clang-tidy does not: after such an upgrade, run the `run-clang-tidy` command below. The selection needs `clang-scan-deps`, from the `clang-tools` package.
+clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp` or header, and each `.cpp` and header that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files. A new OpenUSD install or a new clang-tidy does not: after such an upgrade, run the command below. The selection needs `clang-scan-deps`, from the `clang-tools` package.
 
 To run clang-tidy by hand on all the files, configure the `clang` preset, then run:
 
 ```sh
-run-clang-tidy -p build/clang -config-file=.clang-tidy 'usdeed/(base|bin|core)/'
-```
-
-`run-clang-tidy` runs only on the `.cpp` files. For all the headers:
-
-```sh
-git ls-files -z -- '*.h' ':!usdeed/scratch' |
+git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |
   xargs -0 -n 1 -P "$(nproc)" clang-tidy -p build/clang --config-file=.clang-tidy --quiet
 ```
 
