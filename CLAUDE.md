@@ -68,7 +68,7 @@ The build uses CMake and an OpenUSD install. Always build against the most recen
 
 GCC 14 and Clang 19 must both build all the code. In a Debug build, each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
 
-The presets `gcc` and `clang` (with the coverage of LLVM) of `CMakePresets.json` build in Debug, in `build/gcc` and `build/clang`. They take `USD_ROOT` from the environment, and need CMake 3.21:
+The presets `gcc` (the normal build) and `clang` (with the coverage of LLVM) of `CMakePresets.json` build in Debug, in `build/gcc` and `build/clang`. They take `USD_ROOT` from the environment, and need CMake 3.21:
 
 ```sh
 export USD_ROOT=<most recent OpenUSD install>
@@ -145,6 +145,19 @@ ctest --test-dir build/gcc --output-on-failure
 ```
 
 `tools/check.sh` runs them with both compilers. A test stops after 60 seconds.
+
+## Exported symbols
+
+Symbols are hidden by default, also those of ImGui. To use a class or a function of `usdeed_base` from another library, mark it with `ED_BASE_API` (`usdeed/base/api.h`):
+
+- A class that another library derives from, or that a `dynamic_cast` crosses: mark the class (`class ED_BASE_API PanelBase`). All the libraries must use one type information.
+- Else mark each public function that is not inline (`ED_BASE_API void Redo();`).
+
+`usdeedCore` is a module that nobody links. It has no export macro: add one only if a symbol must be exported.
+
+The `symbols.txt` of each library folder lists the symbols that the library exports, and the tests `testSymbols_*` compare it with the library. Only the `gcc` preset runs them: the compilers do not export the same weak symbols. The linker script `usdeed/exports.map` lets a library export only symbols of the namespace `ed`: the headers of libstdc++ export `std` anyway.
+
+After an intended change, run `ctest --test-dir build/gcc -R testSymbols --output-on-failure`: each failed test prints the difference, and the command that updates its list. Check that each new line has a purpose.
 
 ## Formatting
 

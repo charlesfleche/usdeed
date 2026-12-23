@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include "usdeed/base/command/base.h"
@@ -18,15 +19,15 @@ public:
   CommandStack() = default;
   virtual ~CommandStack() = default;
 
-  void PushCommand(CommandPtrType command);
-  void Redo();
-  void Undo();
+  ED_BASE_API void PushCommand(CommandPtrType command);
+  ED_BASE_API void Redo();
+  ED_BASE_API void Undo();
 
-  [[nodiscard]] bool CanRedo() const;
-  [[nodiscard]] bool CanUndo() const;
+  [[nodiscard]] ED_BASE_API bool CanRedo() const;
+  [[nodiscard]] ED_BASE_API bool CanUndo() const;
 
-  [[nodiscard]] const StackType &GetCommands() const;
-  [[nodiscard]] const CommandBase &GetCurrentCommand() const;
+  [[nodiscard]] ED_BASE_API const StackType &GetCommands() const;
+  [[nodiscard]] ED_BASE_API const CommandBase &GetCurrentCommand() const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(CommandStack);
