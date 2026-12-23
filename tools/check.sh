@@ -22,8 +22,42 @@ check_gcc() {
       build/gcc/Testing/Temporary/LastTest.log >"$logs/gcc.notes"
 }
 
+# Print the coverage of each file of usdeed by the tests of the clang build, and
+# the lines that no test runs. Fail if there is one.
+coverage() {
+  local llvm objects lib lcov missing profiles=build/clang/profiles
+  # The llvm-cov of the same LLVM install as the compiler.
+  llvm=$(dirname "$(readlink -f "$(command -v clang++)")")
+  "$llvm/llvm-profdata" merge -o "$profiles/all.profdata" \
+    "$profiles"/*.profraw || return 1
+  objects=(build/clang/usdeed/bin/usdeed)
+  while read -r lib; do
+    objects+=(-object "$lib")
+  done < <(find build/clang/usdeed -name '*.so')
+  # The sources: without the tests, extern, and usdeed/scratch.
+  local args=("${objects[@]}" -instr-profile="$profiles/all.profdata"
+    -ignore-filename-regex='/testenv/' usdeed/base usdeed/core usdeed/bin)
+  "$llvm/llvm-cov" report "${args[@]}" -show-branch-summary=false \
+    -show-region-summary=false >"$logs/clang.notes" || return 1
+  lcov=$("$llvm/llvm-cov" export -format=lcov "${args[@]}") || return 1
+  # SF: a file. DA: a line of it, and its count.
+  missing=$(awk -F'[:,]' -v root="$PWD/" '
+    /^SF:/ { file = $2; sub(root, "", file) }
+    /^DA:/ && $3 == 0 { print file ":" $2 }' <<<"$lcov")
+  [[ -z $missing ]] && return
+  cat "$logs/clang.notes"
+  echo "check.sh: the coverage is below 100%. No test runs these lines:"
+  echo "$missing"
+  return 1
+}
+
 # Configured before the checks start: tidy and cppcheck read this folder too.
-check_clang() { build clang && run_tests clang; }
+# %p: each process writes its own profile.
+check_clang() {
+  build clang && rm -rf build/clang/profiles &&
+    LLVM_PROFILE_FILE="$PWD/build/clang/profiles/%p.profraw" run_tests clang &&
+    coverage
+}
 
 # 30 s of new inputs for the fuzzer of CommandStack, in one process, so that the
 # tests keep their cores. The first folder gets the new inputs, and keeps them
