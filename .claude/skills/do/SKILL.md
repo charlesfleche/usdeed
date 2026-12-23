@@ -195,6 +195,7 @@ Start the implementer. Tell it these rules:
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Use small commits with clear messages. Do not push.
 - Address each answer and each review comment of the user that you receive.
+- If the diff changes the UI, make the images of "Screenshots" before each report. Give the implementer the text of that section, with `<number>` and `<start>`.
 - Before each report, commit all changes, and run `<worktree>/tools/check.sh`. It can run longer than the time limit of one command: then run it in the background. Fix what fails, commit, and run it again. After 3 failed attempts, stop, and report the check that fails, its output, and what you tried.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
@@ -252,7 +253,7 @@ Check that the title of the pull request still describes the real change: the sc
 4. Mark the pull request as ready: `gh pr ready <pr>`.
 5. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
 6. Set the issue status to "In review" (see "Issue status").
-7. Post the end comment (see "Handoff"). It says that the work is ready for review.
+7. Post the end comment (see "Handoff"). It says that the work is ready for review. If the implementer made images, attach them (see "Screenshots").
 
 Do not merge the pull request. An approval of the user merges it: a hook does this.
 
@@ -409,6 +410,41 @@ The implementer writes the text, because it knows the reasons. The comment start
 - The branch that it starts from, if it is not `<base>`, and the Tasks that depend on this one.
 
 Write facts that the diff does not show. Omit a line that has nothing to say.
+
+## Screenshots
+
+A pull request that changes the UI shows an image before the change and one after. The UI changes when the diff changes a file in `usdeed/core/panel` or `usdeed/core/system`, or another part of the UI.
+
+The implementer makes both images again before each report, after its last commit. `before.png` comes from the commit where the change starts, built in the folder `build/start`, which Git ignores. `after.png` comes from `<worktree>/build`. Never start the app without `tools/offscreen.sh`, and never commit an image.
+
+```sh
+rm -rf /tmp/usdeed-screenshots/<number> <worktree>/build/start
+mkdir -p /tmp/usdeed-screenshots/<number> <worktree>/build/start
+git -C <worktree> archive $(git -C <worktree> merge-base origin/<start> HEAD) | tar -x -C <worktree>/build/start
+cmake -S <worktree>/build/start -B <worktree>/build/start/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>
+cmake --build <worktree>/build/start/build -j$(nproc)
+<worktree>/tools/offscreen.sh /tmp/usdeed-screenshots/<number>/before.png <worktree>/build/start/build/usdeed/bin/usdeed
+cmake --build <worktree>/build -j$(nproc)
+<worktree>/tools/offscreen.sh /tmp/usdeed-screenshots/<number>/after.png <worktree>/build/usdeed/bin/usdeed
+rm -rf <worktree>/build/start
+```
+
+The implementer looks at both images, and puts these two lines in the text of the end comment:
+
+```markdown
+![Before](/tmp/usdeed-screenshots/<number>/before.png)
+![After](/tmp/usdeed-screenshots/<number>/after.png)
+```
+
+The comment also says it if the two images look the same, or if the change shows only after a click. If an image cannot be made, the comment has no line for it, and says why.
+
+The git agent posts this end comment with the images. `gh` uploads them, and replaces each path in the text with the address of the upload:
+
+```sh
+gh pr comment <pr> --attach /tmp/usdeed-screenshots/<number>/before.png --attach /tmp/usdeed-screenshots/<number>/after.png --body-file - <<'EOF'
+...
+EOF
+```
 
 ## Out-of-scope bugs
 
