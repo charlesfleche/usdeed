@@ -17,6 +17,7 @@ class SystemRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
 
+  // Call it once: it destroys the systems before it returns.
   [[nodiscard]] ED_BASE_API int RunSystems();
   ED_BASE_API void RequestExit();
 

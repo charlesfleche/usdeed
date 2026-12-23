@@ -19,9 +19,8 @@ expect_error() {
 
 case $mode in
 start)
-  "$offscreen" "$dir/image.png" "$@" || exit 1
-  # Not empty: the window has the text of the panels.
-  colors=$(identify -format %k "$dir/image.png") && ((colors > 16))
+  # offscreen.sh succeeds only with an image that is not empty.
+  "$offscreen" "$dir/image.png" "$@"
   ;;
 noDisplay)
   OFFSCREEN_NO_DISPLAY=1 expect_error "$@"

@@ -183,7 +183,7 @@ After the GCC build:
 ctest --test-dir build/gcc -C valgrind -L valgrind --output-on-failure
 ```
 
-Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass. The app has hundreds of them, from libraries: `testApp.start.valgrind` only counts them.
+Each test of `ed_add_test` has a second test, `<name>.valgrind`, with the label `valgrind`. `-C valgrind` is necessary: without it, `ctest` does not run these. A memory error or a "definitely lost" block fails the test; `tools/valgrind.supp` lists the blocks of libraries that valgrind ignores. A "possibly lost" block does not: `ctest -V` prints it, and `tools/check.sh` prints it when the tests pass. The app has hundreds of them, from libraries, so `testApp.start.valgrind` does not print them, and `tools/check.sh` prints nothing for it. Only the summary of valgrind has their count: see `ctest -V`, or `build/gcc/Testing/Temporary/LastTest.log`.
 
 ## Exported symbols
 
