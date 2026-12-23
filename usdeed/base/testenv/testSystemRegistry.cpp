@@ -27,9 +27,16 @@ namespace {
   return runs;
 }
 
+[[nodiscard]] int &Destroyed() {
+  static int count = 0;
+  return count;
+}
+
 // Asks for a new context in the first iteration, and exits in the second one.
 class First final : public ED_NS::System {
 public:
+  ~First() override { ++Destroyed(); }
+
   void Run(ED_NS::Context &ctx) override {
     FirstRuns().push_back(ctx.GetId());
     if (FirstRuns().size() == 1) {
@@ -66,5 +73,7 @@ int main() {
   TF_AXIOM(SecondRuns() == FirstRuns());
   // The new context is used from the next iteration only.
   TF_AXIOM(FirstRuns()[0] != FirstRuns()[1]);
+  // RunSystems destroys the systems before it returns.
+  TF_AXIOM(Destroyed() == 1);
   return 0;
 }
