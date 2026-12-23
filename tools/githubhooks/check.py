@@ -35,6 +35,8 @@ from pathlib import Path
 args = sys.argv[1:]
 if args[:2] == ["api", "user"]:
     print(os.environ["GH_TOKEN"].removeprefix("token-of-"))
+elif args[0] == "api" and "/issues/" in args[1]:
+    print("Feature" if args[1].split("/")[-1] in ("91", "92") else "Task")
 elif "PULLS_FILE" in os.environ:
     file = Path(os.environ["PULLS_FILE"])
     pulls = json.loads(file.read_text())
@@ -377,6 +379,31 @@ def check_sessions(tmp, env):
     assert len(list((tmp / "ok" / "queue.rejected").iterdir())) == 3, output
 
 
+def check_models(tmp, env):
+    """Only a Feature without a pull request needs a plan, and Opus."""
+    code, output, calls, _ = check_run(
+        tmp / "models", env, ["91", "92", "5"], prepare=lambda *_: {
+            "20": pr_data("dev/92-x/main"),
+            "21": pr_data("dev/91-x/8-y", base="dev/91-x/main")})
+    assert code == 0, output
+    models = {c["number"]: c["args"][c["args"].index("--model") + 1] for c in calls}
+    assert models == {"91": "opus", "92": "sonnet", "5": "sonnet"}, models
+
+
+def check_next(tmp, env):
+    """The script of /do that puts a Feature back in the queue."""
+    script = HERE.parents[1] / ".claude/skills/do/next.sh"
+    queue = tmp / "next"
+    queue.mkdir()
+    env = {**env, "USDEED_HOOK_QUEUE": str(queue)}
+    for background, number, code, entries in [
+            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"])]:
+        result = subprocess.run([script, number], capture_output=True, text=True,
+                                env={**env, "USDEED_BACKGROUND": background})
+        assert result.returncode == code, result
+        assert [p.name for p in queue.iterdir()] == entries, result
+
+
 def check_new_event(tmp, env):
     code, output, calls, _ = check_run(tmp / "again", env, ["3"])
     assert code == 0 and [c["number"] for c in calls] == ["3", "3"], output
@@ -716,7 +743,8 @@ def main():
         env = {"PATH": f"{tmp}/bin:/usr/bin:/bin", "HOME": str(tmp),
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
-            checks = [check_hook, check_lost_event, check_sessions, check_new_event,
+            checks = [check_hook, check_lost_event, check_sessions, check_models,
+                      check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:

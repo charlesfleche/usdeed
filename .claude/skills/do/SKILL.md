@@ -1,6 +1,6 @@
 ---
 name: do
-description: Do a GitHub issue of this repository. Plans a Feature that has no Tasks with the user, and creates its Tasks. Implements a Task, a Bug, or all the Tasks of a Feature with a team of agents (git, implementation, code review, security review), from the branch to the pull request. Starts new work or resumes it.
+description: Do a GitHub issue of this repository. Plans a Feature that has no Tasks with the user, and creates its Tasks. Implements a Task, a Bug, or all the Tasks of a Feature with a team of agents (implementation, code review, security review), from the branch to the pull request. Starts new work or resumes it.
 argument-hint: <issue number>
 disable-model-invocation: true
 ---
@@ -31,10 +31,13 @@ Start every agent with `subagent_type: general-purpose` and the model in this ta
 
 | Agent | Model | Job |
 |---|---|---|
-| Git agent | `haiku` | All git and GitHub writes: branch, worktree, push, labels, comments, pull request. |
 | Implementer | `sonnet` | Writes the code in the worktree. Commits often. |
 | Code reviewer | `opus` | Challenges the implementer's choices. |
-| Security reviewer | `opus` | Runs the built-in security review. |
+| Security reviewer | `opus` | Runs the built-in security review, for a change with a risk (see step 5). |
+
+Do the git and GitHub writes yourself, with the scripts of this folder and the commands of this file. Do not start an agent for them: each agent first loads its own context.
+
+The context of the session is the largest cost, because each step reads all of it again. Read only what the work needs, and do not print long output: let the agents read the code and the logs, and ask them for short reports.
 
 ## Comment markers
 
@@ -152,17 +155,17 @@ Find the work that exists for the issue. For an issue with a parent Feature, "Fe
 
 Never run `gh issue develop` for an issue that has work in progress. It fails when the branch exists.
 
-### 2. New work: git agent
+### 2. New work
 
-First, set the status of the issue, and of its parent Feature, to "In progress" (see "Issue status"). Do this yourself.
+First, set the status of the issue, and of its parent Feature, to "In progress" (see "Issue status").
 
-Start the git agent, and tell it to do these steps:
+Then run this script. It makes the branch, the worktree, and the draft pull request, and prints the worktree and the number of the pull request. It makes only what is missing, so you can run it again:
 
-1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base <start>`.
-2. Fetch the branch, and make the worktree: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
-3. Make an empty commit: `git -C <worktree> commit --allow-empty -m "Start work on #<number>"`. Push it: `git -C <worktree> push origin <branch>`.
-4. Open a draft pull request: `gh pr create --draft --base <base> --head <branch> --title "<title>" --body "<first line>"`. `<title>` follows "Pull request titles". `<first line>` is `Closes #<number>`. For an issue with a parent Feature, it is `Task #<number> of #<feature>`.
-5. Report the worktree path and the pull request number.
+```sh
+.claude/skills/do/start.sh <number> <branch> <start> "<title>" "<first line>"
+```
+
+`<title>` follows "Pull request titles". `<first line>` is `Closes #<number>`. For an issue with a parent Feature, it is `Task #<number> of #<feature>`.
 
 The draft pull request exists from the start, so that questions and errors always have a place.
 
@@ -170,16 +173,15 @@ Go to step 4.
 
 ### 3. Work in progress: read the pull request
 
-1. If the folder `<worktree>` does not exist, tell the git agent to fetch the branch and make the worktree from it. Then tell it to run `git -C <worktree> pull --ff-only`, and to push commits of the worktree that are not on GitHub: `git -C <worktree> push origin <branch>`.
-2. If no pull request exists, tell the git agent to do steps 3 to 5 of step 2. Then go to step 4.
-   Else, read its labels and its state: `gh pr view <pr> --json labels,isDraft`.
+1. Run `start.sh` as in step 2, with the branch that exists. It makes the worktree or the pull request if it is missing, gets the new commits, and pushes the commits that are not on GitHub.
+2. If the pull request is new, go to step 4. Else, read its labels and its state: `gh pr view <pr> --json labels,isDraft`.
 3. Read the conversation (see "Read the conversation").
 4. The last comment that starts with `<!-- claude:end` or `<!-- claude:error` is the handoff of the last session: give it to the implementer in step 4.
 5. If the pull request has the label `question`:
    - Make sure that each question comment has an answer in the conversation, also in the input that is not new.
    - If one question has no answer, end the session now. Do not post a comment. A later answer starts `/do` again. In a Feature, continue with the Tasks that do not depend on this one.
-   - If all the questions have an answer, tell the git agent to remove the label: `gh pr edit <pr> --remove-label question`.
-6. If the pull request has the label `help wanted`, the last session stopped on an error, and the user started this session after giving the help. Tell the git agent to remove the label: `gh pr edit <pr> --remove-label "help wanted"`. If the error happens again, "Errors" adds the label again.
+   - If all the questions have an answer, remove the label: `gh pr edit <pr> --remove-label question`.
+6. If the pull request has the label `help wanted`, the last session stopped on an error, and the user started this session after giving the help. Remove the label: `gh pr edit <pr> --remove-label "help wanted"`. If the error happens again, "Errors" adds the label again.
 7. For a Task or Bug without a parent Feature: if the pull request is ready, has no new input, no conflict with `main` (see "Conflicts with main"), and no failed merge (see "Failed merge"), end the session.
 8. Give the new input to the implementer in step 4. The implementer must address each answer and each review comment. The end comment answers its questions.
 
@@ -211,7 +213,17 @@ git -C <worktree> diff --name-only origin/<start>...HEAD -- '*.h' '*.cpp'
 
 If this command prints nothing, do not start the reviewers. Create an issue for each problem outside the issue that the implementer reported (see "Out-of-scope bugs"). For a pull request to `main`, look for a conflict (see "Conflicts with main"). Then go to step 7. The body of the pull request says that no review was done.
 
-Else, start the two reviewers at the same time. They only read and report. They do not edit files.
+Else, start the code reviewer. Start the security reviewer at the same time, but only if the change has a risk: it adds or changes code that
+
+- reads data from outside the process: a file, a path, the environment, the network, or the text of a user,
+- starts a process, or loads a library or a plugin,
+- manages memory or lifetimes by hand, casts between types, or does pointer arithmetic,
+- uses threads or shared state,
+- or adds a dependency.
+
+A rename, a format change, an attribute such as `[[nodiscard]]`, or a test has no such risk. If you are not sure, start the security reviewer. If you do not start it, the body of the pull request says so, with the reason.
+
+The reviewers only read and report. They do not edit files.
 
 Code reviewer. Tell it these rules:
 
@@ -242,21 +254,26 @@ When no finding is open, ask the implementer to update the text of the end comme
 
 ### 7. Finish
 
-Check that the title of the pull request still describes the real change: the scope can change during the work. Then start the git agent, and tell it to do these steps:
+Check that the title of the pull request still describes the real change: the scope can change during the work. Then run this script. It pushes the branch, sets the title and the body, marks the pull request as ready, requests the review of the user, sets the status of the issue to "In review", and posts the end comment:
 
-1. Push the branch.
-2. Update the pull request body with `gh pr edit <pr> --body-file -`. The body keeps its first line (see step 2), and contains a short summary of the change, the review findings and how they were resolved, the issues of the out-of-scope bugs, and what was not tested.
-3. Set the checked title (see "Pull request titles"): `gh pr edit <pr> --title "<title>"`.
-4. Mark the pull request as ready: `gh pr ready <pr>`.
-5. Request a review: `gh pr edit <pr> --add-reviewer charlesfleche`. GitHub does not let the author of a pull request review it. If GitHub refuses, run `gh pr edit <pr> --add-assignee charlesfleche` instead.
-6. Set the issue status to "In review" (see "Issue status").
-7. Post the end comment (see "Handoff"). It says that the work is ready for review.
+```sh
+.claude/skills/do/finish.sh <number> <pr> "<title>" <<'EOF'
+<body of the pull request>
+<!-- claude:end <id> ... -->
+<rest of the end comment>
+EOF
+```
+
+- The body keeps its first line (see step 2), and contains a short summary of the change, the review findings and how they were resolved, the issues of the out-of-scope bugs, and what was not tested.
+- The end comment (see "Handoff") says that the work is ready for review.
+
+If the script fails, correct the cause and run it again. Its last step posts the end comment, so a second run does not post it twice.
 
 Do not merge the pull request. An approval of the user merges it: a hook does this.
 
 ## Features
 
-A Feature has one branch. Each Task has its own branch and its own pull request to the Feature branch. The Task pull requests are checkpoints where the user reviews the code. They do not stop the implementation: never wait for a review or a merge before you start the next Task. The Feature branch has a draft pull request to `main` from the start, where the user can comment. It becomes ready when all the Tasks are done.
+A Feature has one branch. Each Task has its own branch and its own pull request to the Feature branch. The Task pull requests are checkpoints where the user reviews the code. They do not stop the implementation: the next Task never waits for a review or a merge. The Feature branch has a draft pull request to `main` from the start, where the user can comment. It becomes ready when all the Tasks are done.
 
 ### Branches
 
@@ -281,8 +298,8 @@ Do not use `closedByPullRequestsReferences` for a Task of a Feature: it does not
 
 The planning session makes the Feature branch, with the plan in `docs/plans/PLAN-<feature>-<short_description>.md`, and opens its draft pull request to `main`. `<feature>` has four digits in the file name, for example `PLAN-0004-poc_cleanup.md`. The branch names do not have padding.
 
-- If the Feature branch does not exist, tell the git agent to do step 2 for the Feature: `<number>` is the Feature, and `<start>` and `<base>` are `main`. Then come back here: do not go to step 4 for the Feature.
-- If the branch exists without a pull request, tell the git agent to open the draft pull request.
+- If the Feature branch does not exist, do step 2 for the Feature: `<number>` is the Feature, and `<start>` and `<base>` are `main`. Then come back here: do not go to step 4 for the Feature.
+- If the branch exists without a pull request, do step 2 too: the script opens the draft pull request.
 
 The body of the pull request has `Closes #<number>` for the Feature only. It lists the Tasks without a closing keyword, also a Task that was added later: GitHub moves each issue of a `Closes` line to "In progress".
 
@@ -292,6 +309,8 @@ An approval merges a Task, also when it has comments. Read the reviews and the i
 
 ### Do the Tasks
 
+A session does the steps 2 to 7 for one Task only. The next Task gets a new session, so that the context stays small.
+
 Take the open sub-issues of type Task or Bug one at a time, in the order of the plan. This is also their order in the Feature. Read each one with the commands of step 1 and of "Read the conversation", with its number. For each one:
 
 - **Its pull request is merged**: the Task is done only when the Feature branch has its code. If its base was not the Feature branch (a merge by hand in a stack), check this with `git merge-base --is-ancestor <headRefOid> origin/<feature branch>`. If the code is not there, leave the issue open, take the next one, and report it at the end. Else close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
@@ -300,17 +319,21 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 - **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), it has no code of a rejected Task (see "Remove the code of a rejected Task"), and it has no failed merge (see "Failed merge"), take the next one.
 - **No branch exists**: do steps 2, 4, 5, 6, and 7.
 
-Before you do these steps for a Task, look at the pull request of the Feature. If it is ready, the Task was added later: tell the git agent to make it a draft again with `gh pr ready <pr> --undo`, where `<pr>` is the pull request of the Feature. A ready pull request can be merged without the Task. "Finish the Feature" makes it ready again.
+Before you do these steps for a Task, look at the pull request of the Feature. If it is ready, the Task was added later: make it a draft again with `gh pr ready <pr> --undo`, where `<pr>` is the pull request of the Feature. A ready pull request can be merged without the Task. "Finish the Feature" makes it ready again.
 
 `<start>` is the Feature branch, with one exception: if the Task needs the code of an earlier Task whose pull request is not merged yet, `<start>` is the branch of that Task. If there is more than one, start from the last one, and merge the others into the new branch. `<base>` is always the same branch as `<start>`, so that "Files changed" shows only this Task. When `<base>` is the branch of a Task, the pull request is stacked: its body says which pull request to merge first, and that a merge by hand must wait until the base is the Feature branch.
 
-When step 7 is done for a Task, start the next Task immediately, in the same session. Start a new implementer and new reviewers for each Task. Give them the path of the plan in the worktree, and the end comments of the Tasks that it depends on.
+Give the agents the path of the plan in the worktree, and the end comments of the Tasks that this one depends on.
+
+When step 7 is done for the Task, or when it stopped at "Questions", do not start the next one. If the session has to do the whole Feature, and another Task has work that can start now, run `.claude/skills/do/next.sh <feature>`. In a background session, it puts the Feature back in the queue. In a terminal, it prints the command for the user. Then do "Finish the Feature".
+
+Run `next.sh` only after work on a Task. If no Task has work that can start, do not run it: the sessions would start again for ever.
 
 A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pull request is merged and the Feature branch has its code. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
 
 ### Update a Task branch
 
-A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` and `<base>` become the Feature branch. If the base of the pull request of the Task is not the Feature branch yet, tell the git agent to set it, also when the branch needs no update: `gh pr edit <pr> --base <feature branch>`. A hook does this too, but it waits while a session runs.
+A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` and `<base>` become the Feature branch. If the base of the pull request of the Task is not the Feature branch yet, set it, also when the branch needs no update: `gh pr edit <pr> --base <feature branch>`. A hook does this too, but it waits while a session runs.
 
 Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. A Task is merged with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it, except in "Remove the code of a rejected Task".
 
@@ -329,7 +352,7 @@ Else, remove the code with a rebase. Do this for the Tasks in the order in which
 1. Push the commits that are not on GitHub. Write down the last commit of the Task branch, `<old commit>`: the Tasks that started from this branch need it.
 2. `<new start>` is the Feature branch. If the Task also needs an earlier Task that is open, `<new start>` is the branch of that Task, after its own rebase. `<old start>` is the rejected commit, or the `<old commit>` of that earlier Task if this Task started from it.
 3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase --onto origin/<new start> <old start>`, to solve the conflicts, and to build. The two lists of commits must then share no commit.
-4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. Then tell it to set the base of the pull request: `gh pr edit <pr> --base <new start>`.
+4. Push: `git -C <worktree> push --force-with-lease origin <branch>`. Then set the base of the pull request: `gh pr edit <pr> --base <new start>`.
 5. Do steps 5 to 7 of the procedure. The body of the pull request no longer names the rejected pull request. The end comment says which code was removed, and that the pull request needs a new approval.
 
 ### Finish the Feature
@@ -340,7 +363,7 @@ If some pull requests of Tasks are still open, or some Tasks have no pull reques
 
 If all are done, or closed because the user rejected them, the Feature is done. Finish its pull request:
 
-1. Tell the git agent to make the worktree of the Feature branch if its folder does not exist, and to run `git -C <worktree> pull --ff-only`. This gets the merged Tasks.
+1. Run `start.sh` for the Feature, as in step 2. This gets the merged Tasks.
 2. If the pull request is ready, and it has no new input, no conflict with `main`, and no failed merge, set the status of the Feature to "In review" (see "Issue status"), and end the session. A Task that was added later sets it to "In progress".
 3. Start an implementer (step 4). Tell it to build the Feature branch, and to address the new input. If there is a conflict with `main`, do "Conflicts with main".
 4. If the implementer changed code, do steps 5 and 6 for its changes.
@@ -357,7 +380,7 @@ Fix the conflict with a rebase, never with a merge of `main`:
 1. For a Feature, make sure that no Task pull request is open. A rebase of the Feature branch breaks the Task branches that start from it. If one is open, wait for "Finish the Feature" in a later session.
 2. Push the commits that are not on GitHub.
 3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase origin/main`, to solve the conflicts, and to build.
-4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. A forced push is permitted only here and in "Remove the code of a rejected Task".
+4. Push: `git -C <worktree> push --force-with-lease origin <branch>`. A forced push is permitted only here and in "Remove the code of a rejected Task".
 5. If the conflicts needed more than a mechanical fix, do steps 5 and 6 again.
 
 ## Failed merge
@@ -396,25 +419,25 @@ Write facts that the diff does not show. Omit a line that has nothing to say.
 
 When an agent finds a bug that is out of scope (see "Scope" in `CLAUDE.md`), create a Bug issue for it immediately, so that it is not lost if the session stops. Create one issue for each bug, and never put it in the current pull request.
 
-Tell the git agent to do these steps:
+Do these steps:
 
-1. Look for an open issue about the same bug: `gh issue list --state open --search "<words>" --json number,title,author --jq '.[] | select(.author.login | IN("charlesfleche", "charlesfleche-bot")) | {number, title}'`. If one exists, do not create another one. Report its number.
+1. Look for an open issue about the same bug: `gh issue list --state open --search "<words>" --json number,title,author --jq '.[] | select(.author.login | IN("charlesfleche", "charlesfleche-bot")) | {number, title}'`. If one exists, do not create another one. Use its number.
 2. Create the issue. It stays in the backlog, which is the default status of a new issue. It has no parent, so that it does not become part of the Feature. The body gives the file, the line, the problem, and the pull request where it was found:
    `gh api graphql -F query=@.claude/skills/do/create-issue.graphql -f title=<title> -f type=IT_kwDOACccGs4Cj7YE -F body=@- <<'EOF' ... EOF`
-3. Report the number of the issue. The body of the pull request lists it.
+3. List the number of the issue in the body of the pull request.
 
 ## Questions
 
 Do this when the work needs the user's input. Collect all the questions about the issue first, then post them together.
 
-Start the git agent, and tell it to do these steps:
+Do these steps:
 
 1. Push the branch, so that the user can see the current work.
 2. Post one comment for each question with `gh pr comment <pr> --body-file -`. Each comment starts with `<!-- claude:question -->`. It gives the context, the question, and the options with a recommendation.
 3. Add the label `question`: `gh pr edit <pr> --add-label question`.
 4. Post the end comment (see "Handoff"). It says that the work waits for the answers.
 
-Then end the session immediately. In a Feature, continue with the Tasks that do not depend on this one, and end the session after them.
+Then end the session immediately. In a Feature, the Tasks that do not depend on this one get a new session (see "Do the Tasks").
 
 ## Errors
 

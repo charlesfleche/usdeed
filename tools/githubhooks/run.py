@@ -287,15 +287,26 @@ def remove_worktree(number, clone, queue):
             print(f"#{number}: removed {path}")
 
 
+def needs_plan(number):
+    """Whether the issue is a Feature without a pull request: /do then plans it."""
+    if gh("api", f"repos/{REPO}/issues/{number}", "--jq", ".type.name").strip() != "Feature":
+        return False
+    branches = (re.fullmatch(FEATURE_BRANCH, p["headRefName"])
+                for p in own_pulls("all", "headRefName"))
+    return not any(m and m[1] == number for m in branches)
+
+
 def session(number, clone):
     check_token()
+    # The orchestrator follows a procedure. The planning needs the best model.
+    model = "opus" if needs_plan(number) else "sonnet"
     # Fast-forward the current branch of the clone, usually main.
     subprocess.run(["git", "-C", clone, "pull", "--ff-only"], check=True, timeout=300)
     session_id = str(uuid.uuid4())
-    print(f"#{number}: start session {session_id}", flush=True)
+    print(f"#{number}: start session {session_id} with {model}", flush=True)
     subprocess.run(
         ["claude", "-p", f"/do {number}", "--permission-mode", "auto",
-         "--session-id", session_id],
+         "--session-id", session_id, "--model", model],
         cwd=clone, stdin=subprocess.DEVNULL, check=True, timeout=SESSION_TIMEOUT,
     )
 
