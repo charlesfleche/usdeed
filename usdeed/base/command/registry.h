@@ -2,6 +2,7 @@
 
 #include "usdeed/base/command/base.h"
 
+#include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
@@ -56,7 +57,9 @@ template <std::derived_from<CommandBase> CommandType>
 CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
   const auto &type = PXR_NS::TfType::Find<CommandType>();
   auto factory = type.template GetFactory<CommandFactory<CommandType>>();
-  // TF_AXIOM(factory);
+  // TF_AXIOM uses unqualified pxr names.
+  PXR_NAMESPACE_USING_DIRECTIVE
+  TF_AXIOM(factory);
   return factory->CreateNewTypedCommand();
 }
 
