@@ -27,8 +27,9 @@
 #include <imgui.h>
 #include <imgui_te_context.h>
 #include <imgui_te_engine.h>
+#include <imgui_te_exporters.h>
 
-#include <iostream>
+#include <cstdlib>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -156,13 +157,10 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
 // NOLINTEND(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
 
-// Runs the tests, then makes the app exit, with the status 1 if one failed.
+// Runs the tests, then makes the app exit, with an error if one failed.
 class UITestSystem final : public System {
 public:
-  UITestSystem() {
-    // Until all the tests pass, also if the window closes before the end.
-    SystemRegistry::GetInstance().SetExitCode(1);
-  }
+  UITestSystem() = default;
   ~UITestSystem() override;
 
   void Run(Context &ctx) override;
@@ -176,6 +174,7 @@ private:
   void Finish();
 
   ImGuiTestEngine *_engine = nullptr;
+  bool _passed = false;
 };
 
 UITestSystem::~UITestSystem() {
@@ -185,6 +184,13 @@ UITestSystem::~UITestSystem() {
     // context goes first, the engine ends the test without frames: it fails.
     ImGuiTestEngine_AbortCurrentTest(_engine);
     ImGuiTestEngine_DestroyContext(_engine);
+  }
+  // RunSystems returns 0: exit here to fail the app, also if the window closed
+  // before the end of the tests.
+  if (!_passed) {
+    // Only the main thread calls exit().
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
+    exit(EXIT_FAILURE);
   }
 }
 
@@ -219,24 +225,12 @@ void UITestSystem::Start() {
 }
 
 void UITestSystem::Finish() {
-  ImVector<ImGuiTest *> tests;
-  ImGuiTestEngine_GetTestList(_engine, &tests);
-  int failed = 0;
-  for (const auto *test : tests) {
-    if (test->Output.Status != ImGuiTestStatus_Success) {
-      std::cout << "UI test FAILED: " << test->Category << '/' << test->Name
-                << '\n';
-      ++failed;
-    }
-  }
-  std::cout << "UI tests: " << tests.Size << " run, " << failed << " failed"
-            << '\n';
-
-  auto &registry = SystemRegistry::GetInstance();
-  if (failed == 0 && !tests.empty()) {
-    registry.SetExitCode(0);
-  }
-  registry.RequestExit();
+  ImGuiTestEngine_PrintResultSummary(_engine);
+  ImGuiTestEngineResultSummary summary;
+  ImGuiTestEngine_GetResultSummary(_engine, &summary);
+  _passed =
+      summary.CountTested > 0 && summary.CountSuccess == summary.CountTested;
+  SystemRegistry::GetInstance().RequestExit();
 }
 
 } // namespace

@@ -157,7 +157,7 @@ ctest --test-dir build/gcc --output-on-failure
 
 The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`).
 
-`tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. A test of the app stops after 180 seconds, and `testApp.start.valgrind` after 300.
+`tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. `testApp.start` and `testApp.ui` stop after 180 seconds, and `testApp.start.valgrind` after 300.
 
 ### UI tests
 
@@ -171,18 +171,9 @@ cmake --build build/asan -j$(nproc)
 ctest --test-dir build/asan -R testApp.ui --output-on-failure
 ```
 
-The app runs the UI tests, then exits, only if the environment variable `USDEED_UI_TESTS` is `1`. A failed check prints the file, the line, and the expression, and the run ends with a line `UI test FAILED: <category>/<name>` for each failed test.
+The app runs the UI tests, then exits, only if the environment variable `USDEED_UI_TESTS` is `1`. A failed check prints the file, the line, and the expression, and the run ends with the list of the failed tests, after the line `Failing tests:`.
 
-To add a test, register it in `RegisterTests`:
-
-```cpp
-test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
-test->TestFunc = [](ImGuiTestContext *ctx) {
-  const auto before = CylinderPaths().size();
-  ctx->ItemClick("//Actions/Add cylinders");
-  IM_CHECK_GT(CylinderPaths().size(), before);
-};
-```
+To add a test, register it in `RegisterTests`, as the tests there.
 
 - The tests run in the order of their registration, in one app: a test sees the stage and the commands of the tests before it. Make it independent of them.
 - Plain text of a panel has no item that the engine can find. Read it with `FrameText(ctx)`, which returns the text of all the panels.

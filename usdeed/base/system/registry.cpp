@@ -50,12 +50,10 @@ int SystemRegistry::RunSystems() {
   // This registry is never destroyed: destroy the systems here, so that their
   // destructors run.
   systems.clear();
-  return _exitCode;
+  return 0;
 }
 
 void SystemRegistry::RequestExit() { _running = false; }
-
-void SystemRegistry::SetExitCode(int code) { _exitCode = code; }
 
 void SystemRegistry::AddSystem(std::unique_ptr<System> &&system) {
   systems.push_back(std::move(system));
