@@ -45,6 +45,10 @@ include(${USD_ROOT}/pxrConfig.cmake)
 find_package(glfw3 3.4 REQUIRED)
 find_package(OpenGL REQUIRED)
 
+# Dear ImGui Test Engine has its own license, which is not an OSI license: the
+# normal build must not download, compile, or link it.
+option(ED_UI_TESTS "Build the UI tests, with Dear ImGui Test Engine" OFF)
+
 add_subdirectory(extern)
 
 # After extern: the third-party code compiles without these warnings.

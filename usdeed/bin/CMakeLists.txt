@@ -25,6 +25,17 @@ if (UNIX AND NOT APPLE)
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh ${mode}
         $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
   endforeach ()
+  set(app_tests testApp.start testApp.noDisplay testApp.noEGL)
+  # The tests that wait for the app to draw.
+  set(start_tests testApp.start)
+  # The UI tests (usdeed/core/testenv/uiTests.cpp), in one start of the app.
+  if (ED_UI_TESTS)
+    add_test(NAME testApp.ui
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh ui
+        $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
+    list(APPEND app_tests testApp.ui)
+    list(APPEND start_tests testApp.ui)
+  endif ()
   add_test(NAME testApp.start.valgrind CONFIGURATIONS valgrind
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh start
       ${ED_VALGRIND}
@@ -34,16 +45,20 @@ if (UNIX AND NOT APPLE)
       # glfwTerminate unloads the drivers: keep their names for the suppressions.
       --keep-debuginfo=yes --num-callers=30
       $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
-  set_tests_properties(testApp.start testApp.noDisplay testApp.noEGL
-    testApp.start.valgrind PROPERTIES
+  set_tests_properties(${app_tests} testApp.start.valgrind PROPERTIES
     TIMEOUT 60
     ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
+  # OFFSCREEN_TIMEOUT: with ASan and under the load of tools/check.sh, a start
+  # comes close to the 30 s of the script, or takes more.
+  set_tests_properties(${start_tests} PROPERTIES TIMEOUT 180)
+  set_property(TEST ${start_tests} APPEND PROPERTY
+    ENVIRONMENT "OFFSCREEN_TIMEOUT=150")
   # Only the `asan` build reads ASAN_OPTIONS.
   # exitcode: an error of ASan or UBSan must not exit with 1, the status that
   # noDisplay and noEGL expect.
   # fast_unwind_on_malloc: the default stacks stop in the drivers that
   # glfwTerminate unloads, before a name that tools/lsan.supp can use.
-  set_property(TEST testApp.start testApp.noDisplay testApp.noEGL APPEND PROPERTY
+  set_property(TEST ${app_tests} APPEND PROPERTY
     ENVIRONMENT "ASAN_OPTIONS=exitcode=99:fast_unwind_on_malloc=0")
   set_tests_properties(testApp.start.valgrind PROPERTIES
     LABELS valgrind

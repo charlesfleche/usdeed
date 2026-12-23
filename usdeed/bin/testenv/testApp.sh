@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the app with tools/offscreen.sh.
 #
-#   testApp.sh start|noDisplay|noEGL <command> [argument...]
+#   testApp.sh start|ui|noDisplay|noEGL <command> [argument...]
 
 mode=$1
 shift
@@ -21,6 +21,10 @@ case $mode in
 start)
   # offscreen.sh succeeds only with an image that is not empty.
   "$offscreen" "$dir/image.png" "$@"
+  ;;
+ui)
+  # The UI tests of the app: it exits by itself, with an error if one failed.
+  USDEED_UI_TESTS=1 OFFSCREEN_WAIT=1 "$offscreen" "$dir/image.png" "$@"
   ;;
 noDisplay)
   OFFSCREEN_NO_DISPLAY=1 expect_error "$@"

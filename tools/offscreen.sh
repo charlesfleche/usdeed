@@ -11,6 +11,8 @@
 # The exit status is the one of the command, or 125 if this script fails.
 #
 # OFFSCREEN_TIMEOUT: seconds for the image and the exit of the app (default 30).
+# OFFSCREEN_WAIT: if not empty, save no image and do not close the window: wait
+# for the app to exit by itself.
 # OFFSCREEN_NO_DISPLAY: if not empty, the command gets no display, and no image
 # is saved.
 #
@@ -99,7 +101,7 @@ fi
 ) &
 app_pid=$!
 
-if [[ -z $OFFSCREEN_NO_DISPLAY ]]; then
+if [[ -z $OFFSCREEN_NO_DISPLAY && -z $OFFSCREEN_WAIT ]]; then
   # The image is ready when it has the text of the panels (many colors), and two
   # captures in a row are the same.
   while kill -0 "$app_pid" 2>/dev/null; do
@@ -130,7 +132,7 @@ status=$?
 app_pid=
 
 # An app that exits by itself before the image is an error.
-if [[ -z $OFFSCREEN_NO_DISPLAY && -z $closed && $status == 0 ]]; then
+if [[ -z $OFFSCREEN_NO_DISPLAY$OFFSCREEN_WAIT && -z $closed && $status == 0 ]]; then
   fail "the app exited before the image"
 fi
 exit "$status"

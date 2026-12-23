@@ -157,7 +157,28 @@ ctest --test-dir build/gcc --output-on-failure
 
 The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`).
 
-`tools/check.sh` runs them with both compilers, with ASan and UBSan, and in valgrind. A test stops after 60 seconds.
+`tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. `testApp.start` and `testApp.ui` stop after 180 seconds, and `testApp.start.valgrind` after 300.
+
+### UI tests
+
+The UI tests click in the panels of the app, and check the state of the editor: the stage, the selection, the command stack. They do not check pixels. They use Dear ImGui Test Engine, whose license is not an OSI license: only the CMake option `ED_UI_TESTS` downloads and builds it. The presets `clang` and `asan` turn it on. The `gcc` preset is the normal build.
+
+The tests are in `usdeed/core/testenv/uiTests.cpp`, compiled into `usdeedCore`. One ctest test, `testApp.ui`, runs them all in one start of the app (not in valgrind):
+
+```sh
+cmake --preset asan
+cmake --build build/asan -j$(nproc)
+ctest --test-dir build/asan -R testApp.ui --output-on-failure
+```
+
+The app runs the UI tests, then exits, only if the environment variable `USDEED_UI_TESTS` is `1`. A failed check prints the file, the line, and the expression, and the run ends with the list of the failed tests, after the line `Failing tests:`.
+
+To add a test, register it in `RegisterTests`, as the tests there.
+
+- The tests run in the order of their registration, in one app: a test sees the stage and the commands of the tests before it. Make it independent of them.
+- Plain text of a panel has no item that the engine can find. Read it with `FrameText(ctx)`, which returns the text of all the panels.
+- The engine sends its events to ImGui, not to GLFW: it cannot test the Escape key, which is a GLFW callback in `ui.cpp`.
+- All the frames of a test are drawn. If a new test makes OpenUSD keep new blocks, ASan reports them: see "ASan and UBSan".
 
 ### ASan and UBSan
 
