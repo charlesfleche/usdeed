@@ -13,7 +13,10 @@
     {
       "name": "gcc",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" }
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "ED_TEST_SYMBOLS": "ON"
+      }
     },
     {
       "name": "clang",

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/command/base.h"
 
 #include <pxr/base/tf/registryManager.h>
@@ -15,10 +16,11 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandRegistry {
 public:
-  static CommandRegistry &GetInstance();
+  ED_BASE_API static CommandRegistry &GetInstance();
 
-  static void GetAllCommandTypes(std::set<PXR_NS::TfType> &types);
-  [[nodiscard]] static std::string GetCommandLabel(const PXR_NS::TfType &type);
+  ED_BASE_API static void GetAllCommandTypes(std::set<PXR_NS::TfType> &types);
+  [[nodiscard]] ED_BASE_API static std::string
+  GetCommandLabel(const PXR_NS::TfType &type);
 
 private:
   friend class PXR_NS::TfSingleton<CommandRegistry>;
@@ -29,7 +31,7 @@ private:
   ~CommandRegistry() = default;
 };
 
-class CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using CommandPtr = std::unique_ptr<CommandBase>;
 
@@ -49,7 +51,8 @@ public:
   }
 };
 
-CommandFactoryBase::CommandPtr CreateNewCommand(const PXR_NS::TfType &type);
+ED_BASE_API CommandFactoryBase::CommandPtr
+CreateNewCommand(const PXR_NS::TfType &type);
 
 template <std::derived_from<CommandBase> CommandType>
 CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {

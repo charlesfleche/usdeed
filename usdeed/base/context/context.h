@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
 #include "usdeed/base/context/stateregistry.h"
 
@@ -15,10 +16,10 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Context {
 public:
-  Context();
+  ED_BASE_API Context();
   ~Context() = default;
 
-  [[nodiscard]] uint64_t GetId() const;
+  [[nodiscard]] ED_BASE_API uint64_t GetId() const;
 
   template <std::derived_from<ContextStateBase> ContextStateType>
   ContextStateType &Get() {
