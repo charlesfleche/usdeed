@@ -4,6 +4,7 @@
 #include <usdeed/base/context/state.h>
 
 #include <pxr/base/gf/vec2i.h>
+#include <pxr/pxr.h>
 
 ED_NAMESPACE_OPEN_SCOPE
 

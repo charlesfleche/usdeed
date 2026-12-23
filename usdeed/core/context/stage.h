@@ -4,9 +4,9 @@
 #include <pxr/pxr.h>
 #include <usdeed/base/context/state.h>
 
-#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/declareHandles.h>
 #include <pxr/usd/usd/collectionAPI.h>
-#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/common.h>
 
 ED_NAMESPACE_OPEN_SCOPE
 

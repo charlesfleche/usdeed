@@ -2,9 +2,11 @@
 
 #include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
+#include "usdeed/ed.h"
 
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <memory>

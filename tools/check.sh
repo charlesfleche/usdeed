@@ -2,28 +2,38 @@
 # Run all the checks, in parallel. When they pass, record the tested commit.
 
 # To add a check: write a check_<name> function, and add <name> to the list.
-checks=(gcc clang format tidy cppcheck)
+checks=(gcc clang asan format tidy cppcheck)
 
 set -o pipefail
 
 build() { cmake --build "build/$1" -j "$(nproc)"; }
 
+# Arguments: the build folder, then more options of ctest.
 run_tests() {
-  ctest --test-dir "build/$1" -j "$(nproc)" --output-on-failure --no-tests=error
+  ctest --test-dir "build/$1" -j "$(nproc)" --output-on-failure --no-tests=error \
+    "${@:2}"
 }
 
-check_gcc() { cmake -S . --preset gcc && build gcc && run_tests gcc; }
+# `-C valgrind` adds the runs in valgrind to the tests. The "possibly lost"
+# blocks do not fail a test: the notes show them after a pass.
+check_gcc() {
+  cmake -S . --preset gcc && build gcc && run_tests gcc -C valgrind &&
+    awk '/ are possibly lost in /{p=1} p; /^==[0-9]+== $/{p=0}' \
+      build/gcc/Testing/Temporary/LastTest.log >"$logs/gcc.notes"
+}
 
 # Configured before the checks start: tidy and cppcheck read this folder too.
 check_clang() { build clang && run_tests clang; }
 
+check_asan() { cmake -S . --preset asan && build asan && run_tests asan; }
+
+# The C++ files that the format check and clang-tidy check.
+sources=('*.h' '*.cpp' ':!usdeed/scratch')
+
 check_format() {
-  git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |
+  git ls-files -z -- "${sources[@]}" |
     xargs -0 -r clang-format --dry-run --Werror
 }
-
-# The .cpp files of the folders that clang-tidy checks.
-tidy_sources=('usdeed/base/*.cpp' 'usdeed/bin/*.cpp' 'usdeed/core/*.cpp')
 
 # The commit that the change starts from: the last one that passed all the
 # checks in this build folder, else the merge base with origin/main.
@@ -37,15 +47,31 @@ change_base() {
   fi
 }
 
-# The .cpp files that the change affects: the changed ones, and those that
-# include a changed header, directly or not. All of them if there is no base,
-# or if the change is about how the files are checked or compiled. A .cpp that
-# is not in the CMake build is affected only when it changes itself.
-affected_sources() {
+# A compilation database for the headers given in $1, one on each line: CMake
+# has none. Each one gets the command of a .cpp of usdeed/core, which has the
+# include folders of all the libraries.
+header_commands() {
+  local command header sep='['
+  command=$(sed -n "s|^ *\"command\": \"\(.*\) -o [^ ]* -c $PWD/usdeed/core/[^ ]*\",\$|\1|p" \
+    build/clang/compile_commands.json | head -n 1)
+  [[ -n $command ]] || return 1
+  while read -r header; do
+    printf '%s{"directory": "%s", "file": "%s",\n "command": "%s -x c++ -o %s.o -c %s"}' \
+      "$sep" "$PWD" "$PWD/$header" "$command" "$header" "$PWD/$header"
+    sep=,
+  done <<<"$1"
+  echo ']'
+}
+
+# The files that the change affects: the changed ones, and those that include a
+# changed header, directly or not. All of them if there is no base, or if the
+# change is about how the files are checked or compiled. A .cpp that is not in
+# the CMake build is affected only when it changes itself.
+affected_files() {
   local base changed all scan deps headers file
   # quotePath: else git quotes a name that is not ASCII, and it is skipped.
   local git=(git -c core.quotePath=false)
-  all=$("${git[@]}" ls-files --cached --others --exclude-standard -- "${tidy_sources[@]}") ||
+  all=$("${git[@]}" ls-files --cached --others --exclude-standard -- "${sources[@]}") ||
     return 1
   if base=$(change_base); then
     changed=$("${git[@]}" diff --name-only --no-renames "$base" &&
@@ -58,9 +84,12 @@ affected_sources() {
 
   # The clang-scan-deps of the same LLVM install as clang-tidy.
   scan=$(dirname "$(readlink -f "$(command -v clang-tidy)")")/clang-scan-deps
-  # One line for each .cpp of the build: the object, the .cpp, all its headers.
-  deps=$("$scan" -compilation-database build/clang/compile_commands.json |
-    sed -e ':a;/\\$/{N;s/\\\n//;ba}') || return 1
+  header_commands "$(grep '\.h$' <<<"$all")" >"$logs/headers.json" || return 1
+  # One line for each .cpp of the build, and for each header: the object, the
+  # file, all its headers.
+  deps=$(for db in build/clang/compile_commands.json "$logs/headers.json"; do
+    "$scan" -compilation-database "$db" || exit 1
+  done | sed -e ':a;/\\$/{N;s/\\\n//;ba}') || return 1
   headers=$(grep '\.h$' <<<"$changed" | sed "s|^|$PWD/|")
   [[ -z $headers ]] ||
     changed+=$'\n'$(grep -F "$headers" <<<"$deps" | awk '{print $2}' | sed "s|^$PWD/||")
@@ -72,9 +101,11 @@ affected_sources() {
   done <<<"$all"
 }
 
+# clang-tidy runs on each header too: misc-include-cleaner checks only the
+# includes of the file that it runs on.
 check_tidy() {
   local files
-  files=$(affected_sources) || return 1
+  files=$(affected_files) || return 1
   [[ -n $files ]] || return 0
   echo "$files"
   # --config-file: see .clang-tidy.
@@ -140,6 +171,7 @@ for i in "${!checks[@]}"; do
   check=${checks[i]}
   if wait "${pids[i]}"; then
     echo "check.sh: $check passed"
+    [[ ! -s $logs/$check.notes ]] || cat "$logs/$check.notes"
   else
     echo "check.sh: $check FAILED. Its output:"
     cat "$logs/$check"

@@ -4,6 +4,7 @@
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <memory>

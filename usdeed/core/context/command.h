@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/state.h>
 

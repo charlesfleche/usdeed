@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/system/system.h>
 
 struct GLFWwindow;

@@ -1,0 +1,27 @@
+# The leaks that the `asan` build ignores. A line hides each leak that has this
+# name anywhere in its stack. Name a function, not a library: OpenUSD calls our
+# code when it loads a plugin. The default stacks stop at the first OpenUSD
+# function without frame pointers, so that is the name that a line can use.
+
+# OpenUSD keeps the tables of TfRegistryManager until the process ends.
+leak:Tf_RegistryManagerImpl::_RegistryValue*::reserve
+
+# OpenUSD keeps the error text of each thread until the process ends
+# (testCommandStack posts an error). The stacks stop at generic names, so these
+# two lines also hide the characters of a leaked TfStringPrintf result, and the
+# array of a leaked std::vector<std::string>. A leaked block of ours that owns
+# them is still reported.
+leak:ArchVStringPrintf
+leak:std::vector<std::__cxx11::basic_string<*>*>::_M_realloc_append<std::__cxx11::basic_string<
+
+# OpenUSD also keeps a string that AddRegistryFunction of TfRegistryManager
+# makes. Its stack stops in libstdc++, before that name: our binaries hide their
+# symbols, so OpenUSD does not call their copy of std::string, which has frame
+# pointers. This line hides only the characters of a leaked string.
+leak:std::__cxx11::basic_string<*>::_M_mutate
+
+# testPlugin edits a stage and loads a plugin. OpenUSD keeps the identities of
+# the specs, a change list, and the data of its trace collector.
+leak:Sdf_IdentityRegistry::Identify
+leak:Sdf_ChangeManager::_GetListFor
+leak:TraceCollector::_PerThreadData::GetCollectionData
