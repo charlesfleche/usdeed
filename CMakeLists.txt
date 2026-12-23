@@ -87,4 +87,19 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     )
 endif ()
 
+enable_testing()
+
+# Adds the test `name`: the program of testenv/<name>.cpp, linked to `library`.
+function(ed_add_test name library)
+  add_executable(${name} testenv/${name}.cpp)
+  target_link_libraries(${name} PRIVATE ${library})
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES
+    # A hang fails soon. ctest waits 25 minutes by default.
+    TIMEOUT 60
+    # For the coverage of Clang: one file for each test, replaced at each run.
+    ENVIRONMENT "LLVM_PROFILE_FILE=${CMAKE_BINARY_DIR}/profraw/${name}.profraw"
+  )
+endfunction()
+
 add_subdirectory(usdeed)
