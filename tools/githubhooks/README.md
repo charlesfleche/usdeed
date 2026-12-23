@@ -17,11 +17,13 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 
 | File | What `run.py` does |
 |---|---|
-| `<issue>` | It starts `/do <issue>`. |
+| `<issue>` | It starts `/do <issue>`, with Opus for a Feature that needs a plan, else with Sonnet. |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
 | `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. For a pull request of a Task, it also queues the approvals that waited for it. After a merge, it first changes the base of the pull requests that are stacked on it (see "Stacked pull requests"). |
 
 An approval waits in the queue behind the session that runs.
+
+A session of a Feature does one Task. If more Tasks can start, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first.
 
 ## Reviews
 

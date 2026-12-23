@@ -86,7 +86,7 @@ Give the user the links of the pull request and of the Tasks. The session is the
 
 Nobody answers in the terminal: never wait for an answer. The rules of `SKILL.md` about comment markers and errors apply. No pull request exists yet, so all the comments go on the Feature issue.
 
-At step 1, if you are not an Opus model, do "Errors" in `SKILL.md`: the user must set the model of the background sessions to Opus.
+At step 1, if you are not an Opus model, do "Errors" in `SKILL.md`: `needs_plan()` in `tools/githubhooks/run.py` chose the wrong model.
 
 Steps 3 and 4 happen in comments. Use the method of the grilling skill, but post each round as one comment with `gh issue comment <feature> --body-file -`, and end the session. The first line of the comment is `<!-- claude:question <id> ... -->`, with the ids of the new input that this session handled. The next session has no memory of this one, so the comment gives:
 

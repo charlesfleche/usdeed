@@ -21,13 +21,13 @@ The session writes the plan in `docs/plans/PLAN-<feature>-<short_description>.md
 
 ### Implementation
 
-The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). For a Task or a Bug, it does this issue. For a Feature with Tasks, it does all the open Tasks, in the order of the plan. It does not wait for the review of a Task before it starts the next one.
+The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). For a Task or a Bug, it does this issue. For a Feature with Tasks, it does the open Tasks in the order of the plan, one Task in each session. A background session puts the Feature back in the queue for the next Task. It does not wait for the review of a Task.
 
 Each pull request implements one Task or one Bug. The pull request of a Feature is a draft from the start, so that the maintainer can comment on it. It becomes ready when all its Tasks are merged into the Feature branch.
 
 ### Models
 
-Opus does the planning and the code reviews. Sonnet writes the code.
+Opus does the planning and the reviews. Sonnet writes the code. In a background session, Sonnet also directs the work of `/do`: `run.py` chooses the model. In a terminal, it is the model of the session.
 
 ### Scope
 
