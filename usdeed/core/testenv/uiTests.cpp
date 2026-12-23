@@ -8,6 +8,7 @@
 
 #include "usdeed/ed.h"
 #include <usdeed/base/command/base.h>
+#include <usdeed/base/command/registry.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/manager.h>
@@ -17,6 +18,7 @@
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/registryManager.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
@@ -25,9 +27,12 @@
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
 #include <imgui.h>
+#include <imgui_impl_glfw.h>
 #include <imgui_te_context.h>
 #include <imgui_te_engine.h>
 #include <imgui_te_exporters.h>
+
+#include <GLFW/glfw3.h>
 
 #include <cstdlib>
 #include <memory>
@@ -93,8 +98,10 @@ void StartLogIfAsked(ImGuiTestContext *test) {
   return paths;
 }
 
+// Also registered, so that the "Commands" panel has a button.
 class TestCommand final : public CommandBase {
 public:
+  TestCommand() = default;
   explicit TestCommand(std::string text) { SetText(std::move(text)); }
   void Redo() override {}
   void Undo() override {}
@@ -152,6 +159,48 @@ void RegisterTests(ImGuiTestEngine *engine) {
     TF_WARN("A warning of the UI tests");
     const auto line = LineWith(FrameText(ctx), "A warning of the UI tests");
     IM_CHECK(line.find("Warning") != std::string::npos);
+  };
+
+  test = IM_REGISTER_TEST(engine, "diagnostic", "shows_error");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    TF_RUNTIME_ERROR("An error of the UI tests");
+    const auto line = LineWith(FrameText(ctx), "An error of the UI tests");
+    IM_CHECK(line.find("Error") != std::string::npos);
+  };
+
+  test = IM_REGISTER_TEST(engine, "commands", "has_a_button_for_each");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto item = "//Commands/" + CommandRegistry::GetCommandLabel(
+                                          TfType::Find<TestCommand>());
+    IM_CHECK(ctx->ItemExists(item.c_str()));
+    const auto &stack = CurrentContext().Get<CommandState>().GetCommandStack();
+    const auto before = stack.GetCommands().size();
+    // The button does nothing yet.
+    ctx->ItemClick(item.c_str());
+    IM_CHECK_EQ(stack.GetCommands().size(), before);
+  };
+
+  // The engine sends its events to ImGui only: call the GLFW callback of the
+  // app. Not through the one of ImGui: without a keyboard, as here, GLFW
+  // crashes when ImGui asks for the name of the key.
+  test = IM_REGISTER_TEST(engine, "window", "escape_closes");
+  test->TestFunc = [](ImGuiTestContext * /*ctx*/) {
+    auto *window =
+        static_cast<GLFWwindow *>(ImGui::GetMainViewport()->PlatformHandle);
+    ImGui_ImplGlfw_RestoreCallbacks(window);
+    const GLFWkeyfun onKey = glfwSetKeyCallback(window, nullptr);
+    glfwSetKeyCallback(window, onKey);
+    ImGui_ImplGlfw_InstallCallbacks(window);
+    IM_CHECK(onKey != nullptr);
+
+    onKey(window, GLFW_KEY_A, 0, GLFW_PRESS, 0);
+    IM_CHECK_EQ(glfwWindowShouldClose(window), GLFW_FALSE);
+
+    onKey(window, GLFW_KEY_ESCAPE, 0, GLFW_PRESS, 0);
+    const int closes = glfwWindowShouldClose(window);
+    // Before the next frame: the app must not exit here.
+    glfwSetWindowShouldClose(window, GLFW_FALSE);
+    IM_CHECK_EQ(closes, GLFW_TRUE);
   };
 }
 
@@ -236,6 +285,8 @@ void UITestSystem::Finish() {
 } // namespace
 
 ED_NAMESPACE_CLOSE_SCOPE
+
+REGISTER_COMMAND(ED_NS::TestCommand)
 
 PXR_NAMESPACE_OPEN_SCOPE
 

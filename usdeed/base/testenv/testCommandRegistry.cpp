@@ -30,6 +30,8 @@ int main() {
   // No plugin declares the type, so the label is the type name.
   const TfErrorMark mark;
   TF_AXIOM(ED_NS::CommandRegistry::GetCommandLabel(type) == "TestCommand");
+  TF_AXIOM(&ED_NS::CommandRegistry::GetInstance() ==
+           &ED_NS::CommandRegistry::GetInstance());
   TF_AXIOM(mark.IsClean());
 
   // Each call makes a new command.

@@ -12,14 +12,59 @@
 #include "usdeed/ed.h"
 
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/callContext.h>
+#include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/base/tf/error.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/status.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/base/tf/warning.h>
 #include <pxr/pxr.h>
 
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <iterator>
+#include <memory>
 #include <set>
+#include <sstream>
+#include <streambuf>
+#include <string>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
+
+namespace {
+
+// A fatal error aborts, and then the process writes no coverage. This delegate
+// comes after the one of the Diagnostic panel: it exits, with a success if that
+// one printed the error.
+class ExitOnFatalError final : public TfDiagnosticMgr::Delegate {
+public:
+  ExitOnFatalError() : _cerr(std::cerr.rdbuf(_log.rdbuf())) {}
+
+  void IssueError(const TfError & /*error*/) override {}
+  void IssueStatus(const TfStatus & /*status*/) override {}
+  void IssueWarning(const TfWarning & /*warning*/) override {}
+  void IssueFatalError(const TfCallContext & /*context*/,
+                       const std::string & /*msg*/) override {
+    std::cerr.rdbuf(_cerr);
+    const bool printed =
+        _log.str().find("Fatal: a fatal error of testPlugin") !=
+        std::string::npos;
+    // The test has one thread.
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
+    exit(printed ? EXIT_SUCCESS : EXIT_FAILURE);
+  }
+
+private:
+  std::ostringstream _log;
+  std::streambuf *_cerr;
+};
+
+} // namespace
 
 int main() {
   TF_AXIOM(
@@ -53,9 +98,21 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
+    auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
+    TF_AXIOM(factory);
+    TF_AXIOM(factory->CreateNewAction());
     ED_NS::ActionRegistry::GetInstance().GetAction(type).Execute(ctx);
   }
 
   TF_AXIOM(mark.IsClean());
-  return 0;
+
+  // Last: it ends the test.
+  std::vector<std::unique_ptr<ED_NS::PanelBase>> alive;
+  std::ranges::transform(
+      panels, std::back_inserter(alive), [](const TfType &type) {
+        return type.GetFactory<ED_NS::PanelFactoryBase>()->CreateNewPanel();
+      });
+  ExitOnFatalError exitOnFatalError;
+  TfDiagnosticMgr::GetInstance().AddDelegate(&exitOnFatalError);
+  TF_FATAL_ERROR("a fatal error of testPlugin");
 }
