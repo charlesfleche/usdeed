@@ -40,7 +40,6 @@ PROPERTIES
 target_include_directories(usdeedCore
   SYSTEM
   PRIVATE
-    ${IMGUI_SOURCE_DIR}
     ${PXR_INCLUDE_DIRS}
 )
 
