@@ -16,7 +16,7 @@ public:
   typedef StackType::difference_type IndexType;
 
   CommandStack() = default;
-  virtual ~CommandStack() = default;
+  ~CommandStack() = default;
 
   void PushCommand(CommandPtrType);
   void Redo();
