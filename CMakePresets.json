@@ -23,7 +23,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping"
+        "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping -fsanitize=fuzzer-no-link"
       }
     },
     {
@@ -31,7 +31,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined,fuzzer-no-link -fno-sanitize-recover=all -fno-omit-frame-pointer"
       }
     }
   ]
