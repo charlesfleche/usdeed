@@ -68,7 +68,7 @@ The build uses CMake and an OpenUSD install. Always build against the most recen
 
 GCC 14 and Clang 19 must both build all the code. In a Debug build, each compiler warning is an error (`-Werror`). The warnings of each compiler are in `CMakeLists.txt`.
 
-The presets `gcc` (the normal build), `clang` (with the coverage of LLVM), and `asan` (Clang with ASan and UBSan) of `CMakePresets.json` build in Debug, in `build/gcc`, `build/clang`, and `build/asan`. They take `USD_ROOT` from the environment, and need CMake 3.21:
+The presets `gcc` (the normal build), `clang` (with the coverage of LLVM), and `asan` (Clang with ASan and UBSan) of `CMakePresets.json` build in Debug, in `build/gcc`, `build/clang`, and `build/asan`. `clang` and `asan` also build the fuzzer (see "Fuzzing"). They take `USD_ROOT` from the environment, and need CMake 3.21:
 
 ```sh
 export USD_ROOT=<most recent OpenUSD install>
@@ -110,7 +110,7 @@ The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines giv
 
 ## Checks
 
-`tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests, the ASan and UBSan build and its tests, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+`tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests, the ASan and UBSan build with its tests and 30 s of fuzzing, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
 
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
 
@@ -174,6 +174,32 @@ LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/testContext
 The default stacks of a leak are fast, but stop early in OpenUSD. When a stack is too short to understand, add `ASAN_OPTIONS=fast_unwind_on_malloc=0` before one of these commands. It is some times slower.
 
 Add a line to the list only for a leak of a library, and write the reason above it. Name the function, not the library.
+
+### Fuzzing
+
+`usdeed/base/testenv/fuzzCommandStack.cpp` is a libFuzzer program. It runs random series of operations on a `CommandStack`, and compares the stack with a simple model after each one. In an input, one byte is one operation: `0` push, `1` push of an obsolete command, `2` undo, `3` redo, `4` the first command becomes obsolete in its next undo or redo (`9` the second, `>` the third).
+
+The saved inputs are in `fuzzCommandStack.inputs`, next to it. The test `fuzzCommandStack` of `ctest` runs them, in the `clang` and `asan` builds. `tools/check.sh` also runs 30 s of new inputs. It keeps them in `build/asan/fuzz/corpus`, and writes an input that fails in `build/asan/fuzz`.
+
+To start a longer run, here of one hour:
+
+```sh
+cmake --preset asan
+cmake --build build/asan -j$(nproc)
+mkdir -p build/asan/fuzz/corpus
+LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/fuzzCommandStack \
+  -max_total_time=3600 -max_len=256 -timeout=10 -artifact_prefix=build/asan/fuzz/ \
+  build/asan/fuzz/corpus usdeed/base/testenv/fuzzCommandStack.inputs
+```
+
+Each input that fails becomes a saved input. Make it smaller, and give it a name that says what it does:
+
+```sh
+LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/fuzzCommandStack \
+  -minimize_crash=1 -max_total_time=30 -artifact_prefix=build/asan/fuzz/ \
+  -exact_artifact_path=usdeed/base/testenv/fuzzCommandStack.inputs/<name> \
+  build/asan/fuzz/crash-<hash>
+```
 
 ### valgrind
 
