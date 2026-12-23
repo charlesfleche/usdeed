@@ -3,6 +3,8 @@
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
 
+#include <utility>
+
 PXR_NAMESPACE_OPEN_SCOPE
 TF_REGISTRY_FUNCTION(TfType) { TfType::Define<ED_NS::CommandBase>(); }
 PXR_NAMESPACE_CLOSE_SCOPE
@@ -13,7 +15,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 const std::string &CommandBase::GetText() const { return _text; }
 
-void CommandBase::SetText(std::string &&text) { _text = text; }
+void CommandBase::SetText(std::string &&text) { _text = std::move(text); }
 
 bool CommandBase::IsObsolete() const { return _obsolete; }
 
