@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
@@ -14,11 +15,11 @@ class ContextManager {
   using ContextPtr = std::unique_ptr<Context>;
 
 public:
-  static ContextManager &GetInstance();
+  ED_BASE_API static ContextManager &GetInstance();
 
-  Context &GetCurrentContext();
-  void SetNextContext(ContextPtr ctx);
-  void UpdateCurrentContextIfNeeded();
+  ED_BASE_API Context &GetCurrentContext();
+  ED_BASE_API void SetNextContext(ContextPtr ctx);
+  ED_BASE_API void UpdateCurrentContextIfNeeded();
 
 private:
   friend class PXR_NS::TfSingleton<ContextManager>;

@@ -27,6 +27,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
+namespace {
+
 enum UsdeedErrorCodes : std::uint8_t { GenericError };
 
 enum GlfwErrorCodes {
@@ -46,8 +48,6 @@ enum GlfwErrorCodes {
   GlfwFeatureUnimplemented = GLFW_FEATURE_UNIMPLEMENTED,
   GlfwPlatformUnavailable = GLFW_PLATFORM_UNAVAILABLE
 };
-
-namespace {
 
 void _GlfwErrorCallback(int error, const char *description) {
   TF_ERROR(static_cast<GlfwErrorCodes>(error), "%s", description);

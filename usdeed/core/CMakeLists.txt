@@ -52,3 +52,13 @@ PRIVATE
   usdImaging
   usdImagingGL
 )
+
+ed_check_exports(usdeedCore)
+
+# Loads usdeedCore as the app does, without a display.
+ed_add_test(testPlugin usdeed_base)
+add_dependencies(testPlugin usdeedCore)
+target_compile_definitions(testPlugin
+  PRIVATE
+    ED_CORE_PLUGINFO="$<TARGET_FILE_DIR:usdeedCore>/plugInfo.json"
+)

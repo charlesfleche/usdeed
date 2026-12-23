@@ -1,0 +1,16 @@
+/*
+ * The symbols that a library can export: those of the namespace ed. The export
+ * macros decide which of them it does export. The linker needs this list because
+ * the headers of libstdc++ give a default visibility to all of std, whatever the
+ * options of the compiler say.
+ *
+ * The patterns contain the name of the namespace: functions and data, and type
+ * information. Static locals of exported inline functions (_ZZN2ed*,
+ * _ZGVZN2ed*) and thunks (_ZTh*) need a pattern when they appear.
+ */
+{
+  global:
+    _ZN2ed*; _ZNK2ed*; _ZT?N2ed*;
+  local:
+    *;
+};

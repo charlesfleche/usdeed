@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/panel/base.h"
 
 #include "pxr/base/tf/registryManager.h"
@@ -10,7 +11,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   [[nodiscard]] virtual std::unique_ptr<PanelBase> CreateNewPanel() const = 0;
 };

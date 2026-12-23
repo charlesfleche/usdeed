@@ -1,11 +1,12 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/base/notice/base.h"
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ContextNotice : public BaseNotice {
+class ED_BASE_API ContextNotice : public BaseNotice {
 public:
   explicit ContextNotice(Context &ctx);
   ~ContextNotice() override = default;
