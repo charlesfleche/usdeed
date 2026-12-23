@@ -59,21 +59,14 @@ static std::string _GetImGuiIniPath() {
 
   // The XDG specification says to ignore relative paths.
   fs::path config = TfGetenv("XDG_CONFIG_HOME");
-  if (!config.is_absolute()) {
-    const fs::path home = TfGetenv("HOME");
-    if (!home.is_absolute())
-      return {};
-    config = home / ".config";
-  }
+  if (!config.is_absolute())
+    config = fs::path(TfGetenv("HOME")) / ".config";
+  if (!config.is_absolute())
+    return {};
 
   const fs::path dir = config / "usdeed";
-  std::error_code error;
+  std::error_code error; // Ignored: ImGui skips a file that it cannot open.
   fs::create_directories(dir, error);
-  if (error) {
-    TF_WARN("The window layout is not saved: cannot create %s: %s", dir.c_str(),
-            error.message().c_str());
-    return {};
-  }
   return (dir / "imgui.ini").string();
 }
 
