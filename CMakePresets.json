@@ -23,7 +23,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping -fsanitize=fuzzer-no-link"
+        "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping"
       }
     },
     {

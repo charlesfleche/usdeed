@@ -178,7 +178,7 @@ cmake --preset asan
 cmake --build build/asan -j$(nproc)
 mkdir -p build/asan/fuzz/corpus
 LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/fuzzCommandStack \
-  -max_total_time=3600 -max_len=256 -artifact_prefix=build/asan/fuzz/ \
+  -max_total_time=3600 -max_len=256 -timeout=10 -artifact_prefix=build/asan/fuzz/ \
   build/asan/fuzz/corpus usdeed/base/testenv/fuzzCommandStack.inputs
 ```
 

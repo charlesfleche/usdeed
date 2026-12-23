@@ -65,10 +65,10 @@ foreach (test
   ed_add_test(${test} ${target})
 endforeach ()
 
-# Only the presets that build for libFuzzer, clang and asan: their flag
-# -fsanitize=fuzzer-no-link guides the fuzzer. Only the fuzzer gets
-# -fsanitize=fuzzer, which adds a main.
-if (CMAKE_CXX_FLAGS MATCHES "fuzzer-no-link")
+# libFuzzer is part of Clang only. In the asan preset, -fsanitize=fuzzer-no-link
+# guides the fuzzer. The clang build only runs the saved inputs. Only the fuzzer
+# gets -fsanitize=fuzzer, which adds a main.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   add_executable(fuzzCommandStack testenv/fuzzCommandStack.cpp)
   target_compile_options(fuzzCommandStack PRIVATE -fsanitize=fuzzer)
   target_link_options(fuzzCommandStack PRIVATE -fsanitize=fuzzer)

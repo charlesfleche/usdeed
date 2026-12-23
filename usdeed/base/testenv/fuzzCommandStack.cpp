@@ -39,22 +39,33 @@ constexpr unsigned kUndo = 2;
 constexpr unsigned kRedo = 3;
 constexpr unsigned kOperations = 5;
 
-// A failed TF_AXIOM, here or in the stack, must end with std::abort. The abort
-// of OpenUSD first removes the handler of libFuzzer, and the input that failed
-// is then not saved.
-class AbortOnFatal final : public TfDiagnosticMgr::Delegate {
+// A failed TF_AXIOM, here or in the stack, and an error of the stack must end
+// with std::abort. The abort of OpenUSD first removes the handler of libFuzzer,
+// and the input that failed is then not saved.
+class AbortOnDiagnostic final : public TfDiagnosticMgr::Delegate {
 public:
+  AbortOnDiagnostic() { TfDiagnosticMgr::GetInstance().AddDelegate(this); }
+
   void IssueFatalError(const TfCallContext &context,
                        const std::string &message) override {
+    Abort(context, message);
+  }
+
+  void IssueError(const TfError &error) override {
+    Abort(error.GetContext(), error.GetCommentary());
+  }
+
+  // The fuzzer and the stack make no warnings and no status messages.
+  void IssueWarning(const TfWarning & /*warning*/) override {}
+  void IssueStatus(const TfStatus & /*status*/) override {}
+
+private:
+  [[noreturn]] static void Abort(const TfCallContext &context,
+                                 const std::string &message) {
     std::cerr << context.GetFile() << ':' << context.GetLine() << ": "
               << message << '\n';
     std::abort();
   }
-
-  // The fuzzer makes no other diagnostic.
-  void IssueError(const TfError & /*error*/) override {}
-  void IssueWarning(const TfWarning & /*warning*/) override {}
-  void IssueStatus(const TfStatus & /*status*/) override {}
 };
 
 // What the commands change: the ids of the done commands, in order.
@@ -65,6 +76,7 @@ public:
   Append(State &state, int commandId) : _state(&state), _id(commandId) {}
 
   void Redo() override {
+    TF_AXIOM(!IsObsolete());
     if (_obsoleteNext) {
       SetObsolete(); // The command fails, and changes nothing.
       return;
@@ -73,6 +85,7 @@ public:
   }
 
   void Undo() override {
+    TF_AXIOM(!IsObsolete());
     TF_AXIOM(!_state->empty() && _state->back() == _id);
     _state->pop_back();
     if (_obsoleteNext) {
@@ -133,10 +146,7 @@ public:
 
   void Check(const ED_NS::CommandStack &stack, const State &state) const {
     const auto &commands = stack.GetCommands();
-    TF_AXIOM(std::ranges::equal(
-        commands, _commands, {},
-        [](const auto &command) { return command.get(); },
-        [](const auto &command) { return command.get(); }));
+    TF_AXIOM(std::ranges::equal(commands, _commands));
     TF_AXIOM(std::ranges::none_of(
         commands, [](const auto &command) { return command->IsObsolete(); }));
 
@@ -161,12 +171,7 @@ private:
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
                                       std::size_t size) {
-  static const bool added = [] {
-    static AbortOnFatal abortOnFatal;
-    TfDiagnosticMgr::GetInstance().AddDelegate(&abortOnFatal);
-    return true;
-  }();
-  static_cast<void>(added);
+  static const AbortOnDiagnostic abortOnDiagnostic;
 
   State state;
   ED_NS::CommandStack stack;
