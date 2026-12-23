@@ -24,10 +24,10 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(SelectionState);
 
-  void _SetDirty();
+  void SetDirty();
 
-  void _OnObjectsChangedNotice(const PXR_NS::UsdNotice::ObjectsChanged &notice);
-  void _ComputeAndUpdateIfNeeded();
+  void OnObjectsChangedNotice(const PXR_NS::UsdNotice::ObjectsChanged &notice);
+  void ComputeAndUpdateIfNeeded();
 
   bool dirty = true;
   PXR_NS::TfNotice::Key noticeKey;

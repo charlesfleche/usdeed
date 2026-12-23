@@ -27,7 +27,7 @@ ED_NAMESPACE_OPEN_SCOPE
 namespace {
 
 [[nodiscard]] UsdCollectionAPI
-_GetSelectionCollection(const UsdStageWeakPtr &stage) {
+GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
   static const SdfPath prim_path("/Selection");
@@ -52,41 +52,41 @@ _GetSelectionCollection(const UsdStageWeakPtr &stage) {
 
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
   noticeKey = TfNotice::Register(TfCreateWeakPtr(this),
-                                 &SelectionState::_OnObjectsChangedNotice,
-                                 _GetContext().Get<StageState>().GetStage());
+                                 &SelectionState::OnObjectsChangedNotice,
+                                 GetContext().Get<StageState>().GetStage());
 }
 
 SelectionState::~SelectionState() { TfNotice::Revoke(noticeKey); }
 
 const UsdCollectionMembershipQuery &SelectionState::GetMembershipQuery() {
-  _ComputeAndUpdateIfNeeded();
+  ComputeAndUpdateIfNeeded();
   return query;
 }
 
 const SdfPathSet &SelectionState::GetIncludedPathSet() {
-  _ComputeAndUpdateIfNeeded();
+  ComputeAndUpdateIfNeeded();
   return paths;
 }
 
-void SelectionState::_SetDirty() { dirty = true; }
+void SelectionState::SetDirty() { dirty = true; }
 
 // TODO: optimize this
-void SelectionState::_OnObjectsChangedNotice(
+void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
   auto collection =
-      _GetSelectionCollection(_GetContext().Get<StageState>().GetStage());
+      GetSelectionCollection(GetContext().Get<StageState>().GetStage());
   if (notice.HasChangedFields(collection.GetPrim()) ||
       !notice.GetResyncedPaths().empty()) {
-    _SetDirty();
+    SetDirty();
   }
 }
 
-void SelectionState::_ComputeAndUpdateIfNeeded() {
+void SelectionState::ComputeAndUpdateIfNeeded() {
   if (!dirty) {
     return;
   }
-  auto stage = _GetContext().Get<StageState>().GetStage();
-  query = _GetSelectionCollection(stage).ComputeMembershipQuery();
+  auto stage = GetContext().Get<StageState>().GetStage();
+  query = GetSelectionCollection(stage).ComputeMembershipQuery();
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 
   dirty = false;

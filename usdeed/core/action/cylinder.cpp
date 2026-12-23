@@ -27,7 +27,7 @@ public:
 
 namespace {
 
-[[nodiscard]] GfMatrix4d _RandomTransform() {
+[[nodiscard]] GfMatrix4d RandomTransform() {
   constexpr double maxTranslation = 2.0;
   constexpr double maxAngle = 180.0;
   constexpr double minScale = 0.5;
@@ -55,7 +55,7 @@ namespace {
   return transform.GetMatrix();
 }
 
-[[nodiscard]] unsigned int _NextIndex() {
+[[nodiscard]] unsigned int NextIndex() {
   static std::atomic<unsigned int> idx{1};
   return idx.fetch_add(1);
 }
@@ -72,11 +72,11 @@ void CylinderAction::Execute(Context &ctx) {
   const auto cylinderCount = count(rng);
   for (unsigned int i = 0; i < cylinderCount; ++i) {
     const auto path = SdfPath::AbsoluteRootPath().AppendChild(
-        TfToken("Cylinder" + std::to_string(_NextIndex())));
+        TfToken("Cylinder" + std::to_string(NextIndex())));
     auto cyl = UsdGeomCylinder_1::Define(GetValidStage(ctx), path);
     TF_AXIOM(cyl);
 
-    cyl.AddTransformOp().Set(_RandomTransform());
+    cyl.AddTransformOp().Set(RandomTransform());
   }
 }
 
