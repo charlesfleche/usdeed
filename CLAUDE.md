@@ -112,7 +112,7 @@ The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines giv
 
 ## Checks
 
-`tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests, the ASan and UBSan build with its tests and 30 s of fuzzing, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
+`tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests with their coverage (see "Coverage"), the ASan and UBSan build with its tests and 30 s of fuzzing, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
 
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
 
@@ -177,8 +177,18 @@ To add a test, register it in `RegisterTests`, as the tests there.
 
 - The tests run in the order of their registration, in one app: a test sees the stage and the commands of the tests before it. Make it independent of them.
 - Plain text of a panel has no item that the engine can find. Read it with `FrameText(ctx)`, which returns the text of all the panels.
-- The engine sends its events to ImGui, not to GLFW: it cannot test the Escape key, which is a GLFW callback in `ui.cpp`.
+- The engine sends its events to ImGui, not to GLFW. To test a GLFW callback of the app, call it, as the test of the Escape key does.
 - All the frames of a test are drawn. If a new test makes OpenUSD keep new blocks, ASan reports them: see "ASan and UBSan".
+
+### Coverage
+
+The tests must run each line of `usdeed/base`, `usdeed/core`, and `usdeed/bin`: below 100%, `tools/check.sh` fails, and so does the push. The tests, `extern`, and `usdeed/scratch` do not count, and branches do not count.
+
+To see the missing lines, run `tools/check.sh`. It prints each of them as `<file>:<line>` after the coverage of each file, from the profiles of the tests of the `clang` build.
+
+Add a test that checks what the line does, not one that only runs it. `llvm-cov` cannot ignore a marked line: remove or change a line that no test can run. If that is not possible, ask the maintainer.
+
+A function of a header that no code uses has no line to count.
 
 ### ASan and UBSan
 
