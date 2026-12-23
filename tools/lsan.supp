@@ -25,3 +25,21 @@ leak:std::__cxx11::basic_string<*>::_M_mutate
 leak:Sdf_IdentityRegistry::Identify
 leak:Sdf_ChangeManager::_GetListFor
 leak:TraceCollector::_PerThreadData::GetCollectionData
+
+# testApp draws the Hydra viewport. OpenUSD keeps prim data sources of its scene
+# indices, buffer arrays of Storm, and schema adapters.
+leak:HdFlatteningSceneIndex::GetPrim
+leak:(anonymous namespace)::_SceneIndex::GetPrim
+leak:HdStBufferArrayRegistry::_InsertNewBufferArray
+leak:UsdImagingAPISchemaAdapterFactory<*>::New
+
+# OpenUSD keeps the text of each SdfPath that the hierarchy panel asks for.
+leak:Sdf_PathNode::GetPathToken
+
+# GLFW and the EGL of Mesa keep blocks of the window after glfwTerminate. Their
+# functions have no names, so testApp needs fast_unwind_on_malloc=0 to reach
+# this one.
+leak:glfwCreateWindow
+# The software driver of Mesa keeps blocks that it makes for the first draw of
+# ImGui.
+leak:ImGui_ImplOpenGL3_RenderDrawData
