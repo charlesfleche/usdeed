@@ -142,7 +142,7 @@ The type of the issue gives the work to do:
 
 The planning of a Feature is not complete when its branch has its plan file, and no pull request in any state. "Features" tells how to find the two. `git ls-tree --name-only origin/<branch> docs/plans/` lists the plan files: the one of the Feature starts with `PLAN-<feature>-`. A Feature with Tasks that the user created by hand has no plan file without a pull request.
 
-In the steps below, `<number>` is the Task or Bug that you do now. `<base>` is the branch that its pull request merges into. `<start>` is the branch that its own branch starts from.
+In the steps below, `<number>` is the Task or Bug that you do now. `<base>` is the base of its pull request. `<start>` is the branch that its own branch starts from.
 
 Find the work that exists for the issue. For an issue with a parent Feature, "Features" tells how. For another issue, use the result of `find-work.graphql`:
 
@@ -263,7 +263,7 @@ A Feature has one branch. Each Task has its own branch and its own pull request 
 | Branch | Name | Pull request to |
 |---|---|---|
 | Feature | `dev/<feature>-<short-kebab-title>/main` | `main` |
-| Task | `dev/<feature>-<short-kebab-title>/<task>-<short-kebab-title>` | the Feature branch |
+| Task | `dev/<feature>-<short-kebab-title>/<task>-<short-kebab-title>` | the branch that it starts from (see "Do the Tasks") |
 
 The Feature branch ends with `/main` because Git cannot have a branch `dev/4-x` and a branch `dev/4-x/8-y` at the same time.
 
@@ -294,7 +294,7 @@ An approval merges a Task, also when it has comments. Read the reviews and the i
 
 Take the open sub-issues of type Task or Bug one at a time, in the order of the plan. This is also their order in the Feature. Read each one with the commands of step 1 and of "Read the conversation", with its number. For each one:
 
-- **Its pull request is merged**: the Task is done. Close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
+- **Its pull request is merged**: the Task is done only when the Feature branch has its code. If its base was not the Feature branch (a merge by hand in a stack), check this with `git merge-base --is-ancestor <headRefOid> origin/<feature branch>`. If the code is not there, leave the issue open, take the next one, and report it at the end. Else close its issue, because GitHub does this only for a merge into `main`: `gh issue close <number> --reason completed`. Do this for all the merged Tasks before you start the work on another one. Take the next one.
 - **Its pull request is closed and not merged**: the user rejected it. Take the next one, and report it at the end.
 - **It has new input, none of it asks for a change or for more work, or answers a question comment, and there is no failed merge**: reply, and take the next one.
 - **Its branch or open pull request exists**: do steps 3 to 7. If the pull request is ready (not a draft), and it has no new input, its branch needs no update (see "Update a Task branch"), it has no code of a rejected Task (see "Remove the code of a rejected Task"), and it has no failed merge (see "Failed merge"), take the next one.
@@ -302,15 +302,15 @@ Take the open sub-issues of type Task or Bug one at a time, in the order of the 
 
 Before you do these steps for a Task, look at the pull request of the Feature. If it is ready, the Task was added later: tell the git agent to make it a draft again with `gh pr ready <pr> --undo`, where `<pr>` is the pull request of the Feature. A ready pull request can be merged without the Task. "Finish the Feature" makes it ready again.
 
-`<base>` is always the Feature branch. `<start>` is the Feature branch too, with one exception: if the Task needs the code of an earlier Task whose pull request is not merged yet, `<start>` is the branch of that Task. If there is more than one, start from the last one, and merge the others into the new branch. The body of the pull request then says which pull request to merge first, and links to the diff of this Task only: `https://github.com/charlesfleche/usdeed/compare/<start>...<branch>`.
+`<start>` is the Feature branch, with one exception: if the Task needs the code of an earlier Task whose pull request is not merged yet, `<start>` is the branch of that Task. If there is more than one, start from the last one, and merge the others into the new branch. `<base>` is always the same branch as `<start>`, so that "Files changed" shows only this Task. When `<base>` is the branch of a Task, the pull request is stacked: its body says which pull request to merge first, and that a merge by hand must wait until the base is the Feature branch.
 
 When step 7 is done for a Task, start the next Task immediately, in the same session. Start a new implementer and new reviewers for each Task. Give them the path of the plan in the worktree, and the end comments of the Tasks that it depends on.
 
-A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pull request is merged. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
+A Task depends on the Tasks in its `blockedBy`. A dependency is done when its pull request is merged and the Feature branch has its code. If a Task has open questions, do not start the Tasks that depend on it. Continue with the others, in the order of the plan.
 
 ### Update a Task branch
 
-A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` becomes the Feature branch.
+A Task branch needs an update when its `<start>` has commits that it does not have: a pull request was merged, or an earlier Task changed after a review. If the pull request of `<start>` is merged, `<start>` and `<base>` become the Feature branch. If the base of the pull request of the Task is not the Feature branch yet, tell the git agent to set it, also when the branch needs no update: `gh pr edit <pr> --base <feature branch>`. A hook does this too, but it waits while a session runs.
 
 Tell the implementer to merge `origin/<start>` into the Task branch, to solve the conflicts, and to build. A Task is merged with a merge commit, so its commits stay the same in the Feature branch. Never rebase a Task branch, and never force a push to it, except in "Remove the code of a rejected Task".
 
@@ -329,7 +329,7 @@ Else, remove the code with a rebase. Do this for the Tasks in the order in which
 1. Push the commits that are not on GitHub. Write down the last commit of the Task branch, `<old commit>`: the Tasks that started from this branch need it.
 2. `<new start>` is the Feature branch. If the Task also needs an earlier Task that is open, `<new start>` is the branch of that Task, after its own rebase. `<old start>` is the rejected commit, or the `<old commit>` of that earlier Task if this Task started from it.
 3. Tell the implementer to run `git -C <worktree> fetch origin`, then `git -C <worktree> rebase --onto origin/<new start> <old start>`, to solve the conflicts, and to build. The two lists of commits must then share no commit.
-4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`.
+4. Tell the git agent to push: `git -C <worktree> push --force-with-lease origin <branch>`. Then tell it to set the base of the pull request: `gh pr edit <pr> --base <new start>`.
 5. Do steps 5 to 7 of the procedure. The body of the pull request no longer names the rejected pull request. The end comment says which code was removed, and that the pull request needs a new approval.
 
 ### Finish the Feature
@@ -338,7 +338,7 @@ When you did the issue or issues that this session has to do, look at all the Ta
 
 If some pull requests of Tasks are still open, or some Tasks have no pull request, end the session. The pull request of the Feature stays a draft. The user reviews the Tasks. Each merge, and each close without a merge, starts `/do` again.
 
-If all are merged, or closed because the user rejected them, the Feature is done. Finish its pull request:
+If all are done, or closed because the user rejected them, the Feature is done. Finish its pull request:
 
 1. Tell the git agent to make the worktree of the Feature branch if its folder does not exist, and to run `git -C <worktree> pull --ff-only`. This gets the merged Tasks.
 2. If the pull request is ready, and it has no new input, no conflict with `main`, and no failed merge, set the status of the Feature to "In review" (see "Issue status"), and end the session. A Task that was added later sets it to "In progress".
@@ -388,7 +388,7 @@ The implementer writes the text, because it knows the reasons. The comment start
 - The review findings that were not fixed, and why.
 - What was not tested, and how to test it.
 - The traps: facts about the code or the build that cost time to find.
-- The branch that it starts from, if it is not `<base>`, and the Tasks that depend on this one.
+- The branches of the Tasks that it started from or merged, and the Tasks that depend on this one.
 
 Write facts that the diff does not show. Omit a line that has nothing to say.
 
