@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
@@ -13,12 +14,12 @@ class System;
 
 class SystemRegistry {
 public:
-  static SystemRegistry &GetInstance();
+  ED_BASE_API static SystemRegistry &GetInstance();
 
-  int RunSystems();
-  void RequestExit();
+  ED_BASE_API int RunSystems();
+  ED_BASE_API void RequestExit();
 
-  void AddSystem(std::unique_ptr<System> &&system);
+  ED_BASE_API void AddSystem(std::unique_ptr<System> &&system);
 
 private:
   friend class PXR_NS::TfSingleton<SystemRegistry>;

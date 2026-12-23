@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
 
 #include <pxr/base/tf/registryManager.h>
@@ -10,7 +11,7 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using ContextStatePtr = std::unique_ptr<ContextStateBase>;
 

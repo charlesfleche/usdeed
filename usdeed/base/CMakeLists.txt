@@ -3,6 +3,8 @@ set(target ${CMAKE_PROJECT_NAME}_base)
 add_library(${target}
   SHARED
 
+  api.h
+
   action/base.cpp
   action/base.h
   action/registry.cpp
@@ -47,6 +49,8 @@ target_link_libraries(${target}
     tf
     plug
 )
+
+ed_check_exports(${target})
 
 foreach (test
   testActionRegistry

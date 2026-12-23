@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
@@ -14,9 +15,9 @@ class Context;
 
 class PanelRegistry {
 public:
-  static PanelRegistry &GetInstance();
+  ED_BASE_API static PanelRegistry &GetInstance();
 
-  void Draw(Context &ctx);
+  ED_BASE_API void Draw(Context &ctx);
 
 private:
   friend class PXR_NS::TfSingleton<PanelRegistry>;

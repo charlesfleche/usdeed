@@ -52,3 +52,5 @@ PRIVATE
   usdImaging
   usdImagingGL
 )
+
+ed_check_exports(usdeedCore)

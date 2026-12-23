@@ -1,6 +1,7 @@
 #pragma once
 
 #include "usdeed/base/action/base.h"
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/registryManager.h>
@@ -18,12 +19,13 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ActionRegistry {
 public:
-  static ActionRegistry &GetInstance();
+  ED_BASE_API static ActionRegistry &GetInstance();
 
-  ActionBase &GetAction(const PXR_NS::TfType &type);
+  ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
 
-  static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
-  [[nodiscard]] static std::string GetActionLabel(const PXR_NS::TfType &type);
+  ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
+  [[nodiscard]] ED_BASE_API static std::string
+  GetActionLabel(const PXR_NS::TfType &type);
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionRegistry);
@@ -36,7 +38,7 @@ private:
   friend class PXR_NS::TfSingleton<ActionRegistry>;
 };
 
-class ActionFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API ActionFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using ActionPtr = std::unique_ptr<ActionBase>;
 

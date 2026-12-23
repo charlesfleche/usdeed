@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/type.h>
@@ -11,7 +12,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-class System {
+class ED_BASE_API System {
 public:
   System() = default;
   virtual ~System() = default;
@@ -22,7 +23,7 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(System);
 };
 
-class SystemFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API SystemFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   [[nodiscard]] virtual std::unique_ptr<System> New() const = 0;
 };

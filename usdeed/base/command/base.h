@@ -1,12 +1,13 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <string>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandBase {
+class ED_BASE_API CommandBase {
 public:
   CommandBase() = default;
   virtual ~CommandBase() = default;

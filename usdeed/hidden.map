@@ -1,0 +1,15 @@
+/*
+ * The headers of libstdc++ give a default visibility to all of std, whatever
+ * the options of the compiler say. No other library needs our copies of these
+ * symbols, so the linker makes them local.
+ */
+{
+  local:
+    /* Functions and data of std, their local symbols, and their types. */
+    _ZSt*; _ZNSt*; _ZNKSt*; _ZGVNSt*;
+    _ZZSt*; _ZZNSt*; _ZZNKSt*;
+    _ZT?St*; _ZT?NSt*;
+    _ZN9__gnu_cxx*; _ZNK9__gnu_cxx*;
+    /* The placement new and delete. */
+    _ZnwmPv; _ZdlPvS_;
+};
