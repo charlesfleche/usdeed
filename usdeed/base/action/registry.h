@@ -17,6 +17,8 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
+// No destructor: nothing destroys this singleton, and no test can run it.
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class ActionRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
@@ -31,7 +33,6 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionRegistry);
 
   ActionRegistry();
-  ~ActionRegistry() = default;
 
   std::map<PXR_NS::TfType, std::unique_ptr<ActionBase>> _actions;
 
