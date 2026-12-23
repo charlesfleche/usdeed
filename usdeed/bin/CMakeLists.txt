@@ -52,6 +52,12 @@ if (UNIX AND NOT APPLE)
   # glfwTerminate unloads, before a name that tools/lsan.supp can use.
   set_property(TEST ${app_tests} APPEND PROPERTY
     ENVIRONMENT "ASAN_OPTIONS=exitcode=99:fast_unwind_on_malloc=0")
+  if (ED_UI_TESTS)
+    # Longer: with ASan and under the load of tools/check.sh, it draws all the
+    # frames of the tests.
+    set_tests_properties(testApp.ui PROPERTIES TIMEOUT 180)
+    set_property(TEST testApp.ui APPEND PROPERTY ENVIRONMENT "OFFSCREEN_TIMEOUT=150")
+  endif ()
   set_tests_properties(testApp.start.valgrind PROPERTIES
     LABELS valgrind
     TIMEOUT 300
