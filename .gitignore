@@ -1,6 +1,24 @@
+# Do not add an unanchored folder pattern with a generic name (lib/, build/,
+# ...): it can hide a source folder. Anchor it to the root ("/name/").
+
+###############################################################################
+# Project
+###############################################################################
+
+# Build directory, and the link to its compilation database
+/build/
+/compile_commands.json
+
+# clangd index
+/.cache/
+
+# Qt Creator
+CMakeLists.txt.user
+
+###############################################################################
+# C++
 # Based on https://github.com/github/gitignore/blob/main/C++.gitignore
-# Anchor folder patterns to the root ("/name/"): an unanchored one can hide a
-# source folder.
+###############################################################################
 
 # Prerequisites
 *.d
@@ -45,15 +63,109 @@
 *.bak
 *.swp
 
-# Build directory, and the link to its compilation database
-/build/
-/compile_commands.json
+###############################################################################
+# Python
+# Based on https://github.com/github/gitignore/blob/main/Python.gitignore
+###############################################################################
 
-# clangd index
-/.cache/
-
-# Qt Creator
-CMakeLists.txt.user
-
-# Python scripts in tools/
+# Byte-compiled / optimized files
 __pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging
+.Python
+develop-eggs/
+.eggs/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# Translations
+*.mo
+
+# Django
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Flask
+.webassets-cache
+
+# Scrapy
+.scrapy
+
+# Sphinx
+docs/_build/
+
+# PyBuilder
+.pybuilder/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# PDM
+.pdm.toml
+__pypackages__/
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath
+*.sage.py
+
+# Environments
+.env
+.venv
+/env/
+venv/
+/ENV/
+env.bak/
+venv.bak/
+
+# Spyder
+.spyderproject
+.spyproject
+
+# Rope
+.ropeproject
+
+# mkdocs
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre
+.pyre/
+
+# pytype
+.pytype/
+
+# Cython
+cython_debug/
