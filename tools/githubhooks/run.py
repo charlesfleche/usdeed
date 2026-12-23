@@ -75,20 +75,36 @@ def commits(base, sha):
     return {c["sha"] for page in pages for c in page["commits"]}
 
 
-def own_pulls(base, state, fields):
-    """The pull requests to base, drafts too, without those of forks."""
+def own_pulls(state, fields, *filters):
+    """The pull requests, drafts too, without those of forks."""
     pulls = json.loads(gh(
-        "pr", "list", "--repo", REPO, "--base", base, "--state", state,
-        "--limit", "500", "--json", f"number,headRefOid,isCrossRepository,{fields}"))
+        "pr", "list", "--repo", REPO, *filters, "--state", state,
+        "--limit", "5000", "--json", f"number,headRefOid,isCrossRepository,{fields}"))
     return [p for p in pulls if not p["isCrossRepository"]]
+
+
+def feature_of(branch):
+    """The Feature branch of a Task branch. None for another branch."""
+    if re.fullmatch(TASK_BRANCH, branch):
+        return branch.rsplit("/", 1)[0] + "/main"
+
+
+def task_pulls(feature, state, fields):
+    """The pull requests of the Tasks of the Feature branch, whatever their base."""
+    return [p for p in own_pulls(state, f"headRefName,{fields}")
+            if feature_of(p["headRefName"]) == feature]
+
+
+def retarget(number, base):
+    gh("pr", "edit", str(number), "--repo", REPO, "--base", base)
+    print(f"#{number}: the base is now {base}")
 
 
 def blocker(number, branch, base, sha):
     """The pull request of another branch that is not merged, but that sha has
     commits of, if any."""
     branches = {}
-    for pr in sorted(own_pulls(base, "all", "headRefName,state"),
-                     key=lambda p: p["number"]):
+    for pr in sorted(task_pulls(base, "all", "state"), key=lambda p: p["number"]):
         branches.setdefault(pr["headRefName"], []).append(pr)
     # A branch can have a closed pull request and a new one. Its first one gives
     # its age, its last one its state.
@@ -111,14 +127,15 @@ def open_tasks(feature, branch):
         "api", "graphql", "-f", f"query={SUB_ISSUES}", "-f", f"owner={owner}",
         "-f", f"name={name}", "-F", f"number={feature}"))
     # By branch name: GitHub links no issue to a pull request to a Feature branch.
-    pulls = json.loads(gh(
-        "pr", "list", "--repo", REPO, "--base", branch, "--state", "all",
-        "--limit", "500", "--json", "headRefName,state,isCrossRepository"))
     states = {}
-    for p in pulls:
+    for p in task_pulls(branch, "all", "state,baseRefName"):
+        state = p["state"]
+        # Merged into the branch of another Task: done only when the Feature has it.
+        if (state == "MERGED" and p["baseRefName"] != branch
+                and commits(branch, p["headRefOid"])):
+            state = "OPEN"
         task = re.fullmatch(TASK_BRANCH, p["headRefName"])
-        if task and not p["isCrossRepository"]:
-            states.setdefault(int(task[2]), set()).add(p["state"])
+        states.setdefault(int(task[2]), set()).add(state)
     return sorted(
         i["number"] for i in data["data"]["repository"]["issue"]["subIssues"]["nodes"]
         if i["state"] == "OPEN" and (i["issueType"] or {}).get("name") in ("Task", "Bug")
@@ -129,11 +146,11 @@ def waiting_marker(number):
     return f"<!-- claude:waiting {number} -->"
 
 
-def resume(number, base, queue):
+def resume(number, feature, queue):
     """Queue the approvals that waited for the closed pull request."""
     marker = waiting_marker(number)
     # shortcut: gh gives only the first 100 comments, paginate if a Task gets more.
-    for pr in own_pulls(base, "open", "comments"):
+    for pr in task_pulls(feature, "open", "comments"):
         if any((c["author"] or {}).get("login") == BOT and c["body"].startswith(marker)
                for c in pr["comments"]):
             review = approval(str(pr["number"]))
@@ -147,18 +164,37 @@ def resume(number, base, queue):
 def merge(number, queue):
     check_token()
     pr = view(number)
-    feature = re.fullmatch(FEATURE_BRANCH, pr["baseRefName"])
+    base = pr["baseRefName"]
+    # A stacked Task: its base is the branch of another Task of its Feature.
+    stacked = feature_of(base)
+    if stacked != feature_of(pr["headRefName"]):
+        stacked = None
+    # The branch that gets the code: never the branch of another Task.
+    target = stacked or base
+    feature = re.fullmatch(FEATURE_BRANCH, target)
     # The approval can be old: check the pull request again.
     if (pr["state"] != "OPEN" or pr["isDraft"] or pr["isCrossRepository"]
-            or not (feature or pr["baseRefName"] == "main")):
+            or not (feature or target == "main")):
         print(f"#{number}: not merged: closed, a draft, a fork, or another base")
         return
     review = approval(number)
     if not review:
         print(f"#{number}: not merged: the approval does not hold anymore")
         return
-    if feature and (other := blocker(
-            number, pr["headRefName"], pr["baseRefName"], review["commit_id"])):
+    below = None
+    if stacked:
+        pulls = [p for p in task_pulls(stacked, "all", "state")
+                 if p["headRefName"] == base]
+        if not pulls:
+            print(f"#{number}: not merged: no pull request for its base")
+            return
+        below = max(pulls, key=lambda p: p["number"])
+        # remove_worktree() did not change the base yet, or it failed.
+        if below["state"] == "MERGED":
+            retarget(number, stacked)
+            below = None
+    if feature and (other := below or blocker(
+            number, pr["headRefName"], target, review["commit_id"])):
         first = other["number"]
         print(f"#{number}: not merged: it waits for #{first}")
         todo = (f"is not merged. Approve #{first} first" if other["state"] == "OPEN"
@@ -218,8 +254,13 @@ def remove_worktree(number, clone, queue):
         return
     # Also after a merge or a close by hand: all closed pull requests come here.
     # Without a merge, the waiting approvals get a comment that is up to date.
-    if re.fullmatch(FEATURE_BRANCH, pr["baseRefName"]):
-        resume(number, pr["baseRefName"], queue)
+    if feature := feature_of(pr["headRefName"]):
+        # The pull requests that are stacked on it follow its code. Without a
+        # merge its branch stays, and so does their base.
+        if pr["state"] == "MERGED":
+            for p in own_pulls("open", "baseRefName", "--base", pr["headRefName"]):
+                retarget(p["number"], pr["baseRefName"])
+        resume(number, feature, queue)
     listing = subprocess.run(
         ["git", "-C", clone, "worktree", "list", "--porcelain"],
         check=True, stdout=subprocess.PIPE, text=True, timeout=60,
