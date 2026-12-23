@@ -25,15 +25,20 @@ check_gcc() {
 # Print the coverage of each file of usdeed by the tests of the clang build, and
 # the lines that no test runs. Fail if there is one.
 coverage() {
-  local llvm objects lib lcov missing profiles=build/clang/profiles
+  local llvm objects program lcov missing profiles=build/clang/profiles
   # The llvm-cov of the same LLVM install as the compiler.
   llvm=$(dirname "$(readlink -f "$(command -v clang++)")")
   "$llvm/llvm-profdata" merge -o "$profiles/all.profdata" \
     "$profiles"/*.profraw || return 1
-  objects=(build/clang/usdeed/bin/usdeed)
-  while read -r lib; do
-    objects+=(-object "$lib")
-  done < <(find build/clang/usdeed -name '*.so')
+  # A new library goes here. The test programs too: some templates of the
+  # headers have an instance only there.
+  objects=(build/clang/usdeed/bin/usdeed
+    -object build/clang/usdeed/base/libusdeed_base.so
+    -object build/clang/usdeed/core/usdeedCore.so)
+  while read -r program; do
+    objects+=(-object "$program")
+  done < <(find build/clang/usdeed/{base,core} -maxdepth 1 -type f -executable \
+    ! -name '*.so')
   # The sources: without the tests, extern, and usdeed/scratch.
   local args=("${objects[@]}" -instr-profile="$profiles/all.profdata"
     -ignore-filename-regex='/testenv/' usdeed/base usdeed/core usdeed/bin)
@@ -41,9 +46,13 @@ coverage() {
     -show-region-summary=false >"$logs/clang.notes" || return 1
   lcov=$("$llvm/llvm-cov" export -format=lcov "${args[@]}") || return 1
   # SF: a file. DA: a line of it, and its count.
+  if ! grep -q '^DA:' <<<"$lcov"; then
+    echo "check.sh: the coverage has no lines: are the source folders right?"
+    return 1
+  fi
   missing=$(awk -F'[:,]' -v root="$PWD/" '
     /^SF:/ { file = $2; sub(root, "", file) }
-    /^DA:/ && $3 == 0 { print file ":" $2 }' <<<"$lcov")
+    /^DA:/ && $3 == 0 { print file ":" $2 }' <<<"$lcov") || return 1
   [[ -z $missing ]] && return
   cat "$logs/clang.notes"
   echo "check.sh: the coverage is below 100%. No test runs these lines:"

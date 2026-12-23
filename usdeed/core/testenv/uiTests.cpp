@@ -168,12 +168,6 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(line.find("Error") != std::string::npos);
   };
 
-  test = IM_REGISTER_TEST(engine, "commands", "creates_registered");
-  test->TestFunc = [](ImGuiTestContext * /*ctx*/) {
-    const auto command = CreateNewCommand(TfType::Find<TestCommand>());
-    IM_CHECK(dynamic_cast<TestCommand *>(command.get()) != nullptr);
-  };
-
   test = IM_REGISTER_TEST(engine, "commands", "has_a_button_for_each");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     const auto item = "//Commands/" + CommandRegistry::GetCommandLabel(

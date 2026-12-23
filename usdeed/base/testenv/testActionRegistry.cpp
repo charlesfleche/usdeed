@@ -42,6 +42,12 @@ int main() {
   auto &action = registry.GetAction(type);
   TF_AXIOM(&registry.GetAction(type) == &action);
 
+  // The registry keeps one action. The factory makes a new one each time, which
+  // its owner can destroy.
+  const auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
+  TF_AXIOM(factory);
+  TF_AXIOM(factory->CreateNewAction().get() != &action);
+
   ED_NS::Context ctx;
   action.Execute(ctx);
   TF_AXIOM(dynamic_cast<TestAction &>(action).ExecutedOn() == ctx.GetId());

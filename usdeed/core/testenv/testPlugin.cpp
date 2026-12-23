@@ -23,10 +23,8 @@
 #include <pxr/base/tf/warning.h>
 #include <pxr/pxr.h>
 
-#include <algorithm>
 #include <cstdlib>
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -77,10 +75,15 @@ int main() {
   std::set<TfType> panels;
   TfType::Find<ED_NS::PanelBase>().GetAllDerivedTypes(&panels);
   TF_AXIOM(!panels.empty());
+  // Kept for the fatal error at the end, which the Diagnostic panel prints.
+  std::vector<std::unique_ptr<ED_NS::PanelBase>> alive;
+  alive.reserve(panels.size());
   for (const auto &type : panels) {
     auto *factory = type.GetFactory<ED_NS::PanelFactoryBase>();
     TF_AXIOM(factory);
+    // One panel that is destroyed, and one that stays.
     TF_AXIOM(factory->CreateNewPanel());
+    alive.push_back(factory->CreateNewPanel());
   }
 
   std::set<TfType> states;
@@ -98,20 +101,12 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
-    auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
-    TF_AXIOM(factory);
-    TF_AXIOM(factory->CreateNewAction());
     ED_NS::ActionRegistry::GetInstance().GetAction(type).Execute(ctx);
   }
 
   TF_AXIOM(mark.IsClean());
 
   // Last: it ends the test.
-  std::vector<std::unique_ptr<ED_NS::PanelBase>> alive;
-  std::ranges::transform(
-      panels, std::back_inserter(alive), [](const TfType &type) {
-        return type.GetFactory<ED_NS::PanelFactoryBase>()->CreateNewPanel();
-      });
   ExitOnFatalError exitOnFatalError;
   TfDiagnosticMgr::GetInstance().AddDelegate(&exitOnFatalError);
   TF_FATAL_ERROR("a fatal error of testPlugin");

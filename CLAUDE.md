@@ -188,7 +188,7 @@ To see the missing lines, run `tools/check.sh`. It prints each of them as `<file
 
 Add a test that checks what the line does, not one that only runs it. `llvm-cov` cannot ignore a marked line: remove or change a line that no test can run. If that is not possible, ask the maintainer.
 
-A function of a header that no code uses has no line to count.
+A template that no code instantiates has no line to count.
 
 ### ASan and UBSan
 
