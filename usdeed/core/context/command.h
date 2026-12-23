@@ -10,7 +10,7 @@ class CommandBase;
 class CommandState final : public ContextStateBase {
 public:
   explicit CommandState(Context &ctx);
-  CommandStack &GetCommandStack();
+  [[nodiscard]] CommandStack &GetCommandStack();
   [[nodiscard]] const CommandStack &GetCommandStack() const;
 
 private:

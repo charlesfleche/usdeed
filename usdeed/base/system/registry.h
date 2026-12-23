@@ -14,9 +14,9 @@ class System;
 
 class SystemRegistry final {
 public:
-  ED_BASE_API static SystemRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
 
-  ED_BASE_API int RunSystems();
+  [[nodiscard]] ED_BASE_API int RunSystems();
   ED_BASE_API void RequestExit();
 
   ED_BASE_API void AddSystem(std::unique_ptr<System> &&system);

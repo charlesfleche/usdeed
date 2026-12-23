@@ -17,7 +17,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
 // One entry for each Draw: the panel and the context.
-std::vector<std::pair<int, uint64_t>> &Draws() {
+[[nodiscard]] std::vector<std::pair<int, uint64_t>> &Draws() {
   static std::vector<std::pair<int, uint64_t>> draws;
   return draws;
 }

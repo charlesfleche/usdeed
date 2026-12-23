@@ -26,7 +26,8 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-UsdCollectionAPI _GetSelectionCollection(const UsdStageWeakPtr &stage) {
+[[nodiscard]] UsdCollectionAPI
+_GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
   static const SdfPath prim_path("/Selection");

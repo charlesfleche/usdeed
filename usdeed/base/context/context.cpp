@@ -7,7 +7,7 @@
 ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
-uint64_t NextID() {
+[[nodiscard]] uint64_t NextID() {
   static std::atomic<uint64_t> counter{0};
   return ++counter;
 }
