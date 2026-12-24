@@ -17,7 +17,6 @@ public:
   virtual ~StageState() = default;
 
   PXR_NS::UsdStageWeakPtr GetStage();
-  void SetStage(PXR_NS::UsdStageRefPtr);
 
   PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
@@ -25,7 +24,8 @@ public:
       GetSelectionCollection(PXR_NS::UsdStageWeakPtr);
 
 private:
-  PXR_NS::UsdStageRefPtr _stage;
+  // const: a context keeps its stage. A new stage needs a new context.
+  const PXR_NS::UsdStageRefPtr _stage;
 };
 
 PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
