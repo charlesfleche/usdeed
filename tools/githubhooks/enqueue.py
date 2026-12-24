@@ -3,6 +3,8 @@
 
 A file is named after an issue (`<issue>`), after the batch of Bugs (`bugs`), or
 after work on a pull request (`merge-<pr>`, `remove-<pr>` for its worktree).
+A comment or a review queues `reply-<issue>` or `reply-bugs`: it does not wait
+for the other sessions.
 
 hooks.json already checked the signature, the sender, the event and the action.
 The output goes to the webhook log and to the delivery page of GitHub: never
@@ -72,7 +74,7 @@ def entries(event, payload):
         check_marker(payload["comment"]["body"])
         issue = payload["issue"]
         if "pull_request" not in issue:
-            return [int(issue["number"])]
+            return [f"reply-{int(issue['number'])}"]
         number = int(issue["number"])
         # The timeout is below the 10 s that GitHub waits, so a failure shows there.
         pr = json.loads(
@@ -84,7 +86,7 @@ def entries(event, payload):
         )
         if pr["isCrossRepository"]:
             ignore(f"pull request #{number} comes from a fork")
-        return [from_branch(number, pr["headRefName"])]
+        return [f"reply-{from_branch(number, pr['headRefName'])}"]
 
     pr = payload["pull_request"]
     number = int(pr["number"])
@@ -92,7 +94,7 @@ def entries(event, payload):
         check_marker(payload["review"]["body"])
         branch = own_branch(payload)
         if payload["review"]["state"] != "approved":
-            return [from_branch(number, branch)]
+            return [f"reply-{from_branch(number, branch)}"]
         if pr["draft"]:
             ignore(f"pull request #{number} is a draft")
         base = pr["base"]["ref"]
