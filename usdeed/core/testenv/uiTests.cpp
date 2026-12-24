@@ -30,6 +30,7 @@
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
+#include <imgui_internal.h>
 #include <imgui_te_context.h>
 #include <imgui_te_engine.h>
 #include <imgui_te_exporters.h>
@@ -174,6 +175,42 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(line.find("Error") != std::string::npos);
   };
 
+  test = IM_REGISTER_TEST(engine, "diagnostic", "shows_one_line_per_row");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    TF_WARN("First line of the UI tests\nand second line");
+    const auto line = LineWith(FrameText(ctx), "First line of the UI tests");
+    IM_CHECK(line.find("and second line") != std::string::npos);
+  };
+
+  test = IM_REGISTER_TEST(engine, "diagnostic", "follows_new_rows_at_bottom");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    constexpr int MoreThanThePanelShows = 200;
+    for (int i = 0; i < MoreThanThePanelShows; ++i) {
+      TF_STATUS("A row to scroll");
+    }
+    ctx->Yield(3);
+    ImGuiWindow *window = ctx->GetWindowByRef("//Diagnostic");
+    IM_CHECK(window != nullptr);
+    IM_CHECK_GT(window->ScrollMax.y, 0.0F);
+    IM_CHECK_EQ(window->Scroll.y, window->ScrollMax.y);
+
+    // Scrolled up: the view stays.
+    ImGui::SetScrollY(window, 0.0F);
+    ctx->Yield(2);
+    TF_STATUS("A row below the view");
+    ctx->Yield(3);
+    IM_CHECK_EQ(window->Scroll.y, 0.0F);
+
+    // Back at the bottom: it follows again.
+    ImGui::SetScrollY(window, window->ScrollMax.y);
+    ctx->Yield(2);
+    const float before = window->ScrollMax.y;
+    TF_STATUS("A row that the view follows");
+    ctx->Yield(3);
+    IM_CHECK_GT(window->ScrollMax.y, before);
+    IM_CHECK_EQ(window->Scroll.y, window->ScrollMax.y);
+  };
+
   test = IM_REGISTER_TEST(engine, "commands", "has_a_button_for_each");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     const auto item = "//Commands/" + CommandRegistry::GetCommandLabel(
@@ -185,6 +222,38 @@ void RegisterTests(ImGuiTestEngine *engine) {
     ctx->ItemClick(item.c_str());
     IM_CHECK_EQ(stack.GetCommands().size(), before);
   };
+
+  // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
+  // million diagnostics take more than the 60 s of a test. The clang build runs
+  // this test.
+#if !__has_feature(address_sanitizer)
+  // Do not use FrameText here: while ImGui logs, the panel draws all of its
+  // rows, and a million rows take more than a minute. The height of the content
+  // tells how many rows there are. Keep this test after all the tests that use
+  // FrameText: it leaves a million rows.
+  test = IM_REGISTER_TEST(engine, "diagnostic", "keeps_a_million");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    constexpr int Limit = 1'000'000;
+    for (int i = 0; i < Limit; ++i) {
+      TF_STATUS("A row of the limit test");
+    }
+    ctx->Yield(3);
+    ImGuiWindow *window = ctx->GetWindowByRef("//Diagnostic");
+    IM_CHECK(window != nullptr);
+    const float full = window->ScrollMax.y;
+    // A row of a table: its text, and the padding above and below it.
+    const float rowHeight =
+        ImGui::GetTextLineHeight() + (2 * ImGui::GetStyle().CellPadding.y);
+    IM_CHECK_GT(full, (Limit - 100) * rowHeight);
+
+    constexpr int More = 1'000;
+    for (int i = 0; i < More; ++i) {
+      TF_STATUS("A row past the limit");
+    }
+    ctx->Yield(3);
+    IM_CHECK_EQ(window->ScrollMax.y, full);
+  };
+#endif
 
   // A minimized window can have an empty framebuffer. Without the guard of the
   // Hydra panel, UBSan stops the asan build on a division by zero.
