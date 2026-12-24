@@ -212,7 +212,7 @@ cmake --build build/asan -j$(nproc)
 ctest --test-dir build/asan --output-on-failure
 ```
 
-A memory error, a leak, or undefined behavior fails the test. `ctest` gives ASan the ignore list `tools/lsan.supp`. To run one test program without `ctest`, give it the list:
+A memory error, a leak, undefined behavior, or a floating-point division by zero fails the test. `ctest` gives ASan the ignore list `tools/lsan.supp`. To run one test program without `ctest`, give it the list:
 
 ```sh
 LSAN_OPTIONS=suppressions=tools/lsan.supp build/asan/usdeed/base/testContext

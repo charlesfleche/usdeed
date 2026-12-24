@@ -5,6 +5,7 @@
 
 #include "usdeed/core/context/command.h"
 #include "usdeed/core/context/stage.h"
+#include "usdeed/core/context/ui.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/command/base.h>
@@ -15,6 +16,7 @@
 #include <usdeed/base/system/registry.h>
 #include <usdeed/base/system/system.h>
 
+#include <pxr/base/gf/vec2i.h>
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/registryManager.h>
@@ -51,9 +53,13 @@ namespace {
   return ContextManager::GetInstance().GetCurrentContext();
 }
 
-// The GuiFunc of each test. It runs before the panels draw. FrameText sets the
-// variable, which the engine clears for each test.
-void StartLogIfAsked(ImGuiTestContext *test) {
+// The GuiFunc of each test. It runs before the panels draw. FrameText sets
+// Bool1, and a test of an empty framebuffer sets Bool2. The engine clears them
+// for each test.
+void BeforePanels(ImGuiTestContext *test) {
+  if (test->GenericVars.Bool2) {
+    CurrentContext().Get<UiState>().GetFramebufferSize() = GfVec2i(0, 0);
+  }
   if (std::exchange(test->GenericVars.Bool1, false)) {
     ImGui::LogToClipboard();
   }
@@ -180,6 +186,14 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK_EQ(stack.GetCommands().size(), before);
   };
 
+  // A minimized window can have an empty framebuffer. Without the guard of the
+  // Hydra panel, UBSan stops the asan build on a division by zero.
+  test = IM_REGISTER_TEST(engine, "window", "empty_framebuffer");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    ctx->GenericVars.Bool2 = true;
+    ctx->Yield(2);
+  };
+
   // The engine sends its events to ImGui only: call the GLFW callback of the
   // app. Not through the one of ImGui: without a keyboard, as here, GLFW
   // crashes when ImGui asks for the name of the key.
@@ -268,7 +282,7 @@ void UITestSystem::Start() {
   ImVector<ImGuiTest *> tests;
   ImGuiTestEngine_GetTestList(_engine, &tests);
   for (auto *test : tests) {
-    test->GuiFunc = StartLogIfAsked;
+    test->GuiFunc = BeforePanels;
   }
   ImGuiTestEngine_QueueTests(_engine, ImGuiTestGroup_Tests);
 }
