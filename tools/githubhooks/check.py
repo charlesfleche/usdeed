@@ -45,6 +45,8 @@ ISSUES = {
     "93": issue("Bug"), "94": issue("Bug", 4), "95": issue("Bug", 8),
     "96": issue("Bug", 2), "97": issue("Bug", parent="url"), "98": issue(None),
     "99": issue("Bug"),
+    # In the Feature 40.
+    "43": issue(parent=f"https://api.github.com/repos/{REPO}/issues/40"),
 }
 
 FAKE_GH = f"""#!/usr/bin/python3
@@ -124,7 +126,7 @@ else:
 
 # Issue 7 fails. An event for issue 3 arrives during its first session.
 FAKE_CLAUDE = """#!/usr/bin/python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 from pathlib import Path
 number = sys.argv[2].split()[1]
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -139,6 +141,19 @@ once = Path(os.environ["CALLS"] + ".once")
 if number == "3" and not once.exists():
     once.touch()
     (Path(os.environ["USDEED_HOOK_QUEUE"]) / "3").touch()
+# A session that stays open: events arrive, and it waits for what runs beside it.
+hold = os.environ.get("HOLD", "")
+if number == hold.removeprefix("reply-") and not Path(os.environ["CALLS"] + ".waiting").exists():
+    queue = Path(os.environ["USDEED_HOOK_QUEUE"])
+    for name in os.environ["ADD"].split():
+        (queue / name).touch()
+        time.sleep(0.05)  # "Oldest first" needs different times.
+    until = set(os.environ["UNTIL"].split())
+    while until & {p.name for p in queue.iterdir()}:
+        time.sleep(0.05)
+    time.sleep(1.5)  # Time for what must not start to start.
+    Path(os.environ["CALLS"] + ".waiting").write_text(
+        " ".join(sorted(p.name for p in queue.iterdir())))
 sys.exit(number == "7")
 """
 
@@ -229,28 +244,28 @@ EVENTS = [
     ("no status.id", ("issues", payload("status_changed", issue={"number": 61})),
      500, "no integer status.id"),
     ("new issue", ("issues", payload("opened", issue={"number": 62})), 200, NO_RULE),
-    ("comment", comment(102), 200, "queued #102"),
-    ("same issue again", comment(102), 200, "queued #102"),
+    ("comment", comment(102), 200, "queued reply-102"),
+    ("same issue again", comment(102), 200, "queued reply-102"),
     ("Claude comment", comment(63, "<!-- claude:end 1 -->"), 200, "Claude wrote"),
     ("other sender", comment(64, sender="stranger"), 200, NO_RULE),
     ("inline comment", ("pull_request_review_comment", payload("created")),
      200, NO_RULE),
-    ("comment on Task PR", comment(201, pull=True), 200, "queued #8"),
-    ("comment on Bug PR", comment(202, pull=True), 200, "queued #9"),
-    ("comment on Feature PR", comment(203, pull=True), 200, "queued #3"),
-    ("comment on Bugs PR", comment(208, pull=True), 200, "queued bugs"),
+    ("comment on Task PR", comment(201, pull=True), 200, "queued reply-8"),
+    ("comment on Bug PR", comment(202, pull=True), 200, "queued reply-9"),
+    ("comment on Feature PR", comment(203, pull=True), 200, "queued reply-3"),
+    ("comment on Bugs PR", comment(208, pull=True), 200, "queued reply-bugs"),
     ("comment on other branch", comment(204, pull=True), 200, "matches no pattern"),
     ("comment on fork PR", comment(205, pull=True), 200, "from a fork"),
     ("gh fails", comment(206, pull=True), 500, "exit status"),
     ("gh is too slow", comment(207, pull=True), 500, "timed out"),
-    ("review", pull(301, "dev/3-x/11-y"), 200, "queued #11"),
-    ("review with text", pull(302, "12-fix", body=CANARY), 200, "queued #12"),
+    ("review", pull(301, "dev/3-x/11-y"), 200, "queued reply-11"),
+    ("review with text", pull(302, "12-fix", body=CANARY), 200, "queued reply-12"),
     ("Claude review", pull(303, "65-fix", body="<!-- claude:reply 1 -->"),
      200, "Claude wrote"),
     ("review on fork PR", pull(304, "dev/67-x/main", repo=FORK), 200, "from a fork"),
     ("review, deleted fork", pull(305, "68-x", repo=None), 200, "from a fork"),
     ("changes requested", pull(311, "83-x", state="changes_requested"),
-     200, "queued #83"),
+     200, "queued reply-83"),
     ("approval", pull(312, "dev/3-x/84-y", state="approved"),
      200, "queued merge-312"),
     ("approval, main", pull(313, "patch-1", base="main", state="approved"),
@@ -277,8 +292,9 @@ EVENTS = [
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"bugs", "101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
-          "merge-313", "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
+QUEUED = {"101", "4", "70", "reply-bugs", "reply-102", "reply-8", "reply-9",
+          "reply-3", "reply-11", "reply-12", "reply-83", "merge-312", "merge-313",
+          "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
 def check_hook(tmp, env):
@@ -337,7 +353,7 @@ def check_lost_event(tmp, env):
             assert notified(calls) == [NOTIFY], notified(calls)
             shutil.copytree(HERE, scripts)
             code, text = post(url, *comment(78))
-            assert code == 200 and "queued #78" in text, (code, text)
+            assert code == 200 and "queued reply-78" in text, (code, text)
             assert notified(calls) == [NOTIFY], notified(calls)
         finally:
             server.terminate()
@@ -556,6 +572,47 @@ def check_history(tmp, env):
 def check_new_event(tmp, env):
     code, output, calls, _ = check_run(tmp / "again", env, ["3"])
     assert code == 0 and [c["number"] for c in calls] == ["3", "3"], output
+
+
+def check_parallel(tmp, env):
+    """Merges and replies do not wait for a session, unless it has their branch."""
+    def run(name, hold, add, until, pulls=None, **extra):
+        code, output, calls, _ = check_run(
+            tmp / name, {**env, **extra, "HOLD": hold, "ADD": add, "UNTIL": until},
+            [hold], prepare=lambda *_: pulls or {})
+        assert code == 0, output
+        waiting = (tmp / name / "calls.waiting").read_text().split()
+        return waiting, [c["number"] for c in calls], output
+
+    # 2 is the pull request of the running session, 1 is another one.
+    pulls = {"1": pr_data("12-x"), "2": pr_data("40-x")}
+    waiting, sessions, output = run(
+        "beside", "40", "merge-1 merge-2 reply-41 reply-40 reply-43 44",
+        "merge-1 reply-41", pulls)
+    assert waiting == ["44", "merge-2", "reply-40", "reply-43"], (waiting, output)
+    assert sessions[:2] == ["40", "41"], output
+    assert sorted(sessions[2:]) == ["40", "43", "44"], output
+    assert merged_numbers(tmp / "beside") == ["1", "2"], output
+
+    # The pull request of a Task of the Feature 40 waits for its session.
+    pulls = {"1": pr_data("12-x"),
+             "2": pr_data("dev/40-x/43-y", base="dev/40-x/main")}
+    waiting, _, output = run("task", "40", "merge-2 merge-1", "merge-1", pulls)
+    assert waiting == ["merge-2"], (waiting, output)
+
+    # "bugs" does not pass an issue that waits for its branch.
+    _, sessions, output = run("last", "reply-48", "48 bugs", "")
+    assert sessions == ["48", "48", "bugs"], output
+
+    # A reply on a Bug starts the batch at once, also without a pull request.
+    waiting, sessions, output = run("answer", "49", "reply-93", "reply-93 reply-bugs")
+    assert not waiting and sessions == ["49", "bugs"], (waiting, output)
+
+    # One reply at a time, beside the batch of Bugs or another session.
+    waiting, sessions, output = run("replies", "45", "reply-46 reply-bugs", "reply-46")
+    assert sessions[:2] == ["45", "46"] and sessions[2] == "bugs", output
+    waiting, sessions, output = run("batch", "bugs", "reply-bugs reply-47", "reply-47")
+    assert waiting == ["reply-bugs"] and sessions == ["bugs", "47", "bugs"], output
 
 
 def check_refusals(tmp, env):
@@ -919,6 +976,7 @@ def main():
             checks = [check_hook, check_lost_event, check_sessions, check_models,
                       check_bugs, check_finish, check_history,
                       check_next, check_new_event,
+                      check_parallel,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:

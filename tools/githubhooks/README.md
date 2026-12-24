@@ -8,7 +8,7 @@ GitHub -> webhook (hooks.json) -> enqueue.py -> queue folder -> run.py -> claude
 
 - `hooks.json`: rules for the Debian `webhook` package. They check the signature, the sender, the event, and the action.
 - `enqueue.py`: changes an event into empty files in the queue folder. The name of a file gives the work (see "Queue").
-- `run.py`: takes the queue files one at a time: `remove-` files first, then the oldest first.
+- `run.py`: takes the queue files: `remove-` files first, then `merge-` files, then the oldest first (see "What runs at the same time").
 - `check.py`: tests all of this.
 
 The `status_changed` payload of GitHub is in public preview, so it can change. `enqueue.py` reads `status.id` (3 is "Todo"). If the field is missing, the delivery fails with an error that says so.
@@ -19,12 +19,19 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 |---|---|
 | `<issue>` | It starts `/do <issue>`, with Opus for a Feature that needs a plan, else with Sonnet. |
 | `bugs` | It starts `/do bugs`, with Sonnet, when the queue has nothing else (see "Bugs"). |
+| `reply-<issue>`, `reply-bugs` | For a comment or a review: it starts the same session as `<issue>` or `bugs`, but beside the other sessions. |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
 | `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. For a pull request of a Task, it also queues the approvals that waited for it. After a merge, it first changes the base of the pull requests that are stacked on it (see "Stacked pull requests"). |
 
-An approval waits in the queue behind the session that runs.
+A session of a Feature does one Task. If there is more to do, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the other issues are not blocked. The sessions of the Bugs do the same with `bugs`.
 
-A session of a Feature does one Task. If there is more to do, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first. The sessions of the Bugs do the same with `bugs`.
+## What runs at the same time
+
+- At most two sessions: one for `<issue>` or `bugs`, and one for `reply-`.
+- `merge-` and `remove-` do not wait for a session.
+- A comment or a review on a Bug of the batch queues `reply-bugs`, also before the batch has a pull request.
+- Work that uses the branch of a running session waits until the session ends. A session of a Task or a Bug with a parent Feature uses the branch of the Feature.
+- The clone is updated only when no session runs.
 
 ## Bugs
 
@@ -46,7 +53,7 @@ Not in the batch: a Bug of a Feature, which is done with the Feature, and a Bug 
 
 `run.py` merges only the approved commit. It does not merge a draft, a pull request of a fork, or a pull request with another base: not `main`, not a Feature branch, and not the branch of a Task of the same Feature. It does not merge if a later review requests changes.
 
-- A Task can start from a Task that is not merged yet. If the approved commit has commits of an older Task of the same Feature whose pull request is not merged, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
+- A Task can start from a Task that is not merged yet. If the approved commit has commits of an older Task of the same Feature whose pull request is not merged, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges, if the pull request got no new commit.
 - The same is true after you reject the older Task: the other pull request does not merge while it has these commits. `/do <feature>` removes these commits with a rebase, and the pull request then needs a new approval. To keep the commits, reopen the rejected pull request and approve it. A closed pull request that a new one from the same branch replaces does not count.
 - The pull request of a Feature closes the Feature and its Tasks (`Closes #<number>`). It does not merge into `main` while the Feature has an open Task or Bug that it does not close, for example one that you added later. A Task whose own pull request is merged or closed does not count. A comment names the open ones. Do them, or close their issues, then approve again.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.

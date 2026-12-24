@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Do the entries of the queue folder, one at a time.
+"""Do the entries of the queue folder.
 
 `<issue>` starts a Claude session. `bugs` starts one for all the Bugs that are
-"Todo", when nothing else waits. `merge-<pr>` merges an approved pull request.
-`remove-<pr>` removes the worktree of a closed pull request.
+"Todo", when nothing else waits. These sessions run one at a time. A
+`reply-<issue>` or `reply-bugs` session, for a comment or a review, runs beside
+them. `merge-<pr>` merges an approved pull request. `remove-<pr>` removes the
+worktree of a closed pull request. No entry runs while a session works on the
+same branch.
 """
 
 import json
@@ -24,6 +27,7 @@ SESSION_TIMEOUT = 6 * 60 * 60  # seconds
 # The types of the Angular convention, the default of semantic-release.
 TYPES = ("build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert",
          "style", "test")
+POLL = 0.5  # seconds between two looks at the queue while a session runs
 BACKLOG = 2  # The status.id of GitHub, like TODO.
 FIND_BUGS = Path(__file__).resolve().parents[2] / ".claude/skills/do/find-bugs.graphql"
 # 100 is the largest number of sub-issues that GitHub permits.
@@ -260,7 +264,7 @@ def merge(number, queue):
     if feature:
         (queue / str(int(feature[1]))).touch()
     elif comments and (issue := issue_of(pr["headRefName"])) is not None:
-        (queue / str(issue)).touch()
+        (queue / f"reply-{issue}").touch()
 
 
 def report_failure(number, branch, reason, queue):
@@ -270,10 +274,10 @@ def report_failure(number, branch, reason, queue):
         "<!-- claude:error -->\nThe merge of this approved pull request failed:"
         f"\n\n```\n{str(reason).strip()[-2000:]}\n```\n"))
     if (issue := issue_of(branch)) is not None:
-        (queue / str(issue)).touch()
+        (queue / f"reply-{issue}").touch()
 
 
-def left_to_batch(number, queue):
+def left_to_batch(number, queue, reply):
     """Whether the issue is a Bug of the batch. It then gets no session of its own."""
     issue = json.loads(gh("api", f"repos/{REPO}/issues/{number}"))
     status = (issue.get("status") or {}).get("id", BACKLOG)
@@ -285,10 +289,11 @@ def left_to_batch(number, queue):
     if any(issue_of(branch) == int(number) for branch in branches):
         return False
     # One batch at a time: remove_worktree() starts the next one.
-    if status == TODO and any(re.fullmatch(BUGS_BRANCH, b) for b in branches):
+    opened = any(re.fullmatch(BUGS_BRANCH, b) for b in branches)
+    if status == TODO and opened:
         print(f"#{number}: waits until the open pull request of the Bugs is closed")
     else:
-        (queue / "bugs").touch()
+        (queue / ("reply-bugs" if reply else "bugs")).touch()
         print(f"#{number}: left to the batch of Bugs")
     return True
 
@@ -353,19 +358,52 @@ def needs_plan(number):
     return not any(m and m[1] == number for m in branches)
 
 
-def session(number, clone):
+def work_of_issue(number):
+    """What a session of the issue works on. Two sessions with the same work would
+    use the same branch: the one of the Feature, for an issue with a parent."""
+    if number == "bugs":
+        return number
+    issue = json.loads(gh("api", f"repos/{REPO}/issues/{number}"))
+    parent = issue.get("parent_issue_url")
+    return parent.rsplit("/", 1)[-1] if parent else number
+
+
+def work_of_pull(number):
+    branch = view(number)["headRefName"]
+    if task := re.fullmatch(TASK_BRANCH, branch):
+        return task[1]
+    return work_of_issue(str(issue_of(branch)))
+
+
+def start_session(number, clone, pull):
     check_token()
     # The orchestrator follows a procedure. The planning needs the best model.
     model = "opus" if number != "bugs" and needs_plan(number) else "sonnet"
-    # Fast-forward the current branch of the clone, usually main.
-    subprocess.run(["git", "-C", clone, "pull", "--ff-only"], check=True, timeout=300)
+    # Fast-forward the current branch of the clone, usually main. Not under a
+    # session that runs: it reads its scripts from there.
+    if pull:
+        subprocess.run(["git", "-C", clone, "pull", "--ff-only"], check=True, timeout=300)
     session_id = str(uuid.uuid4())
     print(f"#{number}: start session {session_id} with {model}", flush=True)
-    subprocess.run(
+    return subprocess.Popen(
         ["claude", "-p", f"/do {number}", "--permission-mode", "auto",
          "--session-id", session_id, "--model", model],
-        cwd=clone, stdin=subprocess.DEVNULL, check=True, timeout=SESSION_TIMEOUT,
-    )
+        cwd=clone, stdin=subprocess.DEVNULL)
+
+
+def reap(running, failed):
+    """Forget the sessions that ended, and stop those that run for too long."""
+    for lane, (process, name, _, deadline) in list(running.items()):
+        if process.poll() is None:
+            if time.monotonic() < deadline:
+                continue
+            process.kill()
+            process.wait()
+        if process.returncode:
+            print(f"{name}: failed: claude exited with {process.returncode}",
+                  file=sys.stderr, flush=True)
+            failed.append(name)
+        del running[lane]
 
 
 def main():
@@ -379,37 +417,70 @@ def main():
 
     queue.mkdir(parents=True, exist_ok=True)
     failed = []
-    # List again after each session: events arrive during a session.
+    # At most one session in each lane: (process, entry, work, deadline).
+    running = {}
+    # The work of the entries that wait, so that GitHub is asked only once.
+    works = {}
+    # List again after each entry: events arrive during a session.
     # "remove-" first: it can queue a merge that must run before the sessions.
-    # "bugs" last: the Bugs wait until there is no other work.
-    while entries := sorted(queue.iterdir(), key=lambda p: (
-            p.name == "bugs", not p.name.startswith("remove-"),
-            p.lstat().st_mtime_ns)):
-        entry = entries[0]
-        name = entry.name
-        match = re.fullmatch(r"(merge-|remove-)?([0-9]+)|bugs", name)
-        if not (match and entry.is_file() and not entry.is_symlink()):
-            # Anything left here starts the service again for ever. Do not
-            # delete it: the path of the queue can be wrong.
-            rejected = Path(f"{queue}.rejected")
-            rejected.mkdir(exist_ok=True)
-            shutil.move(entry, rejected / f"{name}.{time.time_ns()}")
-            print(f"moved a strange entry to {rejected}", flush=True)
-            continue
-        # Remove first: an entry that fails must not loop.
-        entry.unlink()
-        kind, number = match.groups()
-        try:
-            if kind == "merge-":
-                merge(number, queue)
-            elif kind == "remove-":
-                remove_worktree(number, clone, queue)
-            elif name == "bugs" or not left_to_batch(number, queue):
-                session(name, clone)
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-            print(f"{name}: failed: {error}", file=sys.stderr, flush=True)
-            failed.append(name)
-        sys.stdout.flush()
+    # Then the merges. "bugs" last: the Bugs wait until there is no other work.
+    while True:
+        reap(running, failed)
+        for entry in sorted(queue.iterdir(), key=lambda p: (
+                p.name == "bugs", not p.name.startswith("remove-"),
+                not p.name.startswith("merge-"), p.lstat().st_mtime_ns)):
+            name = entry.name
+            match = re.fullmatch(r"(merge-|remove-|reply-)?([0-9]+)|(reply-)?bugs", name)
+            if not (match and entry.is_file() and not entry.is_symlink()):
+                # Anything left here starts the service again for ever. Do not
+                # delete it: the path of the queue can be wrong.
+                rejected = Path(f"{queue}.rejected")
+                rejected.mkdir(exist_ok=True)
+                shutil.move(entry, rejected / f"{name}.{time.time_ns()}")
+                print(f"moved a strange entry to {rejected}", flush=True)
+                break
+            kind = match[1] or match[3]
+            number = match[2] or "bugs"
+            lane = {None: "normal", "reply-": "reply"}.get(kind)
+            if lane in running:
+                continue
+            # Also when the other work waits for its branch.
+            if name == "bugs" and any(p.name.isdigit() for p in queue.iterdir()):
+                continue
+            removed = False
+            try:
+                # Without a session, nothing can be in the way.
+                if running:
+                    if name not in works:
+                        works[name] = (work_of_issue if lane else work_of_pull)(number)
+                    if works[name] in (work for _, _, work, _ in running.values()):
+                        continue
+                # Remove first: an entry that fails must not loop.
+                entry.unlink()
+                removed = True
+                if kind == "merge-":
+                    merge(number, queue)
+                elif kind == "remove-":
+                    remove_worktree(number, clone, queue)
+                elif number == "bugs" or not left_to_batch(number, queue, lane == "reply"):
+                    work = work_of_issue(number)
+                    process = start_session(number, clone, pull=not running)
+                    running[lane] = (process, name, work,
+                                     time.monotonic() + SESSION_TIMEOUT)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                # Once removed, a file with this name is a new event: keep it.
+                if not removed:
+                    entry.unlink(missing_ok=True)
+                print(f"{name}: failed: {error}", file=sys.stderr, flush=True)
+                failed.append(name)
+            works.pop(name, None)
+            sys.stdout.flush()
+            break
+        else:
+            # Nothing can start now.
+            if not running:
+                break
+            time.sleep(POLL)
 
     if failed:
         # The alert has the last lines of the journal: end with what to do.
