@@ -8,6 +8,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -25,8 +26,7 @@ public:
     Error = 1 << 3,
   };
 
-  typedef std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>
-      Diagnostics;
+  typedef std::pair<Severity, PXR_NS::TfDiagnosticBase> Entry;
 
   void IssueError(PXR_NS::TfError const &err) override {
     _AppendDiagnostic(Error, err);
@@ -45,26 +45,29 @@ public:
     _AppendDiagnostic(Warning, warning);
   }
 
-  // Main thread only. The caller reads the result without the lock, because
-  // drawing can emit a diagnostic, which would lock again on the same thread.
-  const Diagnostics &GetDiagnostics() {
+  size_t GetCount() {
     std::lock_guard lock(_mutex);
-    for (auto &d : _pending)
-      _diagnostics.push_back(std::move(d));
-    _pending.clear();
-    return _diagnostics;
+    return _diagnostics.size();
+  }
+
+  // Copies count rows, so that they are drawn without the lock: drawing can
+  // emit a diagnostic, which would lock again on the same thread.
+  void CopyRows(size_t first, size_t count, std::vector<Entry> &rows) {
+    std::lock_guard lock(_mutex);
+    // The list never gets shorter, so begin + count stays inside it.
+    const auto begin = _diagnostics.begin() + first;
+    rows.assign(begin, begin + count);
   }
 
 private:
   void _AppendDiagnostic(Severity severity,
                          const PXR_NS::TfDiagnosticBase &diagnostic) {
     std::lock_guard lock(_mutex);
-    _pending.push_back({severity, diagnostic});
+    _diagnostics.push_back({severity, diagnostic});
   }
 
   std::mutex _mutex;
-  Diagnostics _pending; // Guarded by _mutex, filled from any thread.
-  Diagnostics _diagnostics;
+  std::vector<Entry> _diagnostics; // Guarded by _mutex, filled from any thread.
 };
 
 class Diagnostic : public PanelBase {
@@ -76,6 +79,8 @@ public:
 
 private:
   std::unique_ptr<_DiagnosticDelegate> _delegate;
+  // Copy of the rows being drawn. A member, to reuse its memory.
+  std::vector<_DiagnosticDelegate::Entry> _rows;
 };
 
 Diagnostic::Diagnostic() : _delegate(std::make_unique<_DiagnosticDelegate>()) {
@@ -113,22 +118,40 @@ void Diagnostic::Draw(Context & /*ctx*/) {
   if (ImGui::BeginTable("Diagnostics", 3)) {
     TF_AXIOM(_delegate);
 
-    for (const auto &[severity, diagnostic] : _delegate->GetDiagnostics()) {
-      // if (_severities & severity) {
-      ImGui::TableNextRow();
+    // Read the position before the new rows make the content taller.
+    const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
 
-      int column = -1;
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(_delegate->GetCount()));
+    while (clipper.Step()) {
+      _delegate->CopyRows(clipper.DisplayStart,
+                          clipper.DisplayEnd - clipper.DisplayStart, _rows);
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", TfEnum::GetDisplayName(severity).c_str());
+      for (const auto &[severity, diagnostic] : _rows) {
+        // if (_severities & severity) {
+        ImGui::TableNextRow();
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetDiagnosticCodeAsString().c_str());
+        int column = -1;
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetCommentary().c_str());
-      // }
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::Text("%s", TfEnum::GetDisplayName(severity).c_str());
+
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::Text("%s", diagnostic.GetDiagnosticCodeAsString().c_str());
+
+        // The clipper needs rows of the same height: keep one line.
+        std::string commentary = diagnostic.GetCommentary();
+        std::replace(commentary.begin(), commentary.end(), '\n', ' ');
+
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::Text("%s", commentary.c_str());
+        // }
+      }
     }
+
+    if (atBottom)
+      ImGui::SetScrollY(ImGui::GetCursorPosY()); // Past the end: ImGui clamps.
+
     ImGui::EndTable();
   }
 
