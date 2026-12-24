@@ -1,30 +1,35 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/panel/base.h"
+#include "usdeed/ed.h"
 
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  virtual std::unique_ptr<PanelBase> CreateNewPanel() const = 0;
+  [[nodiscard]] virtual std::unique_ptr<PanelBase> CreateNewPanel() const = 0;
 };
 
 template <std::derived_from<PanelBase> PanelType>
-class PanelFactory : public PanelFactoryBase {
+class PanelFactory final : public PanelFactoryBase {
 public:
-  std::unique_ptr<PanelBase> CreateNewPanel() const override {
+  [[nodiscard]] std::unique_ptr<PanelBase> CreateNewPanel() const override {
     return std::make_unique<PanelType>();
   }
 };
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_PANEL(PanelType)                                              \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
   TF_REGISTRY_FUNCTION(TfType) {                                               \
@@ -32,3 +37,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::PanelFactory<PanelType>>();                         \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

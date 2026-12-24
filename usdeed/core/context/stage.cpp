@@ -1,7 +1,20 @@
 #include "usdeed/core/context/stage.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
+#include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
+
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/declareHandles.h>
+#include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/collectionAPI.h>
+#include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/tokens.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -29,7 +42,8 @@ UsdCollectionAPI StageState::GetSelectionCollection() {
   return GetSelectionCollection(GetStage());
 }
 
-UsdCollectionAPI StageState::GetSelectionCollection(UsdStageWeakPtr stage) {
+UsdCollectionAPI
+StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
   const SdfPath &prim_path = GetSelectionPrimPath();

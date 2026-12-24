@@ -1,37 +1,41 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <pxr/pxr.h>
 #include <usdeed/base/context/state.h>
 
-#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/declareHandles.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
-#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/common.h>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &);
+[[nodiscard]] PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
 
-class StageState : public ContextStateBase {
+class StageState final : public ContextStateBase {
 public:
-  StageState(Context &);
-  virtual ~StageState() = default;
+  explicit StageState(Context &ctx);
+  ~StageState() override = default;
 
-  PXR_NS::UsdStageWeakPtr GetStage();
+  [[nodiscard]] PXR_NS::UsdStageWeakPtr GetStage();
 
   // The prim that holds the selection. It can be missing from the stage.
-  static const PXR_NS::SdfPath &GetSelectionPrimPath();
+  [[nodiscard]] static const PXR_NS::SdfPath &GetSelectionPrimPath();
 
-  PXR_NS::UsdCollectionAPI GetSelectionCollection();
+  [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
-  static PXR_NS::UsdCollectionAPI
-      GetSelectionCollection(PXR_NS::UsdStageWeakPtr);
+  [[nodiscard]] static PXR_NS::UsdCollectionAPI
+  GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(StageState);
+
   // Set once, by the first GetStage(), then never changed: a context keeps its
   // stage. A new stage needs a new context.
   PXR_NS::UsdStageRefPtr _stage;
 };
 
-PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
+[[nodiscard]] PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
 
 ED_NAMESPACE_CLOSE_SCOPE

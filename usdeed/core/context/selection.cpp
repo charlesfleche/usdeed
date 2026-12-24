@@ -1,13 +1,17 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
+#include "usdeed/ed.h"
+#include <usdeed/base/context/state.h>
 
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/stateregistry.h>
 
 #include <pxr/base/tf/notice.h>
 #include <pxr/base/tf/weakPtr.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
-#include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/collectionMembershipQuery.h>
 
 #include <pxr/usd/usd/notice.h>
 
@@ -17,39 +21,39 @@ ED_NAMESPACE_OPEN_SCOPE
 
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
   noticeKey = TfNotice::Register(TfCreateWeakPtr(this),
-                                 &SelectionState::_OnObjectsChangedNotice,
-                                 _GetContext().Get<StageState>().GetStage());
+                                 &SelectionState::OnObjectsChangedNotice,
+                                 GetContext().Get<StageState>().GetStage());
 }
 
 SelectionState::~SelectionState() { TfNotice::Revoke(noticeKey); }
 
 const UsdCollectionMembershipQuery &SelectionState::GetMembershipQuery() {
-  _ComputeAndUpdateIfNeeded();
+  ComputeAndUpdateIfNeeded();
   return query;
 }
 
 const SdfPathSet &SelectionState::GetIncludedPathSet() {
-  _ComputeAndUpdateIfNeeded();
+  ComputeAndUpdateIfNeeded();
   return paths;
 }
 
-void SelectionState::_SetDirty() { dirty = true; }
+void SelectionState::SetDirty() { dirty = true; }
 
 // TODO: optimize this
-void SelectionState::_OnObjectsChangedNotice(
+void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
   // Do not call GetSelectionCollection() here: it can edit the stage.
   if (notice.HasChangedFields(StageState::GetSelectionPrimPath()) ||
       !notice.GetResyncedPaths().empty()) {
-    _SetDirty();
+    SetDirty();
   }
 }
 
-void SelectionState::_ComputeAndUpdateIfNeeded() {
+void SelectionState::ComputeAndUpdateIfNeeded() {
   if (!dirty) {
     return;
   }
-  auto stage = _GetContext().Get<StageState>().GetStage();
+  auto stage = GetContext().Get<StageState>().GetStage();
   query = StageState::GetSelectionCollection(stage).ComputeMembershipQuery();
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/system/system.h>
 
 #include <string>
@@ -8,16 +9,18 @@ struct GLFWwindow;
 
 ED_NAMESPACE_OPEN_SCOPE
 
-struct Context;
+class Context;
 
-class UISystem : public System {
+class UISystem final : public System {
 public:
   UISystem();
-  virtual ~UISystem();
+  ~UISystem() override;
 
-  virtual void Run(Context &) override;
+  void Run(Context &ctx) override;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(UISystem);
+
   GLFWwindow *window = nullptr;
   std::string iniPath; // ImGuiIO::IniFilename points into it
 };

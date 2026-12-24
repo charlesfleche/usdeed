@@ -1,12 +1,13 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <string>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandBase {
+class ED_BASE_API CommandBase {
 public:
   CommandBase() = default;
   virtual ~CommandBase() = default;
@@ -14,10 +15,10 @@ public:
   virtual void Redo() = 0;
   virtual void Undo() = 0;
 
-  const std::string &GetText() const;
-  void SetText(std::string &&);
+  [[nodiscard]] const std::string &GetText() const;
+  void SetText(std::string &&text);
 
-  bool IsObsolete() const;
+  [[nodiscard]] bool IsObsolete() const;
   void SetObsolete();
 
 private:

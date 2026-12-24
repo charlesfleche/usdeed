@@ -1,10 +1,12 @@
 #include "usdeed/core/panel/layout.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
@@ -14,13 +16,15 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class Plugin : public PanelBase {
+class Plugin final : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void Plugin::Draw(Context & /*ctx*/) {
-  SetNextWindowDefaultRect(0.25f, 0.0f, 0.5f, 0.5f);
+  constexpr PanelRect DefaultRect{
+      .left = 0.25F, .top = 0.0F, .width = 0.5F, .height = 0.5F};
+  SetNextWindowDefaultRect(DefaultRect);
   ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
 
   if (ImGui::Begin("Plugins")) {
@@ -32,15 +36,8 @@ void Plugin::Draw(Context & /*ctx*/) {
 
       ImGui::TableHeadersRow();
 
-      struct {
-        bool operator()(const PlugPluginPtrVector::value_type &a,
-                        const PlugPluginPtrVector::value_type &b) {
-          return std::less()(a->GetPath(), b->GetPath());
-        }
-      } key;
-
       auto plugins = PlugRegistry::GetInstance().GetAllPlugins();
-      sort(plugins.begin(), plugins.end(), key);
+      std::ranges::sort(plugins, {}, &PlugPlugin::GetPath);
 
       for (const auto &plugin : plugins) {
         ImGui::TableNextRow();
@@ -48,16 +45,16 @@ void Plugin::Draw(Context & /*ctx*/) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetName().c_str());
+        ImGui::TextUnformatted(plugin->GetName().c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->IsLoaded() ? "Loaded" : "");
+        ImGui::TextUnformatted(plugin->IsLoaded() ? "Loaded" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetPath().c_str());
+        ImGui::TextUnformatted(plugin->GetPath().c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", plugin->GetResourcePath().c_str());
+        ImGui::TextUnformatted(plugin->GetResourcePath().c_str());
       }
 
       ImGui::EndTable();

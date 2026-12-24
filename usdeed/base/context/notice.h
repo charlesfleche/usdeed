@@ -1,20 +1,22 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/base/notice/base.h"
+#include "usdeed/ed.h"
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ContextNotice : public BaseNotice {
+class ED_BASE_API ContextNotice : public BaseNotice {
 public:
-  ContextNotice(Context &);
-  virtual ~ContextNotice() = default;
+  explicit ContextNotice(Context &ctx);
+  ~ContextNotice() override = default;
 
-  // TODO: is it possible to prevent copy / assign ?
-
-  Context &GetContext() const;
+  [[nodiscard]] Context &GetContext() const;
 
 private:
+  ED_DISABLE_COPY_AND_ASSIGN(ContextNotice);
+
   Context &_ctx;
 };
 

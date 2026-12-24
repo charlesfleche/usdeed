@@ -1,32 +1,39 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
+#include "usdeed/ed.h"
 
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API ContextStateFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  typedef std::unique_ptr<ContextStateBase> ContextStatePtr;
+  using ContextStatePtr = std::unique_ptr<ContextStateBase>;
 
-  virtual ContextStatePtr CreateNewContextState(Context &) const = 0;
+  [[nodiscard]] virtual ContextStatePtr
+  CreateNewContextState(Context &) const = 0;
 };
 
 template <std::derived_from<ContextStateBase> ContextStateType>
-class ContextStateFactory : public ContextStateFactoryBase {
+class ContextStateFactory final : public ContextStateFactoryBase {
 public:
-  ContextStatePtr CreateNewContextState(Context &ctx) const override {
+  [[nodiscard]] ContextStatePtr
+  CreateNewContextState(Context &ctx) const override {
     return std::make_unique<ContextStateType>(ctx);
   }
 };
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_CONTEXT_STATE(ContextStateType)                               \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
   TF_REGISTRY_FUNCTION(TfType) {                                               \
@@ -34,3 +41,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::ContextStateFactory<ContextStateType>>();           \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

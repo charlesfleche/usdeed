@@ -1,94 +1,115 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
 #include "usdeed/core/panel/layout.h"
+#include "usdeed/ed.h"
 
-#include <pxr/base/plug/plugin.h>
-#include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/callContext.h>
+#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/diagnosticBase.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/base/tf/enum.h>
+#include <pxr/base/tf/error.h>
+#include <pxr/base/tf/registryManager.h>
+#include <pxr/base/tf/status.h>
+#include <pxr/base/tf/warning.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <utility>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class _DiagnosticDelegate : public PXR_NS::TfDiagnosticMgr::Delegate {
+namespace {
+
+class DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
-  enum Severity {
+  enum Severity : std::uint8_t {
     Status = 1 << 1,
     Warning = 1 << 2,
     Error = 1 << 3,
   };
 
-  typedef std::pair<Severity, PXR_NS::TfDiagnosticBase> Entry;
+  using Entry = std::pair<Severity, PXR_NS::TfDiagnosticBase>;
 
   void IssueError(PXR_NS::TfError const &err) override {
-    _AppendDiagnostic(Error, err);
+    AppendDiagnostic(Error, err);
   }
 
   void IssueFatalError(PXR_NS::TfCallContext const & /*context*/,
                        std::string const &msg) override {
-    std::cerr << "Fatal: " << msg << std::endl;
+    std::cerr << "Fatal: " << msg << '\n';
   }
 
   void IssueStatus(PXR_NS::TfStatus const &status) override {
-    _AppendDiagnostic(Status, status);
+    AppendDiagnostic(Status, status);
   }
 
   void IssueWarning(PXR_NS::TfWarning const &warning) override {
-    _AppendDiagnostic(Warning, warning);
+    AppendDiagnostic(Warning, warning);
   }
 
-  static constexpr size_t MaxCount = 1'000'000;
+  static constexpr std::size_t MaxCount = 1'000'000;
 
-  size_t GetCount() {
-    std::lock_guard lock(_mutex);
+  [[nodiscard]] std::size_t GetCount() {
+    const std::lock_guard lock(_mutex);
     return _diagnostics.size();
   }
 
   // Copies count rows, so that they are drawn without the lock: drawing can
   // emit a diagnostic, which would lock again on the same thread.
-  void CopyRows(size_t first, size_t count, std::vector<Entry> &rows) {
-    std::lock_guard lock(_mutex);
+  void CopyRows(std::ptrdiff_t first, std::ptrdiff_t count,
+                std::vector<Entry> &rows) {
+    const std::lock_guard lock(_mutex);
     // The list never gets shorter, so begin + count stays inside it.
     const auto begin = _diagnostics.begin() + first;
     rows.assign(begin, begin + count);
   }
 
 private:
-  void _AppendDiagnostic(Severity severity,
-                         const PXR_NS::TfDiagnosticBase &diagnostic) {
-    std::lock_guard lock(_mutex);
-    _diagnostics.push_back({severity, diagnostic});
-    if (_diagnostics.size() > MaxCount)
+  void AppendDiagnostic(Severity severity,
+                        const PXR_NS::TfDiagnosticBase &diagnostic) {
+    const std::lock_guard lock(_mutex);
+    _diagnostics.emplace_back(severity, diagnostic);
+    if (_diagnostics.size() > MaxCount) {
       _diagnostics.pop_front();
+    }
   }
 
   std::mutex _mutex;
   std::deque<Entry> _diagnostics; // Guarded by _mutex, filled from any thread.
 };
 
-class Diagnostic : public PanelBase {
+} // namespace
+
+class Diagnostic final : public PanelBase {
 public:
   Diagnostic();
-  virtual ~Diagnostic();
+  ~Diagnostic() override;
 
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 
 private:
-  std::unique_ptr<_DiagnosticDelegate> _delegate;
+  ED_DISABLE_COPY_AND_ASSIGN(Diagnostic);
+
+  std::unique_ptr<DiagnosticDelegate> _delegate;
   // Copy of the rows being drawn. A member, to reuse its memory.
-  std::vector<_DiagnosticDelegate::Entry> _rows;
+  std::vector<DiagnosticDelegate::Entry> _rows;
 };
 
-Diagnostic::Diagnostic() : _delegate(std::make_unique<_DiagnosticDelegate>()) {
+Diagnostic::Diagnostic() : _delegate(std::make_unique<DiagnosticDelegate>()) {
   TfDiagnosticMgr::GetInstance().AddDelegate(_delegate.get());
   TF_STATUS("Registered diagnostic delegate");
 }
@@ -117,7 +138,9 @@ void Diagnostic::Draw(Context & /*ctx*/) {
   // ImGui::SameLine();
   // cb(DiagnosticDelegate::Severity::Error);
 
-  SetNextWindowDefaultRect(0.0f, 0.7f, 1.0f, 0.3f);
+  constexpr PanelRect DefaultRect{
+      .left = 0.0F, .top = 0.7F, .width = 1.0F, .height = 0.3F};
+  SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Diagnostic");
 
   if (ImGui::BeginTable("Diagnostics", 3)) {
@@ -139,23 +162,24 @@ void Diagnostic::Draw(Context & /*ctx*/) {
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", TfEnum::GetDisplayName(severity).c_str());
+        ImGui::TextUnformatted(TfEnum::GetDisplayName(severity).c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", diagnostic.GetDiagnosticCodeAsString().c_str());
+        ImGui::TextUnformatted(diagnostic.GetDiagnosticCodeAsString().c_str());
 
         // The clipper needs rows of the same height: keep one line.
         std::string commentary = diagnostic.GetCommentary();
-        std::replace(commentary.begin(), commentary.end(), '\n', ' ');
+        std::ranges::replace(commentary, '\n', ' ');
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", commentary.c_str());
+        ImGui::TextUnformatted(commentary.c_str());
         // }
       }
     }
 
-    if (atBottom)
+    if (atBottom) {
       ImGui::SetScrollY(ImGui::GetCursorPosY()); // Past the end: ImGui clamps.
+    }
 
     ImGui::EndTable();
   }
@@ -166,9 +190,9 @@ void Diagnostic::Draw(Context & /*ctx*/) {
 ED_NAMESPACE_CLOSE_SCOPE
 
 TF_REGISTRY_FUNCTION(TfEnum) {
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Status, "Status");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Warning, "Warning");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Error, "Error");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Status, "Status");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Warning, "Warning");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Error, "Error");
 }
 
 REGISTER_PANEL(ED_NS::Diagnostic)

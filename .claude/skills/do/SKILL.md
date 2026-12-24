@@ -21,8 +21,9 @@ For an implementation, you are the orchestrator. You start the agents below with
 - When the session cannot continue, post an error comment and end the session (see "Errors").
 - The session starts in the session clone: the main clone `/home/charles/src/usdeed`, or the separate clone of the background sessions. Run every command from there. Never use `cd`.
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`.
-- Push only in step 8, after the reviews and the reorganization of the commits. Never force a push. The history that is on GitHub never changes (see "Commits").
+- Push only in step 8, after the reviews and the reorganization of the commits. The only exceptions are "Failed checks" and "A Task with its own pull request". Never force a push. The history that is on GitHub never changes (see "Commits").
 - Never edit the session clone or the main clone. All changes go in the worktree.
+- A `pre-push` hook runs the checks, and refuses a push when one fails (see "Failed checks"). Never use `git push --no-verify`, except as "Failed checks" says.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, the facts it needs from the earlier steps, and the text of the issue and of all the conversation that you read. Tell it not to read issues, pull requests, or comments on GitHub, except with a command that this file gives for it.
 - Use the same implementer and the same reviewers for all the work of a session. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
@@ -183,6 +184,7 @@ Start the implementer. Tell it these rules:
 - Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Never push. Follow "Commits": give the agent the text of that section. The reasons in the messages are the only memory of this work for the later sessions.
 - When the issue is done, its last commit has the `Done: #<number>` line. If the issue needs no change, make this commit with `--allow-empty`, and say why in its message.
 - Address each answer and each review comment of the user that you receive.
+- Before each report, commit all changes, and run `<worktree>/tools/check.sh`. It can run longer than the time limit of one command: then run it in the background. Fix what fails, commit, and run it again. After 3 failed attempts, stop, and report the check that fails, its output, and what you tried.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
@@ -190,7 +192,7 @@ Start the implementer. Tell it these rules:
 
 Give it all the new input that is about its work. For a change that the user requests on a pull request, `<number>` is the issue that the change is about, and the commits need no `Done` line. Do all the new input of a pull request in one session, then go to step 5.
 
-Create an issue for each problem outside the issue that it reports (see "Out-of-scope bugs"). If it reports questions, go to "Questions". If it reports a blocking error, go to "Errors".
+Create an issue for each problem outside the issue that it reports (see "Out-of-scope bugs"). If it reports questions, go to "Questions". If it reports a blocking error, go to "Errors". If it reports a check that fails after 3 attempts, go to "Failed checks".
 
 ### 4. Next issue, or finish
 
@@ -205,6 +207,8 @@ Run `next.sh` only after work on an issue. Without this work, the sessions would
 ### 5. Reviews
 
 The reviews happen one time for each round, just before the push. They cover all the commits after the floor, with all the issues together. First, look for a conflict (see "Conflicts with main"), so that the reviewers see the final code.
+
+If the newest end comment of the pull request says "not reviewed since <sha>" (see "Failed checks"), the reviews start there: in steps 5 and 6, use this `<sha>` as `<floor>`. Step 7 still uses the floor of `floor.sh`.
 
 The reviews are expensive. Do them only if the diff changes a C++ file:
 
@@ -232,6 +236,7 @@ Code reviewer. Tell it these rules:
 - Challenge each choice of the implementer. Ask if a simpler change solves the issue.
 - Look for code repetition, also between the issues, abstractions that are not necessary, indirection, and code that no issue asked for. The project wants direct code that does only what is necessary.
 - Make sure that the change solves each issue, and that it keeps the patterns of the PoC.
+- Make sure that each new test checks something. A test that only runs lines for the coverage, and checks no result, is a finding.
 - Report each finding with the file, the line, the problem, and the simpler alternative.
 
 Security reviewer. Tell it these rules:
@@ -259,6 +264,8 @@ When no finding is open, the local commits show how the work happened: attempts,
 2. Run `.claude/skills/do/reorganize.sh start <worktree>` from the session clone. It saves the work, and puts all the changes after the floor back in the worktree, not committed.
 3. Make the new commits. To put only a part of a file in a commit, write this part of the file, commit it, then write the rest: `git add -p` needs a terminal. `git -C <worktree> show refs/worktree/reviewed:<file>` gives the final file.
 4. Run `.claude/skills/do/reorganize.sh check <worktree>`. It checks that the code is exactly the code that was reviewed, that each commit builds, and that each commit names its issue. Correct what it reports.
+5. Run `<worktree>/tools/check.sh` on the last commit, as in step 3. The hook of the push then does not run the checks again.
+6. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI (for "A Task with its own pull request", `origin/<feature branch>...HEAD`), do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
 
 Then read the new messages yourself: `git -C <worktree> log --reverse --stat <floor>..HEAD`. Send a message back to the implementer if a beginner would not understand it, or if a commit mixes two subjects.
 
@@ -266,7 +273,7 @@ Then read the new messages yourself: `git -C <worktree> log --reverse --stat <fl
 
 Now push. After this, the commits cannot change any more.
 
-Check that the title of the pull request still describes the real change: the scope can change during the work. Then run this script. It pushes the branch, opens or updates the pull request, marks it as ready, requests the review of the user, sets the status of the issues to "In review", and posts the end comment:
+Check that the title of the pull request still describes the real change: the scope can change during the work. Then run this script. It pushes the branch, opens or updates the pull request, marks it as ready, requests the review of the user, sets the status of the issues to "In review", and posts the end comment, with its images (see "Screenshots"). The push runs the `pre-push` hook: if `tools/check.sh` did not pass for the last commit, the script can run longer than the time limit of one command, so run it in the background. If the hook refuses the push for a failed check, see "Failed checks".
 
 ```sh
 .claude/skills/do/finish.sh <branch> "<title>" <issue>... <<'EOF'
@@ -354,7 +361,7 @@ Do step 3 for one Task only, then step 4. Give the implementer the path of the p
 
 Before this workflow, each Task had its own branch `dev/<feature>-.../<task>-...` and its own pull request to the Feature branch. If a Task has such an open pull request, finish it there. An approval merges it into the Feature branch.
 
-- Do its new input or its failed merge with steps 2, 3, 5, 6, and 7, with its own branch. The base is the Feature branch, so to fix a conflict, merge `origin/<feature branch>`, not `main`. Then push with `git -C <worktree> push origin <branch>`, set the status of the Task to "In review", and post the end comment. Do not use `finish.sh`: it is for a pull request to `main`.
+- Do its new input or its failed merge with steps 2, 3, 5, 6, and 7, with its own branch. The base is the Feature branch, so to fix a conflict, merge `origin/<feature branch>`, not `main`. Then push with `git -C <worktree> push origin <branch>` (see "Failed checks"), set the status of the Task to "In review", and post the end comment by hand (with its images, see "Screenshots"). Do not use `finish.sh`: it is for a pull request to `main`.
 - It is blocked until the user merges or closes it. When it is merged, close its issue: `gh issue close <task> --reason completed`. When it is closed without a merge, the user rejected the Task: its code is not in the Feature, and it counts as done.
 
 ## Bugs
@@ -402,7 +409,7 @@ git -C <worktree> merge-tree --write-tree --name-only origin/main HEAD
 
 The exit code is 1 if there is a conflict. If there is none, do nothing: the squash merge does not need a recent branch.
 
-Tell the implementer to fix the conflict, and to build:
+Tell the implementer to fix the conflict, to build, and to run `<worktree>/tools/check.sh`:
 
 - **No commit of the work is on GitHub** (the floor is a commit of `main`): `git -C <worktree> rebase origin/main`.
 - **Else**, the history on GitHub must stay. The merge of `main` goes directly on the commits that are on GitHub, and the local commits go on top of it:
@@ -411,6 +418,22 @@ Tell the implementer to fix the conflict, and to build:
   3. If there were local commits: `git -C <worktree> cherry-pick origin/<branch>..<old>`.
 
 If the round has only this merge, skip step 7. If its conflicts needed more than a mechanical fix, the reviewers of step 5 look at the merge: `git -C <worktree> show --remerge-diff HEAD`. Then do step 8.
+
+## Failed checks
+
+The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuses a push when a check fails. It also refuses changes that are not committed, a commit that is not `HEAD` of the worktree, and a push when the worktree changed during the checks. These three are not failed checks, and do not count as an attempt: commit or clean the worktree, and push again from the worktree of the branch.
+
+The implementer runs `tools/check.sh` before each report, and fixes what fails. When the hook refuses a push for a failed check, tell the implementer to fix it. It has 3 attempts in all, and the attempts that it reported count. A fix after step 7 is a new local commit: do step 7 again.
+
+After 3 failed attempts, push the work as it is. This is the only push without the hook. First, run `.claude/skills/do/floor.sh <worktree>`: it gives `<sha>`, the commit after which nothing was reviewed. If the newest end comment of the pull request already says "not reviewed since" a commit, keep that one.
+
+1. Run `git -C <worktree> push --no-verify origin <branch>`. Never force it.
+2. If no pull request exists, open a draft one: `gh pr create --draft --base main --head <branch> --title "<title>" --body-file -`. The body has the `Closes #<number>` lines, as in step 8. If the pull request exists and is not a draft, make it one: `gh pr ready <pr> --undo`. `run.py` does not merge a draft.
+3. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. It starts with `<!-- claude:question -->`. It gives the check that fails, its output, and what was tried.
+4. Add the label `question`: `gh pr edit <pr> --add-label question`.
+5. Post the end comment (see "Handoff"). It says that the work waits for the answer, and has the line "not reviewed since <sha>".
+
+Then end the session. All the issues of the branch wait for the answer.
 
 ## Failed merge
 
@@ -441,6 +464,37 @@ After a push, `finish.sh` posts the end comment on the pull request. The impleme
 - The traps: facts about the code or the build that cost time to find.
 
 Do not say again what the messages of the commits say. Omit a line that has nothing to say.
+
+## Screenshots
+
+A pull request that changes the UI shows an image before the change and one after. The UI changes when the diff changes a file in `usdeed/core/panel` or `usdeed/core/system`, or another part of the UI.
+
+The implementer makes both images in step 7, on the last commit. `before.png` comes from the commit where the change of the pull request starts, built in the folder `build/start`, which Git ignores. `after.png` comes from `<worktree>/build`. Never start the app without `tools/offscreen.sh`, and never commit an image.
+
+```sh
+rm -rf /tmp/usdeed-screenshots/<number> <worktree>/build/start
+mkdir -p /tmp/usdeed-screenshots/<number> <worktree>/build/start
+git -C <worktree> archive $(git -C <worktree> merge-base origin/main HEAD) | tar -x -C <worktree>/build/start
+cmake -S <worktree>/build/start -B <worktree>/build/start/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>
+cmake --build <worktree>/build/start/build -j$(nproc)
+<worktree>/tools/offscreen.sh /tmp/usdeed-screenshots/<number>/before.png <worktree>/build/start/build/usdeed/bin/usdeed
+cmake --build <worktree>/build -j$(nproc)
+<worktree>/tools/offscreen.sh /tmp/usdeed-screenshots/<number>/after.png <worktree>/build/usdeed/bin/usdeed
+rm -rf <worktree>/build/start
+```
+
+The implementer looks at both images, and puts these two lines in the text of the end comment:
+
+```markdown
+![Before](/tmp/usdeed-screenshots/<number>/before.png)
+![After](/tmp/usdeed-screenshots/<number>/after.png)
+```
+
+The comment also says it if the two images look the same, or if the change shows only after a click. If an image cannot be made, the comment has no line for it, and says why.
+
+`finish.sh` posts the end comment with the images: it gives each of these two paths to `gh pr comment --attach`, and `gh` replaces the path in the text with the address of the upload. It attaches no other file.
+
+If you post the end comment by hand, add `--attach <path>` to `gh pr comment` for each image of the comment. For "A Task with its own pull request", `before.png` comes from the Feature branch: use `origin/<feature branch>` instead of `origin/main` in the commands above.
 
 ## Out-of-scope bugs
 

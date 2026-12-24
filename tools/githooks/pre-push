@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Refuse a push when a check of tools/check.sh fails.
+# Turn it on: git config core.hooksPath tools/githooks
+
+# git can set GIT_DIR and others for a hook: the build must not see them.
+unset $(git rev-parse --local-env-vars)
+
+refuse() {
+  echo "pre-push: push refused: $*" >&2
+  exit 1
+}
+
+# True if the push of $1 over $2 changes more than documentation.
+changes_code() {
+  local new=$1 old=$2
+  # A new branch has an old commit of only zeros. An old commit can also be
+  # unknown here, before a forced push.
+  if ! git cat-file -e "$old^{commit}" 2>/dev/null; then
+    old=$(git merge-base origin/main "$new") || return 0
+  fi
+  # --no-renames: code that moves to docs/ is a change of code.
+  ! git diff --quiet --no-renames "$old" "$new" -- \
+    . ':(exclude)docs' ':(exclude)*.md' ':(exclude).claude'
+}
+
+pushed=()
+while read -r _ new _ old; do
+  [[ $new =~ ^0+$ ]] && continue # deletion
+  changes_code "$new" "$old" && pushed+=("$new")
+done
+
+((${#pushed[@]})) || exit 0
+
+root=$(git rev-parse --show-toplevel) || refuse "no worktree to test"
+head=$(git rev-parse HEAD)
+for new in "${pushed[@]}"; do
+  [[ $(git rev-parse "$new^{commit}") == "$head" ]] ||
+    refuse "$new is not HEAD of $root. The checks would test other code. Push from its worktree."
+done
+status=$(git status --porcelain --untracked-files=normal) || refuse "git status failed"
+[[ -z $status ]] || refuse "changes are not committed:
+$status"
+
+if [[ $(cat "$root/build/checked-commit" 2>/dev/null) == "$head" ]]; then
+  echo "pre-push: the checks passed before for $head" >&2
+  exit 0
+fi
+
+"$root/tools/check.sh" >&2 || refuse "a check failed"
+# check.sh passes, but records nothing, if the worktree changed during the run.
+[[ $(cat "$root/build/checked-commit" 2>/dev/null) == "$head" ]] ||
+  refuse "the worktree changed during the checks"

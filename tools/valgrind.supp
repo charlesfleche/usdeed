@@ -1,0 +1,59 @@
+# The "definitely lost" blocks that the valgrind runs ignore. Add one only for a
+# leak of a library, and write the reason above it. Name a function.
+
+# OpenUSD keeps the identities of the specs of a stage (testPlugin edits one).
+{
+   sdf-identity
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:_Znwm
+   fun:*Sdf_IdentityRegistry*Identify*
+}
+
+# The dynamic loader keeps the dependencies of a plugin that dlopen loads.
+{
+   dlopen-dependencies
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   ...
+   fun:_dl_map_object_deps
+   ...
+}
+
+# GLFW does not destroy two of the Wayland objects that glfwCreateWindow makes.
+{
+   glfw-wayland-objects
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:calloc
+   ...
+   fun:wl_proxy_marshal_flags
+   obj:*/libglfw.so*
+   fun:glfwCreateWindow
+}
+
+# The EGL of Mesa keeps blocks of its display and its driver after eglTerminate.
+# The functions of Mesa have no names.
+{
+   mesa-egl-display
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:calloc
+   obj:*/libEGL_mesa.so*
+   ...
+   obj:*/libglfw.so*
+   fun:glfwCreateWindow
+}
+
+# The software driver of Mesa keeps a block that it makes for the first draw of
+# ImGui. Its functions have no names.
+{
+   mesa-first-draw
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:calloc
+   obj:*/libgallium-*.so
+   ...
+   fun:_Z32ImGui_ImplOpenGL3_RenderDrawDataP10ImDrawData
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/state.h>
 
@@ -7,11 +8,11 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandBase;
 
-class CommandState : public ContextStateBase {
+class CommandState final : public ContextStateBase {
 public:
-  CommandState(Context &);
-  CommandStack &GetCommandStack();
-  const CommandStack &GetCommandStack() const;
+  explicit CommandState(Context &ctx);
+  [[nodiscard]] CommandStack &GetCommandStack();
+  [[nodiscard]] const CommandStack &GetCommandStack() const;
 
 private:
   CommandStack _commands;

@@ -1,33 +1,35 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
+#include <pxr/pxr.h>
 
 #include <memory>
 #include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-struct System;
+class System;
 
-class SystemRegistry {
-  SystemRegistry(const SystemRegistry &) = delete;
-  SystemRegistry &operator=(const SystemRegistry &) = delete;
-
+class SystemRegistry final {
 public:
-  static SystemRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
 
-  int RunSystems();
-  void RequestExit();
+  // Call it once: it destroys the systems before it returns.
+  [[nodiscard]] ED_BASE_API int RunSystems();
+  ED_BASE_API void RequestExit();
 
-  void AddSystem(std::unique_ptr<System> &&);
+  ED_BASE_API void AddSystem(std::unique_ptr<System> &&system);
 
 private:
   friend class PXR_NS::TfSingleton<SystemRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(SystemRegistry);
+
   SystemRegistry();
-  virtual ~SystemRegistry();
+  ~SystemRegistry();
 
   bool _running = false;
   std::vector<std::unique_ptr<System>> systems;

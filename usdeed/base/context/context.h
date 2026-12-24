@@ -1,11 +1,14 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/context/state.h"
 #include "usdeed/base/context/stateregistry.h"
+#include "usdeed/ed.h"
 
 #include <cstdint>
-#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <map>
@@ -13,15 +16,15 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class Context {
+class Context final {
 public:
-  Context();
+  ED_BASE_API Context();
   ~Context() = default;
 
-  uint64_t GetId() const;
+  [[nodiscard]] ED_BASE_API uint64_t GetId() const;
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  ContextStateType &Get() {
+  [[nodiscard]] ContextStateType &Get() {
     // TF_AXIOM uses unqualified pxr names.
     PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
@@ -36,12 +39,12 @@ public:
   }
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  const ContextStateType &Get() const {
+  [[nodiscard]] const ContextStateType &Get() const {
     PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
-    auto it = _states.find(type);
-    TF_AXIOM(it != _states.end());
-    auto *ptr = dynamic_cast<const ContextStateType *>(it->second.get());
+    auto iter = _states.find(type);
+    TF_AXIOM(iter != _states.end());
+    auto *ptr = dynamic_cast<const ContextStateType *>(iter->second.get());
     TF_AXIOM(ptr);
     return *ptr;
   }

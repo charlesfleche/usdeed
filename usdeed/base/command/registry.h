@@ -1,11 +1,14 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/base/command/base.h"
+#include "usdeed/ed.h"
 
-#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
 
 #include <concepts>
 #include <memory>
@@ -14,47 +17,48 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class CommandRegistry {
-  CommandRegistry(const CommandRegistry &) = delete;
-  CommandRegistry &operator=(const CommandRegistry &) = delete;
-
+class CommandRegistry final {
 public:
-  static CommandRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static CommandRegistry &GetInstance();
 
-  void GetAllCommandTypes(std::set<PXR_NS::TfType> &) const;
-  std::string GetCommandLabel(const PXR_NS::TfType &) const;
+  ED_BASE_API static void GetAllCommandTypes(std::set<PXR_NS::TfType> &types);
+  [[nodiscard]] ED_BASE_API static std::string
+  GetCommandLabel(const PXR_NS::TfType &type);
 
 private:
   friend class PXR_NS::TfSingleton<CommandRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(CommandRegistry);
+
   CommandRegistry();
-  virtual ~CommandRegistry() = default;
+  ~CommandRegistry() = default;
 };
 
-class CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
+class ED_BASE_API CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  typedef std::unique_ptr<CommandBase> CommandPtr;
+  using CommandPtr = std::unique_ptr<CommandBase>;
 
-  virtual CommandPtr CreateNewCommand() const = 0;
+  [[nodiscard]] virtual CommandPtr CreateNewCommand() const = 0;
 };
 
 template <std::derived_from<CommandBase> T>
-class CommandFactory : public CommandFactoryBase {
+class CommandFactory final : public CommandFactoryBase {
 public:
-  typedef std::unique_ptr<T> TypedCommandPtr;
+  using TypedCommandPtr = std::unique_ptr<T>;
 
-  CommandPtr CreateNewCommand() const override {
+  [[nodiscard]] CommandPtr CreateNewCommand() const override {
     return CreateNewTypedCommand();
   }
-  TypedCommandPtr CreateNewTypedCommand() const {
+  [[nodiscard]] TypedCommandPtr CreateNewTypedCommand() const {
     return std::make_unique<T>();
   }
 };
 
-CommandFactoryBase::CommandPtr CreateNewCommand(const PXR_NS::TfType &);
+[[nodiscard]] ED_BASE_API CommandFactoryBase::CommandPtr
+CreateNewCommand(const PXR_NS::TfType &type);
 
 template <std::derived_from<CommandBase> CommandType>
-CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
+[[nodiscard]] CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
   const auto &type = PXR_NS::TfType::Find<CommandType>();
   auto factory = type.template GetFactory<CommandFactory<CommandType>>();
   // TF_AXIOM uses unqualified pxr names.
@@ -65,6 +69,8 @@ CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
 
 ED_NAMESPACE_CLOSE_SCOPE
 
+// NOLINTBEGIN(bugprone-macro-parentheses): a type name in parentheses does not
+// compile.
 #define REGISTER_COMMAND(CommandType)                                          \
   PXR_NAMESPACE_OPEN_SCOPE                                                     \
                                                                                \
@@ -73,3 +79,4 @@ ED_NAMESPACE_CLOSE_SCOPE
         .SetFactory<ED_NS::CommandFactory<CommandType>>();                     \
   }                                                                            \
   PXR_NAMESPACE_CLOSE_SCOPE
+// NOLINTEND(bugprone-macro-parentheses)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Finish a round of work: push, open or update the pull request, mark it as
 # ready, request the review, set the status of the issues, and post the end
-# comment.
+# comment with its screenshots. The push runs the pre-push hook.
 #
 # Usage: finish.sh <branch> <title> <issue>... <<'EOT'
 # <body of the pull request>
@@ -68,5 +68,9 @@ for issue in "$@"; do
   gh api graphql -F query=@.claude/skills/do/set-status.graphql \
     -f issue="$(gh issue view "$issue" --json id --jq .id)" -f status=IS_kgAI
 done
-gh pr comment "$pr" --body-file - <<<"$comment"
+# The screenshots of "Screenshots" in SKILL.md, and no other file: the images
+# are public.
+mapfile -t images < <(grep -oP \
+  '\]\(\K/tmp/usdeed-screenshots/([0-9]+|bugs)/(before|after)\.png(?=\))' <<<"$comment")
+gh pr comment "$pr" "${images[@]/#/--attach=}" --body-file - <<<"$comment"
 echo "pull request: $pr"
