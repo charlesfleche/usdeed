@@ -1,0 +1,93 @@
+// The context states of usdeed/core/context.
+
+#include "usdeed/base/context/context.h"
+#include "usdeed/core/context/command.h"
+#include "usdeed/core/context/selection.h"
+#include "usdeed/core/context/stage.h"
+#include "usdeed/core/context/ui.h"
+#include "usdeed/ed.h"
+
+#include <pxr/base/gf/vec2i.h>
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/collectionAPI.h>
+#include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/tokens.h>
+
+#include <utility>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+
+namespace {
+
+void TestStage() {
+  ED_NS::Context ctx;
+  auto &state = ctx.Get<ED_NS::StageState>();
+
+  // A stage in memory, until one is set.
+  const auto first = state.GetStage();
+  TF_AXIOM(first);
+  TF_AXIOM(state.GetStage() == first);
+
+  const UsdStageRefPtr stage = UsdStage::CreateInMemory();
+  state.SetStage(stage);
+  TF_AXIOM(state.GetStage() == stage);
+  TF_AXIOM(ED_NS::GetValidStage(ctx) == stage);
+  TF_AXIOM(ED_NS::GetEditTargetLayer(ctx) == stage->GetRootLayer());
+
+  const auto collection = state.GetSelectionCollection();
+  TF_AXIOM(collection);
+  TF_AXIOM(collection.GetPrim().GetStage() == stage);
+  TF_AXIOM(collection.GetCollectionPath() ==
+           SdfPath("/Selection.collection:selection"));
+  TfToken rule;
+  TF_AXIOM(collection.GetExpansionRuleAttr().Get(&rule));
+  TF_AXIOM(rule == UsdTokens->explicitOnly);
+  // The second time, it is the same collection.
+  TF_AXIOM(ED_NS::StageState::GetSelectionCollection(stage).GetPrim() ==
+           collection.GetPrim());
+}
+
+void TestSelection() {
+  ED_NS::Context ctx;
+  auto &selection = ctx.Get<ED_NS::SelectionState>();
+  TF_AXIOM(selection.GetIncludedPathSet().empty());
+
+  // A change of the stage updates the selection.
+  auto &stageState = ctx.Get<ED_NS::StageState>();
+  const auto prim = stageState.GetStage()->DefinePrim(SdfPath("/Prim"));
+  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(prim.GetPath()));
+  TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{prim.GetPath()});
+  TF_AXIOM(selection.GetMembershipQuery().IsPathIncluded(prim.GetPath()));
+}
+
+void TestCommandStack() {
+  ED_NS::Context ctx;
+  auto &state = ctx.Get<ED_NS::CommandState>();
+  TF_AXIOM(&std::as_const(state).GetCommandStack() == &state.GetCommandStack());
+}
+
+void TestUi() {
+  ED_NS::Context ctx;
+  auto &state = ctx.Get<ED_NS::UiState>();
+  const GfVec2i size(200, 100);
+  state.GetFramebufferSize() = size;
+  TF_AXIOM(std::as_const(state).GetFramebufferSize() == size);
+  // Twice as wide as high.
+  TF_AXIOM(state.GetFramebufferAspectRatio() ==
+           static_cast<double>(size[0]) / size[1]);
+}
+
+} // namespace
+
+int main() {
+  TestStage();
+  TestSelection();
+  TestCommandStack();
+  TestUi();
+  return 0;
+}

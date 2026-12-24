@@ -65,6 +65,17 @@ foreach (test
   ed_add_test(${test} ${target})
 endforeach ()
 
+# usdeed_base does not export the TfSingleton of its singletons: the test
+# compiles their sources again.
+ed_add_test(testSingletons ${target})
+target_sources(testSingletons
+  PRIVATE
+    action/registry.cpp
+    context/manager.cpp
+    panel/registry.cpp
+    system/registry.cpp
+)
+
 # libFuzzer is part of Clang only. In the asan preset, -fsanitize=fuzzer-no-link
 # guides the fuzzer. The clang build only runs the saved inputs. Only the fuzzer
 # gets -fsanitize=fuzzer, which adds a main.

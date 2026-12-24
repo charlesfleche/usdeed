@@ -66,3 +66,16 @@ target_compile_definitions(testPlugin
   PRIVATE
     ED_CORE_PLUGINFO="$<TARGET_FILE_DIR:usdeedCore>/plugInfo.json"
 )
+
+# The states of usdeed/core/context. usdeedCore exports nothing: the test
+# compiles their sources again.
+ed_add_test(testContextStates usdeed_base)
+target_sources(testContextStates
+  PRIVATE
+    context/command.cpp
+    context/selection.cpp
+    context/stage.cpp
+    context/ui.cpp
+)
+target_include_directories(testContextStates SYSTEM PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(testContextStates PRIVATE usd)

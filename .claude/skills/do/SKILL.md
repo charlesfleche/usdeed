@@ -222,6 +222,7 @@ Code reviewer. Tell it these rules:
 - Challenge each choice of the implementer. Ask if a simpler change solves the issue.
 - Look for code repetition, abstractions that are not necessary, indirection, and code that the issue did not ask for. The project wants direct code that does only what is necessary.
 - Make sure that the change solves the issue, and that it keeps the patterns of the PoC.
+- Make sure that each new test checks something. A test that only runs lines for the coverage, and checks no result, is a finding.
 - Report each finding with the file, the line, the problem, and the simpler alternative.
 
 Security reviewer. Tell it these rules:
