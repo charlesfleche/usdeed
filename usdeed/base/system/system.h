@@ -26,13 +26,13 @@ private:
 
 class ED_BASE_API SystemFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  [[nodiscard]] virtual std::unique_ptr<System> New() const = 0;
+  [[nodiscard]] virtual auto New() const -> std::unique_ptr<System> = 0;
 };
 
 template <std::derived_from<System> T>
 class SystemFactory final : public SystemFactoryBase {
 public:
-  [[nodiscard]] std::unique_ptr<System> New() const override {
+  [[nodiscard]] auto New() const -> std::unique_ptr<System> override {
     return std::make_unique<T>();
   }
 };

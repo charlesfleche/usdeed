@@ -19,11 +19,11 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CommandRegistry final {
 public:
-  [[nodiscard]] ED_BASE_API static CommandRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static auto GetInstance() -> CommandRegistry &;
 
   ED_BASE_API static void GetAllCommandTypes(std::set<PXR_NS::TfType> &types);
-  [[nodiscard]] ED_BASE_API static std::string
-  GetCommandLabel(const PXR_NS::TfType &type);
+  [[nodiscard]] ED_BASE_API static auto
+  GetCommandLabel(const PXR_NS::TfType &type) -> std::string;
 
 private:
   friend class PXR_NS::TfSingleton<CommandRegistry>;
@@ -38,7 +38,7 @@ class ED_BASE_API CommandFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using CommandPtr = std::unique_ptr<CommandBase>;
 
-  [[nodiscard]] virtual CommandPtr CreateNewCommand() const = 0;
+  [[nodiscard]] virtual auto CreateNewCommand() const -> CommandPtr = 0;
 };
 
 template <std::derived_from<CommandBase> T>
@@ -46,19 +46,20 @@ class CommandFactory final : public CommandFactoryBase {
 public:
   using TypedCommandPtr = std::unique_ptr<T>;
 
-  [[nodiscard]] CommandPtr CreateNewCommand() const override {
+  [[nodiscard]] auto CreateNewCommand() const -> CommandPtr override {
     return CreateNewTypedCommand();
   }
-  [[nodiscard]] TypedCommandPtr CreateNewTypedCommand() const {
+  [[nodiscard]] auto CreateNewTypedCommand() const -> TypedCommandPtr {
     return std::make_unique<T>();
   }
 };
 
-[[nodiscard]] ED_BASE_API CommandFactoryBase::CommandPtr
-CreateNewCommand(const PXR_NS::TfType &type);
+[[nodiscard]] ED_BASE_API auto CreateNewCommand(const PXR_NS::TfType &type)
+    -> CommandFactoryBase::CommandPtr;
 
 template <std::derived_from<CommandBase> CommandType>
-[[nodiscard]] CommandFactory<CommandType>::TypedCommandPtr CreateNewCommand() {
+[[nodiscard]] auto CreateNewCommand()
+    -> CommandFactory<CommandType>::TypedCommandPtr {
   const auto &type = PXR_NS::TfType::Find<CommandType>();
   auto factory = type.template GetFactory<CommandFactory<CommandType>>();
   // TF_AXIOM uses unqualified pxr names.

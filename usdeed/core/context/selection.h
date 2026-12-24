@@ -17,9 +17,9 @@ public:
   explicit SelectionState(Context &ctx);
   ~SelectionState() override;
 
-  [[nodiscard]] const PXR_NS::UsdCollectionMembershipQuery &
-  GetMembershipQuery();
-  [[nodiscard]] const PXR_NS::SdfPathSet &GetIncludedPathSet();
+  [[nodiscard]] auto GetMembershipQuery()
+      -> const PXR_NS::UsdCollectionMembershipQuery &;
+  [[nodiscard]] auto GetIncludedPathSet() -> const PXR_NS::SdfPathSet &;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(SelectionState);

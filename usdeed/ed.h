@@ -12,5 +12,5 @@
 // compile.
 #define ED_DISABLE_COPY_AND_ASSIGN(ClassType)                                  \
   ClassType(const ClassType &) = delete;                                       \
-  ClassType &operator=(const ClassType &) = delete
+  auto operator=(const ClassType &)->ClassType & = delete
 // NOLINTEND(bugprone-macro-parentheses)

@@ -13,7 +13,7 @@ public:
   virtual ~ContextStateBase() = default;
 
 protected:
-  [[nodiscard]] Context &GetContext();
+  [[nodiscard]] auto GetContext() -> Context &;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ContextStateBase);

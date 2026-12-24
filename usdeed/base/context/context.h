@@ -21,10 +21,10 @@ public:
   ED_BASE_API Context();
   ~Context() = default;
 
-  [[nodiscard]] ED_BASE_API uint64_t GetId() const;
+  [[nodiscard]] ED_BASE_API auto GetId() const -> uint64_t;
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  [[nodiscard]] ContextStateType &Get() {
+  [[nodiscard]] auto Get() -> ContextStateType & {
     // TF_AXIOM uses unqualified pxr names.
     PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
@@ -39,7 +39,7 @@ public:
   }
 
   template <std::derived_from<ContextStateBase> ContextStateType>
-  [[nodiscard]] const ContextStateType &Get() const {
+  [[nodiscard]] auto Get() const -> const ContextStateType & {
     PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
     auto iter = _states.find(type);

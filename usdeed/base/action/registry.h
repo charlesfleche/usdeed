@@ -19,13 +19,14 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ActionRegistry final {
 public:
-  [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static auto GetInstance() -> ActionRegistry &;
 
-  [[nodiscard]] ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
+  [[nodiscard]] ED_BASE_API auto GetAction(const PXR_NS::TfType &type)
+      -> ActionBase &;
 
   ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
-  [[nodiscard]] ED_BASE_API static std::string
-  GetActionLabel(const PXR_NS::TfType &type);
+  [[nodiscard]] ED_BASE_API static auto
+  GetActionLabel(const PXR_NS::TfType &type) -> std::string;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionRegistry);
@@ -42,13 +43,13 @@ class ED_BASE_API ActionFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
   using ActionPtr = std::unique_ptr<ActionBase>;
 
-  [[nodiscard]] virtual ActionPtr CreateNewAction() const = 0;
+  [[nodiscard]] virtual auto CreateNewAction() const -> ActionPtr = 0;
 };
 
 template <std::derived_from<ActionBase> T>
 class ActionFactory final : public ActionFactoryBase {
 public:
-  [[nodiscard]] ActionPtr CreateNewAction() const override {
+  [[nodiscard]] auto CreateNewAction() const -> ActionPtr override {
     return std::make_unique<T>();
   }
 };

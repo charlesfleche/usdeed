@@ -29,11 +29,11 @@ SystemRegistry::~SystemRegistry() {
   TfRegistryManager::GetInstance().UnsubscribeFrom<SystemRegistry>();
 }
 
-SystemRegistry &SystemRegistry::GetInstance() {
+auto SystemRegistry::GetInstance() -> SystemRegistry & {
   return TfSingleton<SystemRegistry>::GetInstance();
 }
 
-int SystemRegistry::RunSystems() {
+auto SystemRegistry::RunSystems() -> int {
   auto &manager = ContextManager::GetInstance();
 
   _running = true;

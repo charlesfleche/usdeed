@@ -16,7 +16,7 @@ public:
     ++created;
   }
 
-  [[nodiscard]] ED_NS::Context &Owner() { return GetContext(); }
+  [[nodiscard]] auto Owner() -> ED_NS::Context & { return GetContext(); }
 
   // The number of states that were made.
   static inline int created = 0;
@@ -24,7 +24,7 @@ public:
 
 REGISTER_CONTEXT_STATE(TestState)
 
-int main() {
+auto main() -> int {
   ED_NS::Context first;
   ED_NS::Context second;
   TF_AXIOM(first.GetId() != second.GetId());

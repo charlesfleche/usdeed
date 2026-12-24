@@ -50,7 +50,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-[[nodiscard]] Context &CurrentContext() {
+[[nodiscard]] auto CurrentContext() -> Context & {
   return ContextManager::GetInstance().GetCurrentContext();
 }
 
@@ -69,7 +69,7 @@ void BeforePanels(ImGuiTestContext *test) {
 // All the text that the panels draw in one frame. The text of a panel has no
 // item that the engine can find, so ImGui logs it to the clipboard, which is
 // one of the engine while a test runs.
-[[nodiscard]] std::string FrameText(ImGuiTestContext *test) {
+[[nodiscard]] auto FrameText(ImGuiTestContext *test) -> std::string {
   ImGui::SetClipboardText("");
   test->GenericVars.Bool1 = true;
   // A test resumes just before the end of a frame: the next frame is logged,
@@ -84,8 +84,8 @@ void BeforePanels(ImGuiTestContext *test) {
 // The first line of `text` that contains `part`, or nothing.
 // The parameters read as in the name of the function.
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-[[nodiscard]] std::string LineWith(const std::string &text,
-                                   const std::string &part) {
+[[nodiscard]] auto LineWith(const std::string &text, const std::string &part)
+    -> std::string {
   std::istringstream lines(text);
   for (std::string line; std::getline(lines, line);) {
     if (line.find(part) != std::string::npos) {
@@ -95,7 +95,7 @@ void BeforePanels(ImGuiTestContext *test) {
   return {};
 }
 
-[[nodiscard]] std::vector<std::string> CylinderPaths() {
+[[nodiscard]] auto CylinderPaths() -> std::vector<std::string> {
   std::vector<std::string> paths;
   for (const auto &prim : GetValidStage(CurrentContext())->TraverseAll()) {
     if (prim.IsA<UsdGeomCylinder_1>()) {

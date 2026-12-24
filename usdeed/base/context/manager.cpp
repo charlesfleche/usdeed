@@ -20,11 +20,11 @@ ContextManager::ContextManager() {
   TfSingleton<ContextManager>::SetInstanceConstructed(*this);
 }
 
-ContextManager &ContextManager::GetInstance() {
+auto ContextManager::GetInstance() -> ContextManager & {
   return TfSingleton<ContextManager>::GetInstance();
 }
 
-Context &ContextManager::GetCurrentContext() {
+auto ContextManager::GetCurrentContext() -> Context & {
   if (!_current) {
     _current = std::make_unique<Context>();
   }

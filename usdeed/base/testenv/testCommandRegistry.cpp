@@ -20,7 +20,7 @@ public:
 
 REGISTER_COMMAND(TestCommand)
 
-int main() {
+auto main() -> int {
   const TfType type = TfType::Find<TestCommand>();
 
   std::set<TfType> types;

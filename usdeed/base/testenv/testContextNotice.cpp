@@ -18,7 +18,9 @@ public:
     _context = &notice.GetContext();
   }
 
-  [[nodiscard]] const ED_NS::Context *GetContext() const { return _context; }
+  [[nodiscard]] auto GetContext() const -> const ED_NS::Context * {
+    return _context;
+  }
 
 private:
   const ED_NS::Context *_context = nullptr;
@@ -26,7 +28,7 @@ private:
 
 } // namespace
 
-int main() {
+auto main() -> int {
   ED_NS::Context ctx;
   Listener listener;
   TfNotice::Register(TfCreateWeakPtr(&listener), &Listener::OnNotice);

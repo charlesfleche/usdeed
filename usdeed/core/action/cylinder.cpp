@@ -27,7 +27,7 @@ public:
 
 namespace {
 
-[[nodiscard]] GfMatrix4d RandomTransform() {
+[[nodiscard]] auto RandomTransform() -> GfMatrix4d {
   constexpr double maxTranslation = 2.0;
   constexpr double maxAngle = 180.0;
   constexpr double minScale = 0.5;
@@ -55,7 +55,7 @@ namespace {
   return transform.GetMatrix();
 }
 
-[[nodiscard]] unsigned int NextIndex() {
+[[nodiscard]] auto NextIndex() -> unsigned int {
   static std::atomic<unsigned int> idx{1};
   return idx.fetch_add(1);
 }

@@ -17,7 +17,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
 // One entry for each Draw: the panel and the context.
-[[nodiscard]] std::vector<std::pair<int, uint64_t>> &Draws() {
+[[nodiscard]] auto Draws() -> std::vector<std::pair<int, uint64_t>> & {
   static std::vector<std::pair<int, uint64_t>> draws;
   return draws;
 }
@@ -47,7 +47,7 @@ TF_REGISTRY_FUNCTION(TfType) {
 }
 PXR_NAMESPACE_CLOSE_SCOPE
 
-int main() {
+auto main() -> int {
   auto &registry = ED_NS::PanelRegistry::GetInstance();
   ED_NS::Context ctx;
   registry.Draw(ctx);

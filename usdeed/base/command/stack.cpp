@@ -57,27 +57,27 @@ void CommandStack::Undo() {
   --_idx;
 }
 
-bool CommandStack::CanRedo() const {
+auto CommandStack::CanRedo() const -> bool {
   // There is a least one command under the top of the stack
 
   return _idx < static_cast<IndexType>(_commands.size() - 1);
 }
 
-bool CommandStack::CanUndo() const {
+auto CommandStack::CanUndo() const -> bool {
   // There is at least one command in the stack
 
   return _idx >= 0;
 }
 
-const CommandStack::StackType &CommandStack::GetCommands() const {
+auto CommandStack::GetCommands() const -> const StackType & {
   return _commands;
 }
 
-const CommandBase &CommandStack::GetCurrentCommand() const {
+auto CommandStack::GetCurrentCommand() const -> const CommandBase & {
   return CurrentCommand();
 }
 
-CommandBase &CommandStack::CurrentCommand() const {
+auto CommandStack::CurrentCommand() const -> CommandBase & {
   TF_AXIOM(_idx >= 0);
   TF_AXIOM(_idx < static_cast<IndexType>(_commands.size()));
 

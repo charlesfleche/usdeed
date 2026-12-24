@@ -11,22 +11,23 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-[[nodiscard]] PXR_NS::SdfLayerRefPtr GetEditTargetLayer(Context &ctx);
+[[nodiscard]] auto GetEditTargetLayer(Context &ctx) -> PXR_NS::SdfLayerRefPtr;
 
 class StageState final : public ContextStateBase {
 public:
   explicit StageState(Context &ctx);
   ~StageState() override = default;
 
-  [[nodiscard]] PXR_NS::UsdStageWeakPtr GetStage();
+  [[nodiscard]] auto GetStage() -> PXR_NS::UsdStageWeakPtr;
 
   // The prim that holds the selection. It can be missing from the stage.
-  [[nodiscard]] static const PXR_NS::SdfPath &GetSelectionPrimPath();
+  [[nodiscard]] static auto GetSelectionPrimPath() -> const PXR_NS::SdfPath &;
 
-  [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
+  [[nodiscard]] auto GetSelectionCollection() -> PXR_NS::UsdCollectionAPI;
 
-  [[nodiscard]] static PXR_NS::UsdCollectionAPI
-  GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
+  [[nodiscard]] static auto
+  GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage)
+      -> PXR_NS::UsdCollectionAPI;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(StageState);
@@ -36,6 +37,6 @@ private:
   PXR_NS::UsdStageRefPtr _stage;
 };
 
-[[nodiscard]] PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
+[[nodiscard]] auto GetValidStage(Context &ctx) -> PXR_NS::UsdStageWeakPtr;
 
 ED_NAMESPACE_CLOSE_SCOPE

@@ -63,7 +63,7 @@ public:
 
   static constexpr std::size_t MaxCount = 1'000'000;
 
-  [[nodiscard]] std::size_t GetCount() {
+  [[nodiscard]] auto GetCount() -> std::size_t {
     const std::lock_guard lock(_mutex);
     return _diagnostics.size();
   }

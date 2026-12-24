@@ -10,7 +10,7 @@
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-int main() {
+auto main() -> int {
   const auto &&registered =
       PlugRegistry::GetInstance().RegisterPlugins(ED_CORE_PLUGINFO);
   TF_AXIOM(!registered.empty());

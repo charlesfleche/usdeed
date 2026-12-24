@@ -17,18 +17,18 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace {
 
 // The context of each Run.
-[[nodiscard]] std::vector<uint64_t> &FirstRuns() {
+[[nodiscard]] auto FirstRuns() -> std::vector<uint64_t> & {
   static std::vector<uint64_t> runs;
   return runs;
 }
 
-[[nodiscard]] std::vector<uint64_t> &SecondRuns() {
+[[nodiscard]] auto SecondRuns() -> std::vector<uint64_t> & {
   static std::vector<uint64_t> runs;
   return runs;
 }
 
 // Expires when First is destroyed.
-[[nodiscard]] std::weak_ptr<int> &FirstAlive() {
+[[nodiscard]] auto FirstAlive() -> std::weak_ptr<int> & {
   static std::weak_ptr<int> alive;
   return alive;
 }
@@ -70,7 +70,7 @@ TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry) {
 }
 PXR_NAMESPACE_CLOSE_SCOPE
 
-int main() {
+auto main() -> int {
   TF_AXIOM(ED_NS::SystemRegistry::GetInstance().RunSystems() == 0);
 
   TF_AXIOM(FirstRuns().size() == 2);

@@ -27,8 +27,8 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 // libFuzzer calls this function: no header declares it.
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
-                                      std::size_t size);
+extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t *data,
+                                       std::size_t size) -> int;
 
 namespace {
 
@@ -95,8 +95,8 @@ public:
 
   // The next Redo or Undo makes the command obsolete.
   void ObsoleteNext() { _obsoleteNext = true; }
-  [[nodiscard]] bool IsObsoleteNext() const { return _obsoleteNext; }
-  [[nodiscard]] int GetId() const { return _id; }
+  [[nodiscard]] auto IsObsoleteNext() const -> bool { return _obsoleteNext; }
+  [[nodiscard]] auto GetId() const -> int { return _id; }
 
 private:
   State *_state;
@@ -169,8 +169,8 @@ private:
 
 } // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
-                                      std::size_t size) {
+extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t *data,
+                                       std::size_t size) -> int {
   static const AbortOnDiagnostic abortOnDiagnostic;
 
   State state;
