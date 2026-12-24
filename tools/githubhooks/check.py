@@ -27,6 +27,22 @@ PULLS = {
     203: ("dev/3-x/main", False),
     204: ("patch-1", False),
     205: ("dev/66-x/main", True),
+    208: ("bugs/2026-01-01", False),
+}
+
+
+def issue(kind="Task", status=3, parent=None):
+    return {"type": kind and {"name": kind}, "state": "open", "status": {"id": status},
+            "parent_issue_url": parent}
+
+
+# The issues of the fake gh. The others are Tasks.
+ISSUES = {
+    "91": issue("Feature"), "92": issue("Feature"),
+    # Todo, in progress, in review, in the backlog, in a Feature, no type.
+    "93": issue("Bug"), "94": issue("Bug", 4), "95": issue("Bug", 8),
+    "96": issue("Bug", 2), "97": issue("Bug", parent="url"), "98": issue(None),
+    "99": issue("Bug"),
 }
 
 FAKE_GH = f"""#!/usr/bin/python3
@@ -36,7 +52,10 @@ args = sys.argv[1:]
 if args[:2] == ["api", "user"]:
     print(os.environ["GH_TOKEN"].removeprefix("token-of-"))
 elif args[0] == "api" and "/issues/" in args[1]:
-    print("Feature" if args[1].split("/")[-1] in ("91", "92") else "Task")
+    issue = {ISSUES!r}.get(args[1].split("/")[-1], {issue()!r})
+    print((issue["type"] or {{}}).get("name") if "--jq" in args else json.dumps(issue))
+elif any("find-bugs.graphql" in a for a in args):
+    print(os.environ["BUGS"])
 elif "PULLS_FILE" in os.environ:
     file = Path(os.environ["PULLS_FILE"])
     pulls = json.loads(file.read_text())
@@ -217,6 +236,7 @@ EVENTS = [
     ("comment on Task PR", comment(201, pull=True), 200, "queued #8"),
     ("comment on Bug PR", comment(202, pull=True), 200, "queued #9"),
     ("comment on Feature PR", comment(203, pull=True), 200, "queued #3"),
+    ("comment on Bugs PR", comment(208, pull=True), 200, "queued bugs"),
     ("comment on other branch", comment(204, pull=True), 200, "matches no pattern"),
     ("comment on fork PR", comment(205, pull=True), 200, "from a fork"),
     ("gh fails", comment(206, pull=True), 500, "exit status"),
@@ -255,7 +275,7 @@ EVENTS = [
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
+QUEUED = {"bugs", "101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
           "merge-313", "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
@@ -390,6 +410,41 @@ def check_models(tmp, env):
     assert models == {"91": "opus", "92": "sonnet", "5": "sonnet"}, models
 
 
+def check_bugs(tmp, env):
+    """The Bugs share one session, after all the other work."""
+    def numbers(name, entries, pulls, **extra):
+        code, output, calls, _ = check_run(
+            tmp / name, {**env, **extra}, entries, prepare=lambda *_: pulls)
+        assert code == 0, output
+        return [c["number"] for c in calls]
+
+    # 99 has its own pull request. 97 is in a Feature, 96 gets only a reply.
+    own = {"20": pr_data("99-x")}
+    entries = ["bugs", "93", "94", "95", "96", "97", "98", "99", "5"]
+    assert numbers("bugs", entries, own) == ["96", "97", "98", "99", "5", "bugs"]
+
+    # While a batch is in review, a new Bug waits. An answer does not.
+    batch = {"20": pr_data("bugs/2026-01-01")}
+    assert numbers("bugs-review", ["93"], batch) == []
+    assert numbers("bugs-answer", ["95"], batch) == ["bugs"]
+
+    # The end of a batch starts the next one, if a Bug waits.
+    def bugs(status, parent=None, pulls=()):
+        bug = {"number": 1, "status": {"name": status}, "parent": parent,
+               "closedByPullRequestsReferences": {"nodes": list(pulls)}}
+        return json.dumps({"data": {"repository": {"issues": {"nodes": [bug]}}}})
+
+    for state, entry in [("OPEN", "merge-20"), ("MERGED", "remove-20"),
+                         ("CLOSED", "remove-20")]:
+        for n, (found, expected) in enumerate([
+                (bugs("Todo"), ["bugs"]), (bugs("In progress"), ["bugs"]),
+                (bugs("In review"), []), (bugs("Todo", parent={"number": 2}), []),
+                (bugs("Todo", pulls=[{"number": 3}]), [])]):
+            pulls = {"20": pr_data("bugs/2026-01-01", state=state)}
+            got = numbers(f"bugs-{state}-{n}", [entry], pulls, BUGS=found)
+            assert got == expected, (state, n, got)
+
+
 def check_next(tmp, env):
     """The script of /do that puts a Feature back in the queue."""
     script = HERE.parents[1] / ".claude/skills/do/next.sh"
@@ -397,11 +452,78 @@ def check_next(tmp, env):
     queue.mkdir()
     env = {**env, "USDEED_HOOK_QUEUE": str(queue)}
     for background, number, code, entries in [
-            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"])]:
+            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"]),
+            ("1", "bugs", 0, ["4", "bugs"])]:
         result = subprocess.run([script, number], capture_output=True, text=True,
                                 env={**env, "USDEED_BACKGROUND": background})
         assert result.returncode == code, result
-        assert [p.name for p in queue.iterdir()] == entries, result
+        assert sorted(p.name for p in queue.iterdir()) == entries, result
+
+
+def check_history(tmp, env):
+    """The scripts of /do that write the local commits again before a push."""
+    skill = HERE.parents[1] / ".claude/skills/do"
+    origin, tree = tmp / "history.git", tmp / "history"
+    git("init", "-q", "--bare", "-b", "main", str(origin))
+    git("clone", "-q", str(origin), str(tree))
+
+    def commit(name, text, message):
+        (tree / name).write_text(text)
+        git("-C", str(tree), "add", "-A")
+        git("-C", str(tree), "commit", "-qm", message)
+        return git("-C", str(tree), "rev-parse", "HEAD")
+
+    def run(script, *args):
+        result = subprocess.run([skill / script, *args, tree], env=env,
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout.strip(), result.stderr
+
+    start = commit("a", "1", "start")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-qb", "9-x")
+
+    # Nothing of the branch is on GitHub: only main is the floor.
+    commit("b", "1", "wip")
+    commit("c", "1", "wip again")
+    assert run("floor.sh")[1] == start
+    assert run("reorganize.sh", "start")[0] == 0
+    assert "c" in git("-C", str(tree), "diff", "--name-only").split()
+    assert run("reorganize.sh", "check")[0] == 1, "not committed"
+    commit("d", "1", "feat: b and c\n\nIssue: #9")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and "not the code that was reviewed" in error, error
+    (tree / "d").unlink()
+    git("-C", str(tree), "commit", "-qa", "--amend", "-m", "feat: b and c")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and 'no "Issue: #<number>" line' in error, error
+    git("-C", str(tree), "commit", "-q", "--amend", "-m", "feat: b and c\n\nIssue: #9")
+    code, output, error = run("reorganize.sh", "check")
+    assert code == 0 and output == "ok", error
+
+    # After the push, the commits on GitHub are below the floor.
+    git("-C", str(tree), "push", "-q", "origin", "9-x")
+    pushed = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("e", "1", "wip")
+    assert run("floor.sh")[1] == pushed
+    run("reorganize.sh", "start")
+    assert git("-C", str(tree), "rev-parse", "HEAD") == pushed
+    git("-C", str(tree), "reset", "-q", "--hard", "refs/worktree/reviewed")
+
+    # So is the merge of main on top of them.
+    git("-C", str(tree), "checkout", "-q", "main")
+    commit("f", "1", "on main")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-q", "9-x")
+    git("-C", str(tree), "reset", "-q", "--hard", pushed)
+    git("-C", str(tree), "merge", "-q", "--no-edit", "origin/main")
+    merge = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("g", "1", "wip")
+    assert run("floor.sh")[1] == merge
+
+    # A local branch that lost a commit of GitHub is an error.
+    git("-C", str(tree), "reset", "-q", "--hard", start)
+    code, _, error = run("floor.sh")
+    assert code == 1 and pushed in error, error
 
 
 def check_new_event(tmp, env):
@@ -424,7 +546,7 @@ def pr_data(branch, base="main", state="OPEN", head="", body="", **extra):
               "body": body, "commit_id": "a" * 40}
     return {"state": state, "isDraft": False, "isCrossRepository": False,
             "baseRefName": base, "headRefName": branch, "headRefOid": head,
-            "reviews": [review], **extra}
+            "closingIssuesReferences": [], "reviews": [review], **extra}
 
 
 def gh_calls(tmp, command):
@@ -676,6 +798,11 @@ def check_open_tasks(tmp, env):
             "41": task(7, 14),
             "42": task(7, 15, state="CLOSED"),
             "50": feature(5),  # The lookup fails.
+            # Its pull request closes its Tasks, but 21 was added later.
+            "80": {**feature(2, [(20, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 2}, {"number": 20}]},
+            "81": {**feature(1, [(20, "OPEN", "Task"), (21, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 1}, {"number": 20}]},
             # Stacked: 17 is rejected. 19 is merged, but only into the branch of
             # 18, which is rejected too.
             "60": feature(4, [(17, "OPEN", "Task")]),
@@ -686,15 +813,16 @@ def check_open_tasks(tmp, env):
         }
 
     code, output, calls, _ = check_run(
-        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70"],
-        prepare=pulls)
-    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60"], output
+        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70", "merge-80",
+                              "merge-81"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60", "80"], output
     comments = gh_calls(tmp / "tasks", "comment")
-    assert set(comments) == {"30", "70"}, output
-    assert "open Tasks: #19." in comments["70"][-1], comments
+    assert set(comments) == {"30", "70", "81"}, output
+    assert "does not close: #19." in comments["70"][-1], comments
+    assert "does not close: #21." in comments["81"][-1], comments
     comment = comments["30"][-1]
     assert comment.startswith("<!-- claude:waiting 8 -->"), comment
-    assert "open Tasks: #8, #9." in comment, comment
+    assert "does not close: #8, #9." in comment, comment
     # The merge of 60 has no comments, so no session.
     assert not calls, output
 
@@ -744,6 +872,7 @@ def main():
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_models,
+                      check_bugs, check_history,
                       check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]

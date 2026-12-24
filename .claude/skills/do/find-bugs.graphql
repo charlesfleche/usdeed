@@ -1,0 +1,29 @@
+query {
+  repository(owner: "charlesfleche", name: "usdeed") {
+    issues(first: 100, states: OPEN, filterBy: { type: "Bug" }) {
+      nodes {
+        number
+        title
+        author {
+          login
+        }
+        status {
+          name
+        }
+        parent {
+          number
+        }
+        labels(first: 20) {
+          nodes {
+            name
+          }
+        }
+        closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
+          nodes {
+            number
+          }
+        }
+      }
+    }
+  }
+}

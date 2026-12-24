@@ -18,12 +18,23 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 | File | What `run.py` does |
 |---|---|
 | `<issue>` | It starts `/do <issue>`, with Opus for a Feature that needs a plan, else with Sonnet. |
+| `bugs` | It starts `/do bugs`, with Sonnet, when the queue has nothing else (see "Bugs"). |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
 | `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. For a pull request of a Task, it also queues the approvals that waited for it. After a merge, it first changes the base of the pull requests that are stacked on it (see "Stacked pull requests"). |
 
 An approval waits in the queue behind the session that runs.
 
-A session of a Feature does one Task. If more Tasks can start, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first.
+A session of a Feature does one Task. If there is more to do, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first. The sessions of the Bugs do the same with `bugs`.
+
+## Bugs
+
+Set the status of each Bug to "Todo" on its own. The Bugs share one pull request, from a branch `bugs/<date>`:
+
+- `run.py` starts no session for such a Bug. It puts `bugs` in the queue instead. This entry always comes last, so the Bugs wait until there is no other work.
+- `/do bugs` takes all the Bugs that are "Todo". A Bug that you set to "Todo" before the pull request is opened joins it.
+- One pull request at a time: while it is open, a new "Todo" Bug waits. The merge or the close of the pull request starts the next batch.
+
+Not in the batch: a Bug of a Feature, which is done with the Feature, and a Bug that has its own open pull request.
 
 ## Reviews
 
@@ -37,7 +48,7 @@ A session of a Feature does one Task. If more Tasks can start, it puts the Featu
 
 - A Task can start from a Task that is not merged yet. If the approved commit has commits of an older Task of the same Feature whose pull request is not merged, `run.py` does not merge. A comment says which pull request to approve first. After that merge, also by hand, the waiting approval merges before the next session, if the pull request got no new commit.
 - The same is true after you reject the older Task: the other pull request does not merge while it has these commits. `/do <feature>` removes these commits with a rebase, and the pull request then needs a new approval. To keep the commits, reopen the rejected pull request and approve it. A closed pull request that a new one from the same branch replaces does not count.
-- A Feature does not merge into `main` while one of its open Tasks or Bugs has no pull request, or an open one. A comment names them. Do them, or close their issues, then approve again.
+- The pull request of a Feature closes the Feature and its Tasks (`Closes #<number>`). It does not merge into `main` while the Feature has an open Task or Bug that it does not close, for example one that you added later. A Task whose own pull request is merged or closed does not count. A comment names the open ones. Do them, or close their issues, then approve again.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
 - After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.
 - If the merge fails, `run.py` writes the reason in a comment on the pull request, and `/do <issue>` starts.

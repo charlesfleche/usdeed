@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Do the entries of the queue folder, one at a time.
 
-`<issue>` starts a Claude session. `merge-<pr>` merges an approved pull request.
+`<issue>` starts a Claude session. `bugs` starts one for all the Bugs that are
+"Todo", when nothing else waits. `merge-<pr>` merges an approved pull request.
 `remove-<pr>` removes the worktree of a closed pull request.
 """
 
@@ -15,11 +16,13 @@ import time
 import uuid
 from pathlib import Path
 
-from enqueue import FEATURE_BRANCH, REPO, TASK_BRANCH, issue_of
+from enqueue import BUGS_BRANCH, FEATURE_BRANCH, REPO, TASK_BRANCH, TODO, issue_of
 
 BOT = "charlesfleche-bot"
 USER = "charlesfleche"
 SESSION_TIMEOUT = 6 * 60 * 60  # seconds
+BACKLOG = 2  # The status.id of GitHub, like TODO.
+FIND_BUGS = Path(__file__).resolve().parents[2] / ".claude/skills/do/find-bugs.graphql"
 # 100 is the largest number of sub-issues that GitHub permits.
 SUB_ISSUES = """query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -51,7 +54,8 @@ def gh(*args, **kwargs):
 def view(number):
     return json.loads(gh(
         "pr", "view", number, "--repo", REPO, "--json",
-        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid"))
+        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,"
+        "closingIssuesReferences"))
 
 
 def approval(number):
@@ -120,8 +124,9 @@ def blocker(number, branch, base, sha):
             return last
 
 
-def open_tasks(feature, branch):
-    """The open Tasks and Bugs of the Feature without a merged or closed pull request."""
+def open_tasks(feature, branch, closing):
+    """The open Tasks and Bugs of the Feature that are not done: its pull request
+    does not close them, and they have no merged or closed pull request."""
     owner, name = REPO.split("/")
     data = json.loads(gh(
         "api", "graphql", "-f", f"query={SUB_ISSUES}", "-f", f"owner={owner}",
@@ -139,6 +144,7 @@ def open_tasks(feature, branch):
     return sorted(
         i["number"] for i in data["data"]["repository"]["issue"]["subIssues"]["nodes"]
         if i["state"] == "OPEN" and (i["issueType"] or {}).get("name") in ("Task", "Bug")
+        and i["number"] not in closing
         and (i["number"] not in states or "OPEN" in states[i["number"]]))
 
 
@@ -207,12 +213,13 @@ def merge(number, queue):
             " pull request, if it got no new commit.\n"))
         return
     whole = not feature and re.fullmatch(FEATURE_BRANCH, pr["headRefName"])
-    if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"])):
+    closing = {i["number"] for i in pr["closingIssuesReferences"]}
+    if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"], closing)):
         names = ", ".join(f"#{task}" for task in tasks)
         print(f"#{number}: not merged: open Tasks: {names}")
         gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
-            f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks:"
-            f" {names}. Do them (set their status to \"Todo\"), or close their"
+            f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks"
+            f" that this pull request does not close: {names}. Do them (set their status to \"Todo\"), or close their"
             " issues. Then approve this pull request again.\n"))
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
@@ -247,11 +254,42 @@ def report_failure(number, branch, reason, queue):
         (queue / str(issue)).touch()
 
 
+def left_to_batch(number, queue):
+    """Whether the issue is a Bug of the batch. It then gets no session of its own."""
+    issue = json.loads(gh("api", f"repos/{REPO}/issues/{number}"))
+    status = (issue.get("status") or {}).get("id", BACKLOG)
+    # In the backlog, /do only replies to a comment.
+    if ((issue["type"] or {}).get("name") != "Bug" or issue["state"] != "open"
+            or issue.get("parent_issue_url") or status == BACKLOG):
+        return False
+    branches = [p["headRefName"] for p in own_pulls("open", "headRefName")]
+    if any(issue_of(branch) == int(number) for branch in branches):
+        return False
+    # One batch at a time: remove_worktree() starts the next one.
+    if status == TODO and any(re.fullmatch(BUGS_BRANCH, b) for b in branches):
+        print(f"#{number}: waits until the open pull request of the Bugs is closed")
+    else:
+        (queue / "bugs").touch()
+        print(f"#{number}: left to the batch of Bugs")
+    return True
+
+
+def bugs_wait():
+    """Whether a Bug waits for the next batch."""
+    data = json.loads(gh("api", "graphql", "-F", f"query=@{FIND_BUGS}"))
+    return any((bug["status"] or {}).get("name") in ("Todo", "In progress")
+               and not bug["parent"]
+               and not bug["closedByPullRequestsReferences"]["nodes"]
+               for bug in data["data"]["repository"]["issues"]["nodes"])
+
+
 def remove_worktree(number, clone, queue):
     pr = view(number)
     if pr["state"] == "OPEN" or pr["isCrossRepository"]:
         print(f"#{number}: worktree kept: the pull request is open or from a fork")
         return
+    if re.fullmatch(BUGS_BRANCH, pr["headRefName"]) and bugs_wait():
+        (queue / "bugs").touch()
     # Also after a merge or a close by hand: all closed pull requests come here.
     # Without a merge, the waiting approvals get a comment that is up to date.
     if feature := feature_of(pr["headRefName"]):
@@ -299,7 +337,7 @@ def needs_plan(number):
 def session(number, clone):
     check_token()
     # The orchestrator follows a procedure. The planning needs the best model.
-    model = "opus" if needs_plan(number) else "sonnet"
+    model = "opus" if number != "bugs" and needs_plan(number) else "sonnet"
     # Fast-forward the current branch of the clone, usually main.
     subprocess.run(["git", "-C", clone, "pull", "--ff-only"], check=True, timeout=300)
     session_id = str(uuid.uuid4())
@@ -324,11 +362,13 @@ def main():
     failed = []
     # List again after each session: events arrive during a session.
     # "remove-" first: it can queue a merge that must run before the sessions.
+    # "bugs" last: the Bugs wait until there is no other work.
     while entries := sorted(queue.iterdir(), key=lambda p: (
-            not p.name.startswith("remove-"), p.lstat().st_mtime_ns)):
+            p.name == "bugs", not p.name.startswith("remove-"),
+            p.lstat().st_mtime_ns)):
         entry = entries[0]
         name = entry.name
-        match = re.fullmatch(r"(merge-|remove-)?([0-9]+)", name)
+        match = re.fullmatch(r"(merge-|remove-)?([0-9]+)|bugs", name)
         if not (match and entry.is_file() and not entry.is_symlink()):
             # Anything left here starts the service again for ever. Do not
             # delete it: the path of the queue can be wrong.
@@ -345,8 +385,8 @@ def main():
                 merge(number, queue)
             elif kind == "remove-":
                 remove_worktree(number, clone, queue)
-            else:
-                session(number, clone)
+            elif name == "bugs" or not left_to_batch(number, queue):
+                session(name, clone)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             print(f"{name}: failed: {error}", file=sys.stderr, flush=True)
             failed.append(name)

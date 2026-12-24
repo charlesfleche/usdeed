@@ -21,9 +21,21 @@ The session writes the plan in `docs/plans/PLAN-<feature>-<short_description>.md
 
 ### Implementation
 
-The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). For a Task or a Bug, it does this issue. For a Feature with Tasks, it does the open Tasks in the order of the plan, one Task in each session. A background session puts the Feature back in the queue for the next Task. It does not wait for the review of a Task.
+The maintainer starts the implementation of an issue with `/do <issue number>` (see `.claude/skills/do/SKILL.md`). The maintainer reviews all the code, so the work is grouped in few pull requests:
 
-Each pull request implements one Task or one Bug. The pull request of a Feature is a draft from the start, so that the maintainer can comment on it. It becomes ready when all its Tasks are merged into the Feature branch.
+- **Feature**: all its Tasks are done on the Feature branch, one Task in each session. One pull request resolves the Tasks and the Feature. It is a draft from the start, so that the maintainer can comment on it, and becomes ready when all the Tasks are done.
+- **Bugs without a parent Feature**: the maintainer sets each one to "Todo". `/do bugs` fixes them together in one pull request, when there is no other work.
+- **Task without a parent Feature**: one pull request.
+
+Each round of work has the same steps: local commits, code and security reviews by agents, reorganization of the local commits, push, review by the maintainer. A request for changes starts a new round.
+
+Questions about a Task or a Bug are comments on its issue. General questions about a Feature are comments on the Feature issue.
+
+### Commits
+
+The maintainer reads a pull request one commit at a time. Write the commits as a teacher who explains software development to a beginner. The goal is one commit for each Task or Bug, or more if this makes the review easier. The message says why: the problem, the solution, each new C++ feature, and each change of the architecture. "Commits" in `.claude/skills/do/SKILL.md` has the details.
+
+A commit that is on GitHub never changes: no rebase, no amend, no forced push. Reorganize the commits before the push. After it, add new ones.
 
 ### Models
 
@@ -31,10 +43,10 @@ Opus does the planning and the reviews. Sonnet writes the code. In a background 
 
 ### Scope
 
-A pull request does only what its issue asks.
+A pull request does only what its issues ask.
 
-- If you find a problem outside the issue, do not fix it in the pull request. Create a Bug issue for it, and leave it in the backlog. List the new issue in the pull request.
-- Fix it in the pull request only if the issue cannot be implemented without the fix. Then explain why in the pull request.
+- If you find a problem outside the issues, do not fix it in the pull request. Create a Bug issue for it, and leave it in the backlog. List the new issue in the pull request.
+- Fix it in the pull request only if an issue cannot be implemented without the fix. Then explain why in the pull request.
 
 ### Branches and worktrees
 
@@ -46,19 +58,21 @@ Branch names:
 
 - Task or Bug without a parent Feature: `<number>-<short-name>`. It starts from `main` and merges into `main`.
 - Feature: `dev/<feature>-<short-name>/main`. It starts from `main` and merges into `main`.
-- Task of a Feature: `dev/<feature>-<short-name>/<task>-<short-name>`. It merges into the Feature branch. It starts from the Feature branch, or from the branch of a Task that it depends on and that is not merged yet. Its pull request goes to the branch that it starts from, and to the Feature branch after the merge of that Task. Do not merge it by hand before its base is the Feature branch.
+- Batch of Bugs: `bugs/<date>`. It starts from `main` and merges into `main`.
+
+A Task of a Feature has no branch of its own. An older Task can have one, `dev/<feature>-<short-name>/<task>-<short-name>`, with a pull request to the Feature branch: finish it there.
 
 When you start work on an issue:
 
-1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base <start branch>`.
+1. Create the remote branch from the issue, so that GitHub links them: `gh issue develop <number> --name <branch> --base main`. A batch of Bugs has no such link: its branch is local until the first push.
 2. Fetch the branch and make a worktree for it: `git fetch origin <branch>`, then `git worktree add /home/charles/src/usdeed-worktrees/<branch> <branch>`.
 3. Do all the work in that worktree.
-4. Open the pull request from that branch, and reference the issue in it.
+4. Push when the work is complete and reviewed, open the pull request from that branch, and write a `Closes #<number>` line in it for each issue.
 5. Before you stop, leave a comment on the pull request with the context that another agent needs to continue the work.
 
-The maintainer does not merge by hand: an approval of the maintainer merges the pull request (see `tools/githubhooks/README.md`). "Request changes" asks for more work. `/do` never merges. A pull request to `main` is merged with squash: a Feature is one commit on `main`, and so is a Task or Bug without a parent Feature. A Task pull request is merged into the Feature branch with a merge commit, so that a Task that starts from the branch of another Task gets no false conflicts.
+The maintainer does not merge by hand: an approval of the maintainer merges the pull request (see `tools/githubhooks/README.md`). "Request changes" asks for more work. `/do` never merges. A pull request to `main` is merged with squash: a Feature is one commit on `main`, and so is a batch of Bugs. The message of this commit has the messages of all the commits of the pull request.
 
-To fix a conflict with `main`, rebase the branch on `origin/main` and push it with `--force-with-lease`. Do not merge `main` into the branch. Rebase a Feature branch only when none of its Task pull requests is open.
+To fix a conflict with `main`, merge `origin/main` into the branch. Rebase the branch only if none of its commits is on GitHub.
 
 Never push to `main`. When a pull request is closed or merged, the hook removes its worktree from the clone of the background sessions. Remove a worktree of the main clone yourself.
 
