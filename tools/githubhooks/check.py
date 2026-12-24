@@ -460,6 +460,72 @@ def check_next(tmp, env):
         assert sorted(p.name for p in queue.iterdir()) == entries, result
 
 
+def check_history(tmp, env):
+    """The scripts of /do that write the local commits again before a push."""
+    skill = HERE.parents[1] / ".claude/skills/do"
+    origin, tree = tmp / "history.git", tmp / "history"
+    git("init", "-q", "--bare", "-b", "main", str(origin))
+    git("clone", "-q", str(origin), str(tree))
+
+    def commit(name, text, message):
+        (tree / name).write_text(text)
+        git("-C", str(tree), "add", "-A")
+        git("-C", str(tree), "commit", "-qm", message)
+        return git("-C", str(tree), "rev-parse", "HEAD")
+
+    def run(script, *args):
+        result = subprocess.run([skill / script, *args, tree], env=env,
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout.strip(), result.stderr
+
+    start = commit("a", "1", "start")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-qb", "9-x")
+
+    # Nothing of the branch is on GitHub: only main is the floor.
+    commit("b", "1", "wip")
+    commit("c", "1", "wip again")
+    assert run("floor.sh")[1] == start
+    assert run("reorganize.sh", "start")[0] == 0
+    assert "c" in git("-C", str(tree), "diff", "--name-only").split()
+    assert run("reorganize.sh", "check")[0] == 1, "not committed"
+    commit("d", "1", "feat: b and c\n\nIssue: #9")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and "not the code that was reviewed" in error, error
+    (tree / "d").unlink()
+    git("-C", str(tree), "commit", "-qa", "--amend", "-m", "feat: b and c")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and 'no "Issue: #<number>" line' in error, error
+    git("-C", str(tree), "commit", "-q", "--amend", "-m", "feat: b and c\n\nIssue: #9")
+    code, output, error = run("reorganize.sh", "check")
+    assert code == 0 and output == "ok", error
+
+    # After the push, the commits on GitHub are below the floor.
+    git("-C", str(tree), "push", "-q", "origin", "9-x")
+    pushed = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("e", "1", "wip")
+    assert run("floor.sh")[1] == pushed
+    run("reorganize.sh", "start")
+    assert git("-C", str(tree), "rev-parse", "HEAD") == pushed
+    git("-C", str(tree), "reset", "-q", "--hard", "refs/worktree/reviewed")
+
+    # So is the merge of main on top of them.
+    git("-C", str(tree), "checkout", "-q", "main")
+    commit("f", "1", "on main")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-q", "9-x")
+    git("-C", str(tree), "reset", "-q", "--hard", pushed)
+    git("-C", str(tree), "merge", "-q", "--no-edit", "origin/main")
+    merge = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("g", "1", "wip")
+    assert run("floor.sh")[1] == merge
+
+    # A local branch that lost a commit of GitHub is an error.
+    git("-C", str(tree), "reset", "-q", "--hard", start)
+    code, _, error = run("floor.sh")
+    assert code == 1 and pushed in error, error
+
+
 def check_new_event(tmp, env):
     code, output, calls, _ = check_run(tmp / "again", env, ["3"])
     assert code == 0 and [c["number"] for c in calls] == ["3", "3"], output
@@ -806,7 +872,7 @@ def main():
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_models,
-                      check_bugs,
+                      check_bugs, check_history,
                       check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]
