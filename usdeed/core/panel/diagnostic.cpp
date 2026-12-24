@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <deque>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -45,6 +46,8 @@ public:
     _AppendDiagnostic(Warning, warning);
   }
 
+  static constexpr size_t MaxCount = 1'000'000;
+
   size_t GetCount() {
     std::lock_guard lock(_mutex);
     return _diagnostics.size();
@@ -64,10 +67,12 @@ private:
                          const PXR_NS::TfDiagnosticBase &diagnostic) {
     std::lock_guard lock(_mutex);
     _diagnostics.push_back({severity, diagnostic});
+    if (_diagnostics.size() > MaxCount)
+      _diagnostics.pop_front();
   }
 
   std::mutex _mutex;
-  std::vector<Entry> _diagnostics; // Guarded by _mutex, filled from any thread.
+  std::deque<Entry> _diagnostics; // Guarded by _mutex, filled from any thread.
 };
 
 class Diagnostic : public PanelBase {
