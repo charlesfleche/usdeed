@@ -21,7 +21,7 @@ For an implementation, you are the orchestrator. You start the agents below with
 - When the session cannot continue, post an error comment and end the session (see "Errors").
 - The session starts in the session clone: the main clone `/home/charles/src/usdeed`, or the separate clone of the background sessions. Run every command from there. Never use `cd`.
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`.
-- Push only in step 8, after the reviews and the reorganization of the commits. The only exception is "Failed checks". Never force a push. The history that is on GitHub never changes (see "Commits").
+- Push only in step 8, after the reviews and the reorganization of the commits. The only exceptions are "Failed checks" and "A Task with its own pull request". Never force a push. The history that is on GitHub never changes (see "Commits").
 - Never edit the session clone or the main clone. All changes go in the worktree.
 - A `pre-push` hook runs the checks, and refuses a push when one fails (see "Failed checks"). Never use `git push --no-verify`, except as "Failed checks" says.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, the facts it needs from the earlier steps, and the text of the issue and of all the conversation that you read. Tell it not to read issues, pull requests, or comments on GitHub, except with a command that this file gives for it.
@@ -207,6 +207,8 @@ Run `next.sh` only after work on an issue. Without this work, the sessions would
 ### 5. Reviews
 
 The reviews happen one time for each round, just before the push. They cover all the commits after the floor, with all the issues together. First, look for a conflict (see "Conflicts with main"), so that the reviewers see the final code.
+
+If the newest end comment of the pull request says "not reviewed since <sha>" (see "Failed checks"), the reviews start there: in steps 5 and 6, use this `<sha>` as `<floor>`. Step 7 still uses the floor of `floor.sh`.
 
 The reviews are expensive. Do them only if the diff changes a C++ file:
 
@@ -423,13 +425,13 @@ The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuse
 
 The implementer runs `tools/check.sh` before each report, and fixes what fails. When the hook refuses a push for a failed check, tell the implementer to fix it. It has 3 attempts in all, and the attempts that it reported count. A fix after step 7 is a new local commit: do step 7 again.
 
-After 3 failed attempts, push the work as it is. This is the only push before step 8, and the only one without the hook:
+After 3 failed attempts, push the work as it is. This is the only push without the hook. First, run `.claude/skills/do/floor.sh <worktree>`: it gives `<sha>`, the commit after which nothing was reviewed. If the newest end comment of the pull request already says "not reviewed since" a commit, keep that one.
 
 1. Run `git -C <worktree> push --no-verify origin <branch>`. Never force it.
 2. If no pull request exists, open a draft one: `gh pr create --draft --base main --head <branch> --title "<title>" --body-file -`. The body has the `Closes #<number>` lines, as in step 8. If the pull request exists and is not a draft, make it one: `gh pr ready <pr> --undo`. `run.py` does not merge a draft.
 3. Post one comment on the pull request with `gh pr comment <pr> --body-file -`. It starts with `<!-- claude:question -->`. It gives the check that fails, its output, and what was tried.
 4. Add the label `question`: `gh pr edit <pr> --add-label question`.
-5. Post the end comment (see "Handoff"). It says that the work waits for the answer.
+5. Post the end comment (see "Handoff"). It says that the work waits for the answer, and has the line "not reviewed since <sha>".
 
 Then end the session. All the issues of the branch wait for the answer.
 
