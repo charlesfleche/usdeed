@@ -27,7 +27,7 @@ The maintainer starts the implementation of an issue with `/do <issue number>` (
 - **Bugs without a parent Feature**: the maintainer sets each one to "Todo". `/do bugs` fixes them together in one pull request, when there is no other work.
 - **Task without a parent Feature**: one pull request.
 
-Each round of work has the same steps: local commits, code and security reviews by agents, reorganization of the local commits, checks, push, review by the maintainer. A request for changes starts a new round.
+Each round of work has the same steps: local commits, code and security reviews by agents, reorganization of the local commits, push with its checks, review by the maintainer. A request for changes starts a new round.
 
 A pull request that changes the UI has an image before the change and one after (see "Screenshots" in `.claude/skills/do/SKILL.md`).
 
@@ -155,7 +155,9 @@ The path is relative to the worktree: a branch without `tools/githooks` has no h
 
 The hook skips a push that changes only `docs/`, `*.md`, or `.claude`. It refuses changes that are not committed, and a pushed commit that is not `HEAD`. It does not run the checks again for the commit in `build/checked-commit`. So you can run `tools/check.sh` first, and then push.
 
-Do not use `git push --no-verify`. Only `/do` uses it, after 3 failed attempts to fix the checks (see "Failed checks" in `.claude/skills/do/SKILL.md`).
+Agents do not: the checks are long, so only the hook runs them, at the push. Before the push, an agent builds and runs the tests of what it changes.
+
+Do not use `git push --no-verify`. Only `/do` uses it, after 3 pushes that the checks refused (see "Failed checks" in `.claude/skills/do/SKILL.md`).
 
 ## Tests
 
