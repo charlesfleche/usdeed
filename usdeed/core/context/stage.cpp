@@ -11,10 +11,14 @@ SdfLayerRefPtr GetEditTargetLayer(Context &ctx) {
   return GetValidStage(ctx)->GetEditTarget().GetLayer();
 }
 
-StageState::StageState(Context &ctx)
-    : ContextStateBase(ctx), _stage(UsdStage::CreateInMemory()) {}
+StageState::StageState(Context &ctx) : ContextStateBase(ctx) {}
 
-UsdStageWeakPtr StageState::GetStage() { return _stage; }
+UsdStageWeakPtr StageState::GetStage() {
+  if (!_stage) {
+    _stage = UsdStage::CreateInMemory();
+  }
+  return _stage;
+}
 
 UsdCollectionAPI StageState::GetSelectionCollection() {
   return GetSelectionCollection(GetStage());

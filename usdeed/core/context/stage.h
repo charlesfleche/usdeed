@@ -24,8 +24,9 @@ public:
       GetSelectionCollection(PXR_NS::UsdStageWeakPtr);
 
 private:
-  // const: a context keeps its stage. A new stage needs a new context.
-  const PXR_NS::UsdStageRefPtr _stage;
+  // Set once, by the first GetStage(), then never changed: a context keeps its
+  // stage. A new stage needs a new context.
+  PXR_NS::UsdStageRefPtr _stage;
 };
 
 PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
