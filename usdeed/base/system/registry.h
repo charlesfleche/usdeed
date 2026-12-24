@@ -13,8 +13,6 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class System;
 
-// No destructor: nothing destroys this singleton, and no test can run it.
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class SystemRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
@@ -31,6 +29,7 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(SystemRegistry);
 
   SystemRegistry();
+  ~SystemRegistry();
 
   bool _running = false;
   std::vector<std::unique_ptr<System>> systems;

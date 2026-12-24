@@ -12,8 +12,6 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-// No destructor: nothing destroys this singleton, and no test can run it.
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class ContextManager final {
   using ContextPtr = std::unique_ptr<Context>;
 
@@ -30,6 +28,7 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(ContextManager);
 
   ContextManager();
+  ~ContextManager() = default;
 
   ContextPtr _current;
   ContextPtr _next;

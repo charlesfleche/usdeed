@@ -25,6 +25,10 @@ SystemRegistry::SystemRegistry() {
   TfRegistryManager::GetInstance().SubscribeTo<SystemRegistry>();
 }
 
+SystemRegistry::~SystemRegistry() {
+  TfRegistryManager::GetInstance().UnsubscribeFrom<SystemRegistry>();
+}
+
 SystemRegistry &SystemRegistry::GetInstance() {
   return TfSingleton<SystemRegistry>::GetInstance();
 }

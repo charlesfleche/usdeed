@@ -14,8 +14,6 @@ ED_NAMESPACE_OPEN_SCOPE
 class PanelBase;
 class Context;
 
-// No destructor: nothing destroys this singleton, and no test can run it.
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class PanelRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static PanelRegistry &GetInstance();
@@ -28,6 +26,7 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(PanelRegistry);
 
   PanelRegistry();
+  ~PanelRegistry() = default;
 
   std::vector<std::unique_ptr<PanelBase>> _panels;
 };
