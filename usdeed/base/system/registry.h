@@ -18,6 +18,7 @@ public:
   [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
 
   // Call it once: it destroys the systems before it returns.
+  // Returns 1, with an error, if no system is registered.
   [[nodiscard]] ED_BASE_API int RunSystems();
   ED_BASE_API void RequestExit();
 

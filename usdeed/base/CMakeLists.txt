@@ -64,6 +64,7 @@ foreach (test
   testContextNotice
   testPanelRegistry
   testSystemRegistry
+  testSystemRegistryEmpty
 )
   ed_add_test(${test} ${target})
 endforeach ()
