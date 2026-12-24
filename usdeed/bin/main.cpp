@@ -3,8 +3,8 @@
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/diagnostic.h>
 
-#include <cassert>
 #include <iostream>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -12,7 +12,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 int main(void) {
   const auto &&registered = PlugRegistry::GetInstance().RegisterPlugins(
       ED_CORE_PLUGINFO);
-  assert(registered.size() > 0);
+  TF_AXIOM(registered.size() > 0);
 
   for (const auto &plugin : registered) {
     std::cout << plugin->GetName() << " " << plugin->IsLoaded() << " "
