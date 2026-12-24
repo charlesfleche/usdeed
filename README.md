@@ -27,12 +27,15 @@ cmake --build build -j$(nproc)
 * How do I guarantee that a mutable Command runs in the main thread only ?
 * 
 * Undo scope
+
+```python
 # In your Python API
 with my_editor.UndoScope("Bulk Edit"):
     # Anything that happens inside here is caught by your 
     # C++ TfNotice buffer, grouped, and pushed as one Command.
     prim.GetAttribute("radius").Set(10)
     prim.GetAttribute("width").Set(20)
+```
 
 ## TODO
 

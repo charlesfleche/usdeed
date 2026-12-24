@@ -5,6 +5,7 @@
 #include <usdeed/base/context/state.h>
 
 #include <pxr/usd/sdf/declareHandles.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
 
@@ -18,6 +19,9 @@ public:
   ~StageState() override = default;
 
   [[nodiscard]] PXR_NS::UsdStageWeakPtr GetStage();
+
+  // The prim that holds the selection. It can be missing from the stage.
+  [[nodiscard]] static const PXR_NS::SdfPath &GetSelectionPrimPath();
 
   [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
 

@@ -1,5 +1,6 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
+#include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
@@ -26,6 +27,9 @@ public:
 // PERF: walk through the scene for only what is displayed
 // not the full hierarchy
 void HierarchyPanel::Draw(Context &ctx) {
+  constexpr PanelRect DefaultRect{
+      .left = 0.0F, .top = 0.0F, .width = 0.25F, .height = 0.7F};
+  SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Hierarchy");
 
   if (ImGui::BeginTable("Hierarchy", 3)) {

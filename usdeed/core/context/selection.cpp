@@ -42,8 +42,8 @@ void SelectionState::SetDirty() { dirty = true; }
 // TODO: optimize this
 void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
-  auto collection = GetContext().Get<StageState>().GetSelectionCollection();
-  if (notice.HasChangedFields(collection.GetPrim()) ||
+  // Do not call GetSelectionCollection() here: it can edit the stage.
+  if (notice.HasChangedFields(StageState::GetSelectionPrimPath()) ||
       !notice.GetResyncedPaths().empty()) {
     SetDirty();
   }

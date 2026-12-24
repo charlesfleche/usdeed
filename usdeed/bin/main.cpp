@@ -2,9 +2,9 @@
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/diagnosticLite.h>
 
 #include "usdeed/ed.h"
-#include <cassert>
 #include <iostream>
 #include <pxr/pxr.h>
 
@@ -13,7 +13,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 int main() {
   const auto &&registered =
       PlugRegistry::GetInstance().RegisterPlugins(ED_CORE_PLUGINFO);
-  assert(!registered.empty());
+  TF_AXIOM(!registered.empty());
 
   for (const auto &plugin : registered) {
     std::cout << plugin->GetName() << " " << plugin->IsLoaded() << " "

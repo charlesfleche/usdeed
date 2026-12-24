@@ -61,6 +61,25 @@ void TestSelection() {
   TF_AXIOM(selection.GetMembershipQuery().IsPathIncluded(prim.GetPath()));
 }
 
+// Only a read of the selection creates the prim that holds it, not a change of
+// the stage.
+void TestSelectionPrim() {
+  ED_NS::Context ctx;
+  auto &selection = ctx.Get<ED_NS::SelectionState>();
+  const auto stage = ctx.Get<ED_NS::StageState>().GetStage();
+  const auto &path = ED_NS::StageState::GetSelectionPrimPath();
+  TF_AXIOM(stage->DefinePrim(SdfPath("/Prim")));
+  TF_AXIOM(!stage->GetPrimAtPath(path));
+
+  TF_AXIOM(selection.GetIncludedPathSet().empty());
+  TF_AXIOM(stage->GetPrimAtPath(path));
+  // It stays removed until the next read.
+  TF_AXIOM(stage->RemovePrim(path));
+  TF_AXIOM(!stage->GetPrimAtPath(path));
+  TF_AXIOM(selection.GetIncludedPathSet().empty());
+  TF_AXIOM(stage->GetPrimAtPath(path));
+}
+
 void TestCommandStack() {
   ED_NS::Context ctx;
   auto &state = ctx.Get<ED_NS::CommandState>();
@@ -83,6 +102,7 @@ void TestUi() {
 int main() {
   TestStage();
   TestSelection();
+  TestSelectionPrim();
   TestCommandStack();
   TestUi();
   return 0;

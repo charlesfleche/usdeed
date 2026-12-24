@@ -1,4 +1,5 @@
 #include "usdeed/core/context/command.h"
+#include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/command/registry.h>
@@ -24,6 +25,9 @@ public:
 };
 
 void CommandPanel::Draw(Context & /*ctx*/) {
+  constexpr PanelRect DefaultRect{
+      .left = 0.75F, .top = 0.25F, .width = 0.25F, .height = 0.2F};
+  SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Commands");
 
   std::set<TfType> types;

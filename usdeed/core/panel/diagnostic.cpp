@@ -1,5 +1,6 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
+#include "usdeed/core/panel/layout.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/callContext.h>
@@ -16,9 +17,11 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -39,8 +42,7 @@ public:
     Error = 1 << 3,
   };
 
-  using Diagnostics =
-      std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>;
+  using Entry = std::pair<Severity, PXR_NS::TfDiagnosticBase>;
 
   void IssueError(PXR_NS::TfError const &err) override {
     AppendDiagnostic(Error, err);
@@ -59,27 +61,35 @@ public:
     AppendDiagnostic(Warning, warning);
   }
 
-  // Main thread only. The caller reads the result without the lock, because
-  // drawing can emit a diagnostic, which would lock again on the same thread.
-  [[nodiscard]] const Diagnostics &GetDiagnostics() {
+  static constexpr std::size_t MaxCount = 1'000'000;
+
+  [[nodiscard]] std::size_t GetCount() {
     const std::lock_guard lock(_mutex);
-    _diagnostics.insert(_diagnostics.end(),
-                        std::make_move_iterator(_pending.begin()),
-                        std::make_move_iterator(_pending.end()));
-    _pending.clear();
-    return _diagnostics;
+    return _diagnostics.size();
+  }
+
+  // Copies count rows, so that they are drawn without the lock: drawing can
+  // emit a diagnostic, which would lock again on the same thread.
+  void CopyRows(std::ptrdiff_t first, std::ptrdiff_t count,
+                std::vector<Entry> &rows) {
+    const std::lock_guard lock(_mutex);
+    // The list never gets shorter, so begin + count stays inside it.
+    const auto begin = _diagnostics.begin() + first;
+    rows.assign(begin, begin + count);
   }
 
 private:
   void AppendDiagnostic(Severity severity,
                         const PXR_NS::TfDiagnosticBase &diagnostic) {
     const std::lock_guard lock(_mutex);
-    _pending.emplace_back(severity, diagnostic);
+    _diagnostics.emplace_back(severity, diagnostic);
+    if (_diagnostics.size() > MaxCount) {
+      _diagnostics.pop_front();
+    }
   }
 
   std::mutex _mutex;
-  Diagnostics _pending; // Guarded by _mutex, filled from any thread.
-  Diagnostics _diagnostics;
+  std::deque<Entry> _diagnostics; // Guarded by _mutex, filled from any thread.
 };
 
 } // namespace
@@ -95,6 +105,8 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(Diagnostic);
 
   std::unique_ptr<DiagnosticDelegate> _delegate;
+  // Copy of the rows being drawn. A member, to reuse its memory.
+  std::vector<DiagnosticDelegate::Entry> _rows;
 };
 
 Diagnostic::Diagnostic() : _delegate(std::make_unique<DiagnosticDelegate>()) {
@@ -126,27 +138,49 @@ void Diagnostic::Draw(Context & /*ctx*/) {
   // ImGui::SameLine();
   // cb(DiagnosticDelegate::Severity::Error);
 
+  constexpr PanelRect DefaultRect{
+      .left = 0.0F, .top = 0.7F, .width = 1.0F, .height = 0.3F};
+  SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Diagnostic");
 
   if (ImGui::BeginTable("Diagnostics", 3)) {
     TF_AXIOM(_delegate);
 
-    for (const auto &[severity, diagnostic] : _delegate->GetDiagnostics()) {
-      // if (_severities & severity) {
-      ImGui::TableNextRow();
+    // Read the position before the new rows make the content taller.
+    const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
 
-      int column = -1;
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(_delegate->GetCount()));
+    while (clipper.Step()) {
+      _delegate->CopyRows(clipper.DisplayStart,
+                          clipper.DisplayEnd - clipper.DisplayStart, _rows);
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::TextUnformatted(TfEnum::GetDisplayName(severity).c_str());
+      for (const auto &[severity, diagnostic] : _rows) {
+        // if (_severities & severity) {
+        ImGui::TableNextRow();
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::TextUnformatted(diagnostic.GetDiagnosticCodeAsString().c_str());
+        int column = -1;
 
-      ImGui::TableSetColumnIndex(++column);
-      ImGui::TextUnformatted(diagnostic.GetCommentary().c_str());
-      // }
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::TextUnformatted(TfEnum::GetDisplayName(severity).c_str());
+
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::TextUnformatted(diagnostic.GetDiagnosticCodeAsString().c_str());
+
+        // The clipper needs rows of the same height: keep one line.
+        std::string commentary = diagnostic.GetCommentary();
+        std::ranges::replace(commentary, '\n', ' ');
+
+        ImGui::TableSetColumnIndex(++column);
+        ImGui::TextUnformatted(commentary.c_str());
+        // }
+      }
     }
+
+    if (atBottom) {
+      ImGui::SetScrollY(ImGui::GetCursorPosY()); // Past the end: ImGui clamps.
+    }
+
     ImGui::EndTable();
   }
 
