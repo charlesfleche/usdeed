@@ -263,7 +263,7 @@ When no finding is open, the local commits show how the work happened: attempts,
 3. Make the new commits. To put only a part of a file in a commit, write this part of the file, commit it, then write the rest: `git add -p` needs a terminal. `git -C <worktree> show refs/worktree/reviewed:<file>` gives the final file.
 4. Run `.claude/skills/do/reorganize.sh check <worktree>`. It checks that the code is exactly the code that was reviewed, that each commit builds, and that each commit names its issue. Correct what it reports.
 5. Run `<worktree>/tools/check.sh` on the last commit, as in step 3. The hook of the push then does not run the checks again.
-6. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI, do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
+6. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI (for "A Task with its own pull request", `origin/<feature branch>...HEAD`), do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
 
 Then read the new messages yourself: `git -C <worktree> log --reverse --stat <floor>..HEAD`. Send a message back to the implementer if a beginner would not understand it, or if a commit mixes two subjects.
 
@@ -359,7 +359,7 @@ Do step 3 for one Task only, then step 4. Give the implementer the path of the p
 
 Before this workflow, each Task had its own branch `dev/<feature>-.../<task>-...` and its own pull request to the Feature branch. If a Task has such an open pull request, finish it there. An approval merges it into the Feature branch.
 
-- Do its new input or its failed merge with steps 2, 3, 5, 6, and 7, with its own branch. The base is the Feature branch, so to fix a conflict, merge `origin/<feature branch>`, not `main`. Then push with `git -C <worktree> push origin <branch>` (see "Failed checks"), set the status of the Task to "In review", and post the end comment. Do not use `finish.sh`: it is for a pull request to `main`.
+- Do its new input or its failed merge with steps 2, 3, 5, 6, and 7, with its own branch. The base is the Feature branch, so to fix a conflict, merge `origin/<feature branch>`, not `main`. Then push with `git -C <worktree> push origin <branch>` (see "Failed checks"), set the status of the Task to "In review", and post the end comment by hand (with its images, see "Screenshots"). Do not use `finish.sh`: it is for a pull request to `main`.
 - It is blocked until the user merges or closes it. When it is merged, close its issue: `gh issue close <task> --reason completed`. When it is closed without a merge, the user rejected the Task: its code is not in the Feature, and it counts as done.
 
 ## Bugs
@@ -491,6 +491,8 @@ The implementer looks at both images, and puts these two lines in the text of th
 The comment also says it if the two images look the same, or if the change shows only after a click. If an image cannot be made, the comment has no line for it, and says why.
 
 `finish.sh` posts the end comment with the images: it gives each of these two paths to `gh pr comment --attach`, and `gh` replaces the path in the text with the address of the upload. It attaches no other file.
+
+If you post the end comment by hand, add `--attach <path>` to `gh pr comment` for each image of the comment. For "A Task with its own pull request", `before.png` comes from the Feature branch: use `origin/<feature branch>` instead of `origin/main` in the commands above.
 
 ## Out-of-scope bugs
 

@@ -462,6 +462,31 @@ def check_next(tmp, env):
         assert sorted(p.name for p in queue.iterdir()) == entries, result
 
 
+def check_finish(tmp, env):
+    """The script of /do that pushes. git and gh are fakes: the worktree has a
+    fixed path, and nothing goes to GitHub."""
+    script = HERE.parents[1] / ".claude/skills/do/finish.sh"
+    tools = tmp / "finish"
+    tools.mkdir()
+    calls = tools / "calls"
+    for name in ("git", "gh"):
+        (tools / name).write_text(
+            f'#!/bin/sh\necho "{name} $*" >>"{calls}"\n'
+            'case "$*" in "pr list"*) echo 7 ;; esac\n')
+        (tools / name).chmod(0o755)
+    image = "/tmp/usdeed-screenshots/4/before.png"
+    text = (f"body\n<!-- claude:end 1 -->\n![Before]({image})\n"
+            "![other](/etc/passwd)\n![up](/tmp/usdeed-screenshots/4/../x.png)\n")
+    result = subprocess.run(
+        [script, "9-x", "fix: x", "9"], input=text, capture_output=True, text=True,
+        env={**env, "PATH": f"{tools}{os.pathsep}{env['PATH']}"})
+    assert result.returncode == 0, result
+    log = calls.read_text()
+    # Through the hook.
+    assert "push origin 9-x" in log and "--no-verify" not in log, log
+    assert f"gh pr comment 7 --attach={image} --body-file -\n" in log, log
+
+
 def check_history(tmp, env):
     """The scripts of /do that write the local commits again before a push."""
     skill = HERE.parents[1] / ".claude/skills/do"
@@ -892,7 +917,7 @@ def main():
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_models,
-                      check_bugs, check_history,
+                      check_bugs, check_finish, check_history,
                       check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]
