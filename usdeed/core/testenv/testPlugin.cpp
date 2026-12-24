@@ -64,7 +64,7 @@ private:
 
 } // namespace
 
-int main() {
+auto main() -> int {
   TF_AXIOM(
       !PlugRegistry::GetInstance().RegisterPlugins(ED_CORE_PLUGINFO).empty());
   const TfErrorMark mark;

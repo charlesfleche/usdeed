@@ -15,13 +15,15 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class ED_BASE_API PanelFactoryBase : public PXR_NS::TfType::FactoryBase {
 public:
-  [[nodiscard]] virtual std::unique_ptr<PanelBase> CreateNewPanel() const = 0;
+  [[nodiscard]] virtual auto CreateNewPanel() const
+      -> std::unique_ptr<PanelBase> = 0;
 };
 
 template <std::derived_from<PanelBase> PanelType>
 class PanelFactory final : public PanelFactoryBase {
 public:
-  [[nodiscard]] std::unique_ptr<PanelBase> CreateNewPanel() const override {
+  [[nodiscard]] auto CreateNewPanel() const
+      -> std::unique_ptr<PanelBase> override {
     return std::make_unique<PanelType>();
   }
 };

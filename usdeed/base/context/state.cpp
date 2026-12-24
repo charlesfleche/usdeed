@@ -15,6 +15,6 @@ ED_NAMESPACE_OPEN_SCOPE
 
 ContextStateBase::ContextStateBase(Context &ctx) : _context(ctx) {}
 
-Context &ContextStateBase::GetContext() { return _context; }
+auto ContextStateBase::GetContext() -> Context & { return _context; }
 
 ED_NAMESPACE_CLOSE_SCOPE

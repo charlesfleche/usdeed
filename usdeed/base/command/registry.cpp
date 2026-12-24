@@ -25,7 +25,7 @@ CommandRegistry::CommandRegistry() {
   TfSingleton<CommandRegistry>::SetInstanceConstructed(*this);
 }
 
-CommandRegistry &CommandRegistry::GetInstance() {
+auto CommandRegistry::GetInstance() -> CommandRegistry & {
   return TfSingleton<CommandRegistry>::GetInstance();
 }
 
@@ -33,13 +33,14 @@ void CommandRegistry::GetAllCommandTypes(std::set<TfType> &types) {
   TfType::Find<CommandBase>().GetAllDerivedTypes(&types);
 }
 
-std::string CommandRegistry::GetCommandLabel(const TfType &type) {
+auto CommandRegistry::GetCommandLabel(const TfType &type) -> std::string {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();
 }
 
-CommandFactoryBase::CommandPtr CreateNewCommand(const PXR_NS::TfType &type) {
+auto CreateNewCommand(const PXR_NS::TfType &type)
+    -> CommandFactoryBase::CommandPtr {
   auto *factory = type.GetFactory<CommandFactoryBase>();
   TF_AXIOM(factory);
   return factory->CreateNewCommand();

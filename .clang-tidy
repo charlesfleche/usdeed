@@ -5,8 +5,6 @@
 # apply HeaderFilterRegex to a file that it finds by itself.
 #
 # Disabled:
-# - modernize-use-trailing-return-type: a matter of taste, and it changes
-#   almost each function. To enable in a later Task.
 # - cert-*, listed below: each one only repeats another check that is on. The
 #   comment names that check.
 # The check each name repeats:
@@ -39,8 +37,6 @@ Checks: >
   performance-*,
   portability-*,
   readability-*,
-  -modernize-use-trailing-return-type,
-
   -cert-con36-c,
   -cert-con54-cpp,
   -cert-dcl03-c,

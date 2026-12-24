@@ -27,12 +27,13 @@ SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
 
 SelectionState::~SelectionState() { TfNotice::Revoke(noticeKey); }
 
-const UsdCollectionMembershipQuery &SelectionState::GetMembershipQuery() {
+auto SelectionState::GetMembershipQuery()
+    -> const UsdCollectionMembershipQuery & {
   ComputeAndUpdateIfNeeded();
   return query;
 }
 
-const SdfPathSet &SelectionState::GetIncludedPathSet() {
+auto SelectionState::GetIncludedPathSet() -> const SdfPathSet & {
   ComputeAndUpdateIfNeeded();
   return paths;
 }

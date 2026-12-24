@@ -11,8 +11,8 @@ class CommandBase;
 class CommandState final : public ContextStateBase {
 public:
   explicit CommandState(Context &ctx);
-  [[nodiscard]] CommandStack &GetCommandStack();
-  [[nodiscard]] const CommandStack &GetCommandStack() const;
+  [[nodiscard]] auto GetCommandStack() -> CommandStack &;
+  [[nodiscard]] auto GetCommandStack() const -> const CommandStack &;
 
 private:
   CommandStack _commands;

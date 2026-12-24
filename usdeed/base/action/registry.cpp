@@ -25,11 +25,11 @@ ActionRegistry::ActionRegistry() {
   TfSingleton<ActionRegistry>::SetInstanceConstructed(*this);
 }
 
-ActionRegistry &ActionRegistry::GetInstance() {
+auto ActionRegistry::GetInstance() -> ActionRegistry & {
   return TfSingleton<ActionRegistry>::GetInstance();
 }
 
-ActionBase &ActionRegistry::GetAction(const TfType &type) {
+auto ActionRegistry::GetAction(const TfType &type) -> ActionBase & {
   if (!_actions.contains(type)) {
     auto *factory = type.GetFactory<ActionFactoryBase>();
     TF_AXIOM(factory);
@@ -42,7 +42,7 @@ void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) {
   TfType::Find<ActionBase>().GetAllDerivedTypes(&types);
 }
 
-std::string ActionRegistry::GetActionLabel(const TfType &type) {
+auto ActionRegistry::GetActionLabel(const TfType &type) -> std::string {
   const auto value = PlugRegistry::GetInstance().GetDataFromPluginMetaData(
       type, "displayName");
   return value.IsString() ? value.GetString() : type.GetTypeName();

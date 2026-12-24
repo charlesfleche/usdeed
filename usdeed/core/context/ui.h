@@ -13,10 +13,10 @@ public:
   explicit UiState(Context &ctx);
   ~UiState() override = default;
 
-  [[nodiscard]] PXR_NS::GfVec2i &GetFramebufferSize();
-  [[nodiscard]] const PXR_NS::GfVec2i &GetFramebufferSize() const;
+  [[nodiscard]] auto GetFramebufferSize() -> PXR_NS::GfVec2i &;
+  [[nodiscard]] auto GetFramebufferSize() const -> const PXR_NS::GfVec2i &;
 
-  [[nodiscard]] double GetFramebufferAspectRatio() const;
+  [[nodiscard]] auto GetFramebufferAspectRatio() const -> double;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(UiState);

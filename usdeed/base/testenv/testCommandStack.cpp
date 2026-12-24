@@ -200,7 +200,7 @@ void TestObsoleteOnRedo() {
 
 } // namespace
 
-int main() {
+auto main() -> int {
   TestEmptyStack();
   TestEmptyPointer();
   TestUndoRedo();

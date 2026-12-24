@@ -18,7 +18,7 @@ class TestAction final : public ED_NS::ActionBase {
 public:
   void Execute(ED_NS::Context &ctx) override { _executedOn = ctx.GetId(); }
 
-  [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
+  [[nodiscard]] auto ExecutedOn() const -> uint64_t { return _executedOn; }
 
 private:
   uint64_t _executedOn = 0;
@@ -26,7 +26,7 @@ private:
 
 REGISTER_ACTION(TestAction)
 
-int main() {
+auto main() -> int {
   const TfType type = TfType::Find<TestAction>();
 
   std::set<TfType> types;

@@ -65,7 +65,7 @@ void GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
 }
 
 // Returns an empty string if there is no usable user configuration folder.
-[[nodiscard]] std::string GetImGuiIniPath() {
+[[nodiscard]] auto GetImGuiIniPath() -> std::string {
   namespace fs = std::filesystem;
 
   // The XDG specification says to ignore relative paths.

@@ -35,7 +35,7 @@ PanelRegistry::PanelRegistry() {
   }
 }
 
-PanelRegistry &PanelRegistry::GetInstance() {
+auto PanelRegistry::GetInstance() -> PanelRegistry & {
   return TfSingleton<PanelRegistry>::GetInstance();
 }
 

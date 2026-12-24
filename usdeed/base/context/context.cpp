@@ -7,7 +7,7 @@
 ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
-[[nodiscard]] uint64_t NextID() {
+[[nodiscard]] auto NextID() -> uint64_t {
   static std::atomic<uint64_t> counter{0};
   return ++counter;
 }
@@ -15,6 +15,6 @@ namespace {
 
 Context::Context() : _id(NextID()) {}
 
-uint64_t Context::GetId() const { return _id; }
+auto Context::GetId() const -> uint64_t { return _id; }
 
 ED_NAMESPACE_CLOSE_SCOPE

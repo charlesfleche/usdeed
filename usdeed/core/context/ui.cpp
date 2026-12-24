@@ -13,11 +13,13 @@ ED_NAMESPACE_OPEN_SCOPE
 
 UiState::UiState(Context &ctx) : ContextStateBase(ctx) {}
 
-GfVec2i &UiState::GetFramebufferSize() { return _framebuffer_size; }
+auto UiState::GetFramebufferSize() -> GfVec2i & { return _framebuffer_size; }
 
-const GfVec2i &UiState::GetFramebufferSize() const { return _framebuffer_size; }
+auto UiState::GetFramebufferSize() const -> const GfVec2i & {
+  return _framebuffer_size;
+}
 
-double UiState::GetFramebufferAspectRatio() const {
+auto UiState::GetFramebufferAspectRatio() const -> double {
   return static_cast<double>(_framebuffer_size[0]) /
          static_cast<double>(_framebuffer_size[1]);
 }

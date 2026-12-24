@@ -14,9 +14,11 @@ ED_NAMESPACE_OPEN_SCOPE
 
 CommandState::CommandState(Context &ctx) : ContextStateBase(ctx) {}
 
-CommandStack &CommandState::GetCommandStack() { return _commands; }
+auto CommandState::GetCommandStack() -> CommandStack & { return _commands; }
 
-const CommandStack &CommandState::GetCommandStack() const { return _commands; }
+auto CommandState::GetCommandStack() const -> const CommandStack & {
+  return _commands;
+}
 
 ED_NAMESPACE_CLOSE_SCOPE
 

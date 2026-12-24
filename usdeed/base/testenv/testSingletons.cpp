@@ -24,7 +24,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace {
 
 // Expires when the last T is destroyed.
-template <typename T> [[nodiscard]] std::weak_ptr<int> &Alive() {
+template <typename T> [[nodiscard]] auto Alive() -> std::weak_ptr<int> & {
   static std::weak_ptr<int> alive;
   return alive;
 }
@@ -76,7 +76,7 @@ template <typename Singleton, typename T> void TestDelete() {
 
 } // namespace
 
-int main() {
+auto main() -> int {
   (void)ED_NS::ActionRegistry::GetInstance().GetAction(
       TfType::Find<TestAction>());
   TestDelete<ED_NS::ActionRegistry, TestAction>();

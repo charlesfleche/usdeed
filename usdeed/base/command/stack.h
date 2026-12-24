@@ -23,16 +23,17 @@ public:
   ED_BASE_API void Redo();
   ED_BASE_API void Undo();
 
-  [[nodiscard]] ED_BASE_API bool CanRedo() const;
-  [[nodiscard]] ED_BASE_API bool CanUndo() const;
+  [[nodiscard]] ED_BASE_API auto CanRedo() const -> bool;
+  [[nodiscard]] ED_BASE_API auto CanUndo() const -> bool;
 
-  [[nodiscard]] ED_BASE_API const StackType &GetCommands() const;
-  [[nodiscard]] ED_BASE_API const CommandBase &GetCurrentCommand() const;
+  [[nodiscard]] ED_BASE_API auto GetCommands() const -> const StackType &;
+  [[nodiscard]] ED_BASE_API auto GetCurrentCommand() const
+      -> const CommandBase &;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(CommandStack);
 
-  [[nodiscard]] CommandBase &CurrentCommand() const;
+  [[nodiscard]] auto CurrentCommand() const -> CommandBase &;
 
   IndexType _idx = -1;
   StackType _commands;

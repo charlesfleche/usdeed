@@ -10,7 +10,7 @@
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-int main() {
+auto main() -> int {
   const TfErrorMark mark;
   // Only a system can stop the loop: without one, RunSystems must not enter it.
   TF_AXIOM(ED_NS::SystemRegistry::GetInstance().RunSystems() != 0);

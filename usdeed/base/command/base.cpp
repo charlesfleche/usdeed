@@ -15,11 +15,11 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-const std::string &CommandBase::GetText() const { return _text; }
+auto CommandBase::GetText() const -> const std::string & { return _text; }
 
 void CommandBase::SetText(std::string &&text) { _text = std::move(text); }
 
-bool CommandBase::IsObsolete() const { return _obsolete; }
+auto CommandBase::IsObsolete() const -> bool { return _obsolete; }
 
 void CommandBase::SetObsolete() { _obsolete = true; }
 

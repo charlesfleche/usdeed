@@ -117,7 +117,7 @@ void TestUi() {
 
 } // namespace
 
-int main() {
+auto main() -> int {
   TestStage();
   TestSelection();
   TestSelectionPrim();

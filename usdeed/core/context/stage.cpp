@@ -20,30 +20,30 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-SdfLayerRefPtr GetEditTargetLayer(Context &ctx) {
+auto GetEditTargetLayer(Context &ctx) -> SdfLayerRefPtr {
   return GetValidStage(ctx)->GetEditTarget().GetLayer();
 }
 
 StageState::StageState(Context &ctx) : ContextStateBase(ctx) {}
 
-UsdStageWeakPtr StageState::GetStage() {
+auto StageState::GetStage() -> UsdStageWeakPtr {
   if (!_stage) {
     _stage = UsdStage::CreateInMemory();
   }
   return _stage;
 }
 
-const SdfPath &StageState::GetSelectionPrimPath() {
+auto StageState::GetSelectionPrimPath() -> const SdfPath & {
   static const SdfPath path("/Selection");
   return path;
 }
 
-UsdCollectionAPI StageState::GetSelectionCollection() {
+auto StageState::GetSelectionCollection() -> UsdCollectionAPI {
   return GetSelectionCollection(GetStage());
 }
 
-UsdCollectionAPI
-StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
+auto StageState::GetSelectionCollection(const UsdStageWeakPtr &stage)
+    -> UsdCollectionAPI {
   TF_AXIOM(stage);
 
   const SdfPath &prim_path = GetSelectionPrimPath();
@@ -64,7 +64,7 @@ StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   return col;
 }
 
-PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx) {
+auto GetValidStage(Context &ctx) -> PXR_NS::UsdStageWeakPtr {
   auto stage = ctx.Get<StageState>().GetStage();
   TF_AXIOM(stage);
   return stage;

@@ -15,11 +15,11 @@ class System;
 
 class SystemRegistry final {
 public:
-  [[nodiscard]] ED_BASE_API static SystemRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static auto GetInstance() -> SystemRegistry &;
 
   // Call it once: it destroys the systems before it returns.
   // Returns 1, with an error, if no system is registered.
-  [[nodiscard]] ED_BASE_API int RunSystems();
+  [[nodiscard]] ED_BASE_API auto RunSystems() -> int;
   ED_BASE_API void RequestExit();
 
   ED_BASE_API void AddSystem(std::unique_ptr<System> &&system);

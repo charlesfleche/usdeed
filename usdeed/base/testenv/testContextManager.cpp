@@ -10,7 +10,7 @@
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-int main() {
+auto main() -> int {
   auto &manager = ED_NS::ContextManager::GetInstance();
   // Compare ids, not addresses: a new context can get the freed address.
   const auto currentId = [&manager] {
