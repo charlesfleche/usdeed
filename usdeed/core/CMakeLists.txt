@@ -17,6 +17,7 @@ add_library(usdeedCore
   panel/diagnostic.cpp
   panel/hierarchy.cpp
   panel/hydra.cpp
+  panel/layout.h
   panel/plugin.cpp
   panel/undo.cpp
 

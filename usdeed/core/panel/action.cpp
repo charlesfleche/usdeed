@@ -1,3 +1,5 @@
+#include "usdeed/core/panel/layout.h"
+
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
@@ -15,6 +17,7 @@ public:
 };
 
 void ActionPanel::Draw(Context &ctx) {
+  SetNextWindowDefaultRect(0.75f, 0.0f, 0.25f, 0.25f);
   ImGui::Begin("Actions");
   auto &registry = ActionRegistry::GetInstance();
 

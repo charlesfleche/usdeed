@@ -1,3 +1,5 @@
+#include "usdeed/core/panel/layout.h"
+
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
@@ -18,6 +20,7 @@ public:
 };
 
 void Plugin::Draw(Context & /*ctx*/) {
+  SetNextWindowDefaultRect(0.25f, 0.0f, 0.5f, 0.5f);
   ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
 
   if (ImGui::Begin("Plugins")) {

@@ -1,5 +1,6 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
+#include "usdeed/core/panel/layout.h"
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
@@ -106,6 +107,7 @@ void Diagnostic::Draw(Context & /*ctx*/) {
   // ImGui::SameLine();
   // cb(DiagnosticDelegate::Severity::Error);
 
+  SetNextWindowDefaultRect(0.0f, 0.7f, 1.0f, 0.3f);
   ImGui::Begin("Diagnostic");
 
   if (ImGui::BeginTable("Diagnostics", 3)) {

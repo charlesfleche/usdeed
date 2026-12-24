@@ -1,4 +1,5 @@
 #include "usdeed/core/context/command.h"
+#include "usdeed/core/panel/layout.h"
 
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
@@ -21,6 +22,7 @@ public:
 };
 
 void UndoPanel::Draw(Context &ctx) {
+  SetNextWindowDefaultRect(0.75f, 0.45f, 0.25f, 0.25f);
   if (ImGui::Begin("Undo")) {
     if (ImGui::BeginTable("Undo", 3)) {
       ImGui::TableSetupColumn("Active");

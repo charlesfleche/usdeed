@@ -1,4 +1,5 @@
 #include "usdeed/core/context/command.h"
+#include "usdeed/core/panel/layout.h"
 
 #include <usdeed/base/command/registry.h>
 #include <usdeed/base/context/context.h>
@@ -21,6 +22,7 @@ public:
 };
 
 void CommandPanel::Draw(Context & /*ctx*/) {
+  SetNextWindowDefaultRect(0.75f, 0.25f, 0.25f, 0.2f);
   ImGui::Begin("Commands");
   auto &registry = CommandRegistry::GetInstance();
 
