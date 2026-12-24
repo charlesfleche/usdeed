@@ -99,8 +99,8 @@ UISystem::UISystem() {
     exit(EXIT_FAILURE);
   }
 
-  const int width = 640;
-  const int height = 480;
+  const int width = 1280;
+  const int height = 720;
   window = glfwCreateWindow(width, height, "usdeed", nullptr, nullptr);
   if (window == nullptr) {
     glfwTerminate();
