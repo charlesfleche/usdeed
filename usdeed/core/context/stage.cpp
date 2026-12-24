@@ -20,8 +20,6 @@ UsdStageWeakPtr StageState::GetStage() {
   return _stage;
 }
 
-void StageState::SetStage(UsdStageRefPtr stage) { _stage = stage; }
-
 UsdCollectionAPI StageState::GetSelectionCollection() {
   return GetSelectionCollection(GetStage());
 }
