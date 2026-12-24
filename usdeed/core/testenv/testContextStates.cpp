@@ -80,6 +80,24 @@ void TestSelectionPrim() {
   TF_AXIOM(stage->GetPrimAtPath(path));
 }
 
+// An edit of a property of the collection updates the selection. Each read
+// before an edit fills the cache.
+void TestSelectionEdit() {
+  ED_NS::Context ctx;
+  auto &selection = ctx.Get<ED_NS::SelectionState>();
+  auto &stageState = ctx.Get<ED_NS::StageState>();
+  const SdfPath parent("/Prim");
+  const SdfPath child("/Prim/Child");
+  TF_AXIOM(stageState.GetStage()->DefinePrim(child));
+  TF_AXIOM(selection.GetIncludedPathSet().empty());
+
+  const auto collection = stageState.GetSelectionCollection();
+  TF_AXIOM(collection.IncludePath(parent));
+  TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{parent});
+  TF_AXIOM(collection.GetExpansionRuleAttr().Set(UsdTokens->expandPrims));
+  TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{parent, child}));
+}
+
 void TestCommandStack() {
   ED_NS::Context ctx;
   auto &state = ctx.Get<ED_NS::CommandState>();
@@ -103,6 +121,7 @@ auto main() -> int {
   TestStage();
   TestSelection();
   TestSelectionPrim();
+  TestSelectionEdit();
   TestCommandStack();
   TestUi();
   return 0;

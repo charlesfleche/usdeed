@@ -36,6 +36,12 @@ auto SystemRegistry::GetInstance() -> SystemRegistry & {
 auto SystemRegistry::RunSystems() -> int {
   auto &manager = ContextManager::GetInstance();
 
+  // Only a system can stop the loop.
+  if (systems.empty()) {
+    TF_RUNTIME_ERROR("No system is registered");
+    return 1;
+  }
+
   _running = true;
   // A system calls RequestExit() from Run().
   // cppcheck-suppress knownConditionTrueFalse

@@ -44,9 +44,14 @@ void SelectionState::SetDirty() { dirty = true; }
 void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
   // Do not call GetSelectionCollection() here: it can edit the stage.
-  if (notice.HasChangedFields(StageState::GetSelectionPrimPath()) ||
-      !notice.GetResyncedPaths().empty()) {
+  if (!notice.GetResyncedPaths().empty()) {
     SetDirty();
+  }
+  // The collection is in properties of the prim, so look under its path.
+  for (const SdfPath &path : notice.GetChangedInfoOnlyPaths()) {
+    if (path.HasPrefix(StageState::GetSelectionPrimPath())) {
+      SetDirty();
+    }
   }
 }
 
