@@ -51,6 +51,7 @@ Every comment that this skill posts on GitHub starts with an HTML marker on its 
 - `<!-- claude:error -->` starts an error comment. The pull request or the issue then has the label `help wanted`, except for a failed merge, which a hook posts (see "Failed merge").
 - `<!-- claude:end <id> ... -->` starts the comment that ends the work of a session on a pull request. It is the handoff to the next session, and gives the ids of the input that the session handled (see "Handoff").
 - `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply").
+- `<!-- claude:note -->` starts a review that explains the changes of a batch of Bugs, and each of its inline comments (see "Inline notes"). It needs no work and no reply.
 - `<!-- claude:waiting <number> -->` starts a comment that a hook posts: an approved pull request is not merged, because it has commits of pull request `<number>`, or because it does not close the open Task `<number>` of its Feature. It needs no work and no reply.
 
 A comment of `charlesfleche` without a marker comes from the user.
@@ -289,6 +290,8 @@ EOF
 
 If the script fails, correct the cause and run it again. Its last step posts the end comment, so a second run does not post it twice.
 
+For a batch of Bugs, then do "Inline notes".
+
 Do not merge the pull request. An approval of the user merges it: a hook does this.
 
 ## Commits
@@ -397,6 +400,29 @@ Read each one with the commands of step 1 and of "Read the conversation". Take t
 **A Bug is blocked** by a question: it must not stop the others. Remove its local commits, so that the branch has only complete fixes, and put what you learned in the question comment. The Bug keeps its status and its label. It joins this batch if the answer comes in time, or else the next one.
 
 When no Bug is left that can start, do steps 5 to 8 for the Bugs that are done. If none is done, end the session without a comment. The title of the pull request is `fix: <what the fixes have in common>`, or `fix: correct <n> bugs`. If the user rejects one fix in the review, revert its commit, give `finish.sh` the other Bugs only, and set the status of the rejected Bug to "Backlog".
+
+### Inline notes
+
+The user wants to see in the diff of a batch which Bug each change fixes, and why. So after the push, post one review with inline comments. Do not write these notes as comments in the source code.
+
+The implementer writes the notes, after step 7, for the changes of this round:
+
+- For each Bug, one note on the line of its main change: `#<number>:`, then the problem, and why this change fixes it, in two or three short sentences.
+- In each other file that the Bug changes, one short note: `#<number>:`, then what this part does for the fix.
+- A note gives its file, its line in the last commit, and the side `RIGHT`. For a change that only removes lines, it gives the removed line in the old file, and the side `LEFT`. The line must be in the diff `git -C <worktree> diff origin/main...HEAD`: GitHub refuses the whole review for one line outside it.
+
+Then post the review yourself. The body and each note start with the marker. The body also names the Bugs that have no note because their fix changes no line, with the reason.
+
+```sh
+gh api repos/charlesfleche/usdeed/pulls/<pr>/reviews --method POST --input - <<'EOF'
+{"commit_id": "<last commit>", "event": "COMMENT",
+ "body": "<!-- claude:note -->\nOne note for each fix is in the diff.",
+ "comments": [{"path": "<file>", "line": <line>, "side": "RIGHT",
+               "body": "<!-- claude:note -->\n#<number>: <problem and why>"}]}
+EOF
+```
+
+If GitHub refuses the review, correct the lines and post it again. If it still fails, put the notes in one comment on the pull request, after the `<!-- claude:note -->` line, each with its file and line.
 
 ## Conflicts with main
 
