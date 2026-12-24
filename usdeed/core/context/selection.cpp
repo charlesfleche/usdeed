@@ -15,27 +15,6 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-static UsdCollectionAPI _GetSelectionCollection(UsdStageWeakPtr stage) {
-  TF_AXIOM(stage);
-
-  static const SdfPath prim_path("/Selection");
-  static const SdfPath collection_path =
-      prim_path.AppendProperty(TfToken("collection:selection"));
-
-  if (auto col = UsdCollectionAPI::Get(stage, collection_path)) {
-    return col;
-  }
-
-  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(prim_path),
-                                     TfToken("selection"));
-  TF_AXIOM(col);
-
-  col.CreateExpansionRuleAttr(VtValue(UsdTokens->explicitOnly));
-  col.CreateIncludesRel();
-
-  return col;
-}
-
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
   noticeKey = TfNotice::Register(TfCreateWeakPtr(this),
                                  &SelectionState::_OnObjectsChangedNotice,
@@ -59,8 +38,7 @@ void SelectionState::_SetDirty() { dirty = true; }
 // TODO: optimize this
 void SelectionState::_OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
-  auto collection =
-      _GetSelectionCollection(_GetContext().Get<StageState>().GetStage());
+  auto collection = _GetContext().Get<StageState>().GetSelectionCollection();
   if (notice.HasChangedFields(collection.GetPrim()) ||
       !notice.GetResyncedPaths().empty()) {
     _SetDirty();
@@ -72,7 +50,7 @@ void SelectionState::_ComputeAndUpdateIfNeeded() {
     return;
   }
   auto stage = _GetContext().Get<StageState>().GetStage();
-  query = _GetSelectionCollection(stage).ComputeMembershipQuery();
+  query = StageState::GetSelectionCollection(stage).ComputeMembershipQuery();
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 
   dirty = false;
