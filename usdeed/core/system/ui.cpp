@@ -2,6 +2,7 @@
 
 #include "usdeed/core/context/ui.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/registry.h>
 #include <usdeed/base/system/registry.h>
@@ -9,7 +10,9 @@
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/enum.h>
 #include <pxr/base/tf/getenv.h>
-#include <pxr/imaging/garch/gl.h>
+#include <pxr/base/tf/registryManager.h>
+#include <pxr/imaging/garch/glApi.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -17,13 +20,20 @@
 
 #include <GLFW/glfw3.h>
 
+#include <cstdint>
+#include <cstdlib>
 #include <filesystem>
+#include <memory>
+#include <string>
+#include <system_error>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-enum UsdeedErrorCodes { GenericError };
+namespace {
+
+enum UsdeedErrorCodes : std::uint8_t { GenericError };
 
 enum GlfwErrorCodes {
   GlfwNoError = GLFW_NO_ERROR,
@@ -43,26 +53,29 @@ enum GlfwErrorCodes {
   GlfwPlatformUnavailable = GLFW_PLATFORM_UNAVAILABLE
 };
 
-static void _GlfwErrorCallback(int error, const char *description) {
+void GlfwErrorCallback(int error, const char *description) {
   TF_ERROR(static_cast<GlfwErrorCodes>(error), "%s", description);
 }
 
-static void _GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/,
-                             int action, int /*mods*/) {
-  if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
+void GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
+                     int /*mods*/) {
+  if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
     glfwSetWindowShouldClose(window, GLFW_TRUE);
+  }
 }
 
 // Returns an empty string if there is no usable user configuration folder.
-static std::string _GetImGuiIniPath() {
+[[nodiscard]] std::string GetImGuiIniPath() {
   namespace fs = std::filesystem;
 
   // The XDG specification says to ignore relative paths.
   fs::path config = TfGetenv("XDG_CONFIG_HOME");
-  if (!config.is_absolute())
+  if (!config.is_absolute()) {
     config = fs::path(TfGetenv("HOME")) / ".config";
-  if (!config.is_absolute())
+  }
+  if (!config.is_absolute()) {
     return {};
+  }
 
   const fs::path dir = config / "usdeed";
   std::error_code error; // Ignored: ImGui skips a file that it cannot open.
@@ -70,34 +83,45 @@ static std::string _GetImGuiIniPath() {
   return (dir / "imgui.ini").string();
 }
 
+} // namespace
+
 UISystem::UISystem() {
   GarchGLApiLoad();
 
-  glfwSetErrorCallback(_GlfwErrorCallback);
+  glfwSetErrorCallback(GlfwErrorCallback);
 
-  if (!glfwInit()) {
+  // No GTK title bar: a faster start, without libdecor, GTK, and librsvg.
+  glfwInitHint(GLFW_WAYLAND_LIBDECOR, GLFW_WAYLAND_DISABLE_LIBDECOR);
+
+  if (glfwInit() == GLFW_FALSE) {
+    // Only the main thread calls exit().
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
     exit(EXIT_FAILURE);
   }
 
-  window = glfwCreateWindow(640, 480, "usdeed", NULL, NULL);
-  if (!window) {
+  const int width = 640;
+  const int height = 480;
+  window = glfwCreateWindow(width, height, "usdeed", nullptr, nullptr);
+  if (window == nullptr) {
     glfwTerminate();
+    // Same as above: main thread only.
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
     exit(EXIT_FAILURE);
   }
   glfwMakeContextCurrent(window);
 
-  glfwSetKeyCallback(window, _GlfwKeyCallback);
+  glfwSetKeyCallback(window, GlfwKeyCallback);
 
   glEnable(GL_DEPTH_TEST);
 
   IMGUI_CHECKVERSION();
   // ImGui::SetCurrentContext(ContextFactory<ImGuiContext>::Create(nullptr));
   ImGui::CreateContext();
-  ImGuiIO &io = ImGui::GetIO();
-  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  ImGuiIO &imguiIo = ImGui::GetIO();
+  imguiIo.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   // nullptr disables saving: never fall back to the current directory.
-  iniPath = _GetImGuiIniPath();
-  io.IniFilename = iniPath.empty() ? nullptr : iniPath.c_str();
+  iniPath = GetImGuiIniPath();
+  imguiIo.IniFilename = iniPath.empty() ? nullptr : iniPath.c_str();
 
   ImGui::StyleColorsDark();
 
@@ -116,7 +140,7 @@ UISystem::~UISystem() {
 }
 
 void UISystem::Run(Context &ctx) {
-  if (glfwWindowShouldClose(window)) {
+  if (glfwWindowShouldClose(window) != GLFW_FALSE) {
     SystemRegistry::GetInstance().RequestExit();
     return;
   }
@@ -128,14 +152,15 @@ void UISystem::Run(Context &ctx) {
   ImGui_ImplGlfw_NewFrame();
 
   auto &fbsize = ctx.Get<UiState>().GetFramebufferSize();
-  glfwGetFramebufferSize(window, &fbsize[0], &fbsize[1]);
+  glfwGetFramebufferSize(window, fbsize.data(), &fbsize[1]);
 
   glViewport(0, 0, fbsize[0], fbsize[1]);
 
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LESS);
   glEnable(GL_BLEND);
-  glClearColor(0.18f, 0.18f, 0.18f, 1.0f);
+  const float gray = 0.18F;
+  glClearColor(gray, gray, gray, 1.0F);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
   ImGui::NewFrame();

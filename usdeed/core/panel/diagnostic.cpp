@@ -1,64 +1,80 @@
 #include "usdeed/base/panel/base.h"
 #include "usdeed/base/panel/type.h"
+#include "usdeed/ed.h"
 
-#include <pxr/base/plug/plugin.h>
-#include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/callContext.h>
+#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/diagnosticBase.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/base/tf/enum.h>
+#include <pxr/base/tf/error.h>
+#include <pxr/base/tf/registryManager.h>
+#include <pxr/base/tf/status.h>
+#include <pxr/base/tf/warning.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
+#include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <utility>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class _DiagnosticDelegate : public PXR_NS::TfDiagnosticMgr::Delegate {
+namespace {
+
+class DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
-  enum Severity {
+  enum Severity : std::uint8_t {
     Status = 1 << 1,
     Warning = 1 << 2,
     Error = 1 << 3,
   };
 
-  typedef std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>
-      Diagnostics;
+  using Diagnostics =
+      std::vector<std::pair<Severity, PXR_NS::TfDiagnosticBase>>;
 
   void IssueError(PXR_NS::TfError const &err) override {
-    _AppendDiagnostic(Error, err);
+    AppendDiagnostic(Error, err);
   }
 
   void IssueFatalError(PXR_NS::TfCallContext const & /*context*/,
                        std::string const &msg) override {
-    std::cerr << "Fatal: " << msg << std::endl;
+    std::cerr << "Fatal: " << msg << '\n';
   }
 
   void IssueStatus(PXR_NS::TfStatus const &status) override {
-    _AppendDiagnostic(Status, status);
+    AppendDiagnostic(Status, status);
   }
 
   void IssueWarning(PXR_NS::TfWarning const &warning) override {
-    _AppendDiagnostic(Warning, warning);
+    AppendDiagnostic(Warning, warning);
   }
 
   // Main thread only. The caller reads the result without the lock, because
   // drawing can emit a diagnostic, which would lock again on the same thread.
-  const Diagnostics &GetDiagnostics() {
-    std::lock_guard lock(_mutex);
-    for (auto &d : _pending)
-      _diagnostics.push_back(std::move(d));
+  [[nodiscard]] const Diagnostics &GetDiagnostics() {
+    const std::lock_guard lock(_mutex);
+    _diagnostics.insert(_diagnostics.end(),
+                        std::make_move_iterator(_pending.begin()),
+                        std::make_move_iterator(_pending.end()));
     _pending.clear();
     return _diagnostics;
   }
 
 private:
-  void _AppendDiagnostic(Severity severity,
-                         const PXR_NS::TfDiagnosticBase &diagnostic) {
-    std::lock_guard lock(_mutex);
-    _pending.push_back({severity, diagnostic});
+  void AppendDiagnostic(Severity severity,
+                        const PXR_NS::TfDiagnosticBase &diagnostic) {
+    const std::lock_guard lock(_mutex);
+    _pending.emplace_back(severity, diagnostic);
   }
 
   std::mutex _mutex;
@@ -66,18 +82,22 @@ private:
   Diagnostics _diagnostics;
 };
 
-class Diagnostic : public PanelBase {
+} // namespace
+
+class Diagnostic final : public PanelBase {
 public:
   Diagnostic();
-  virtual ~Diagnostic();
+  ~Diagnostic() override;
 
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 
 private:
-  std::unique_ptr<_DiagnosticDelegate> _delegate;
+  ED_DISABLE_COPY_AND_ASSIGN(Diagnostic);
+
+  std::unique_ptr<DiagnosticDelegate> _delegate;
 };
 
-Diagnostic::Diagnostic() : _delegate(std::make_unique<_DiagnosticDelegate>()) {
+Diagnostic::Diagnostic() : _delegate(std::make_unique<DiagnosticDelegate>()) {
   TfDiagnosticMgr::GetInstance().AddDelegate(_delegate.get());
   TF_STATUS("Registered diagnostic delegate");
 }
@@ -118,13 +138,13 @@ void Diagnostic::Draw(Context & /*ctx*/) {
       int column = -1;
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", TfEnum::GetDisplayName(severity).c_str());
+      ImGui::TextUnformatted(TfEnum::GetDisplayName(severity).c_str());
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetDiagnosticCodeAsString().c_str());
+      ImGui::TextUnformatted(diagnostic.GetDiagnosticCodeAsString().c_str());
 
       ImGui::TableSetColumnIndex(++column);
-      ImGui::Text("%s", diagnostic.GetCommentary().c_str());
+      ImGui::TextUnformatted(diagnostic.GetCommentary().c_str());
       // }
     }
     ImGui::EndTable();
@@ -136,9 +156,9 @@ void Diagnostic::Draw(Context & /*ctx*/) {
 ED_NAMESPACE_CLOSE_SCOPE
 
 TF_REGISTRY_FUNCTION(TfEnum) {
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Status, "Status");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Warning, "Warning");
-  TF_ADD_ENUM_NAME(ED_NS::_DiagnosticDelegate::Severity::Error, "Error");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Status, "Status");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Warning, "Warning");
+  TF_ADD_ENUM_NAME(ED_NS::DiagnosticDelegate::Severity::Error, "Error");
 }
 
 REGISTER_PANEL(ED_NS::Diagnostic)

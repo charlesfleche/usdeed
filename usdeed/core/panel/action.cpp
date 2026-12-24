@@ -1,17 +1,23 @@
+#include "usdeed/ed.h"
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
+#include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
+
 #include <imgui.h>
+
+#include <set>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class ActionPanel : public PanelBase {
+class ActionPanel final : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void ActionPanel::Draw(Context &ctx) {
@@ -19,9 +25,9 @@ void ActionPanel::Draw(Context &ctx) {
   auto &registry = ActionRegistry::GetInstance();
 
   std::set<TfType> types;
-  registry.GetAllActionTypes(types);
+  ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
-    if (ImGui::Button(registry.GetActionLabel(type).c_str())) {
+    if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
       registry.GetAction(type).Execute(ctx);
     }
   }

@@ -1,6 +1,11 @@
 #include "usdeed/core/context/ui.h"
+#include "usdeed/ed.h"
+#include <usdeed/base/context/state.h>
 
 #include <usdeed/base/context/stateregistry.h>
+
+#include <pxr/base/gf/vec2i.h>
+#include <pxr/pxr.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 

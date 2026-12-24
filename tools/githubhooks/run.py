@@ -24,6 +24,9 @@ from enqueue import BUGS_BRANCH, FEATURE_BRANCH, REPO, TASK_BRANCH, TODO, issue_
 BOT = "charlesfleche-bot"
 USER = "charlesfleche"
 SESSION_TIMEOUT = 6 * 60 * 60  # seconds
+# The types of the Angular convention, the default of semantic-release.
+TYPES = ("build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert",
+         "style", "test")
 POLL = 0.5  # seconds between two looks at the queue while a session runs
 BACKLOG = 2  # The status.id of GitHub, like TODO.
 FIND_BUGS = Path(__file__).resolve().parents[2] / ".claude/skills/do/find-bugs.graphql"
@@ -55,10 +58,15 @@ def gh(*args, **kwargs):
     ).stdout
 
 
+def semantic(title):
+    """Whether title is `<type>(<scope>)!: <description>`, scope and `!` optional."""
+    return re.fullmatch(rf"({'|'.join(TYPES)})(\([^()]+\))?!?: \S.*", title)
+
+
 def view(number):
     return json.loads(gh(
         "pr", "view", number, "--repo", REPO, "--json",
-        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,"
+        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,title,"
         "closingIssuesReferences"))
 
 
@@ -226,13 +234,24 @@ def merge(number, queue):
             f" that this pull request does not close: {names}. Do them (set their status to \"Todo\"), or close their"
             " issues. Then approve this pull request again.\n"))
         return
+    # The squash makes the title the commit title on main, which gives the version.
+    if not feature and not semantic(pr["title"]):
+        report_failure(
+            number, pr["headRefName"],
+            "The title is not a semantic commit title: <type>(<scope>)!: <description>,"
+            f" with the scope and the ! optional. The types are: {', '.join(TYPES)}.",
+            queue)
+        return
     # Ask before the merge: a failure after it would lose the comments. A Feature
     # starts in all cases, so only main needs this.
     comments = not feature and ((review["body"] or "").strip() or json.loads(gh(
         "api", f"repos/{REPO}/pulls/{number}/reviews/{int(review['id'])}/comments")))
+    # Without --subject, GitHub takes the title of the commit of a branch with only
+    # one, and the title can change after the check.
+    method = (["--merge"] if feature
+              else ["--squash", "--subject", f"{pr['title']} (#{number})"])
     try:
-        gh("pr", "merge", number, "--repo", REPO,
-           "--merge" if feature else "--squash",
+        gh("pr", "merge", number, "--repo", REPO, *method,
            "--match-head-commit", review["commit_id"], stderr=subprocess.PIPE)
     except subprocess.SubprocessError as error:
         if view(number)["state"] != "MERGED":

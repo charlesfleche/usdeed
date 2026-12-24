@@ -1,18 +1,19 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-class ContextStateBase {
+class ED_BASE_API ContextStateBase {
 public:
-  ContextStateBase(Context &);
+  explicit ContextStateBase(Context &ctx);
   virtual ~ContextStateBase() = default;
 
 protected:
-  Context &_GetContext();
+  [[nodiscard]] Context &GetContext();
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ContextStateBase);

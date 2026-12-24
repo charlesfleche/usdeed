@@ -1,7 +1,9 @@
 #include "usdeed/base/command/stack.h"
-#include "command/base.h"
-
-#include <pxr/base/tf/diagnostic.h>
+#include "usdeed/base/command/base.h"
+#include "usdeed/ed.h"
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/pxr.h>
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -18,10 +20,10 @@ void CommandStack::PushCommand(CommandStack::CommandPtrType command) {
   }
 
   // Delete all commands that have been undone
-  _commands.resize((_idx + 1));
+  _commands.resize(static_cast<StackType::size_type>(_idx + 1));
 
   // Push the new command to the top of the stack
-  _commands.push_back(command);
+  _commands.push_back(std::move(command));
   ++_idx;
 }
 
@@ -32,11 +34,11 @@ void CommandStack::Redo() {
 
   ++_idx;
 
-  auto &command = GetCurrentCommand();
+  auto &command = CurrentCommand();
   command.Redo();
 
   if (command.IsObsolete()) {
-    _commands.resize((_idx));
+    _commands.resize(static_cast<StackType::size_type>(_idx));
     --_idx;
   }
 }
@@ -46,11 +48,11 @@ void CommandStack::Undo() {
     return;
   }
 
-  auto &command = GetCurrentCommand();
+  auto &command = CurrentCommand();
   command.Undo();
 
   if (command.IsObsolete()) {
-    _commands.resize((_idx));
+    _commands.resize(static_cast<StackType::size_type>(_idx));
   }
   --_idx;
 }
@@ -72,14 +74,14 @@ const CommandStack::StackType &CommandStack::GetCommands() const {
 }
 
 const CommandBase &CommandStack::GetCurrentCommand() const {
-  return const_cast<CommandStack *>(this)->GetCurrentCommand();
+  return CurrentCommand();
 }
 
-CommandBase &CommandStack::GetCurrentCommand() {
+CommandBase &CommandStack::CurrentCommand() const {
   TF_AXIOM(_idx >= 0);
   TF_AXIOM(_idx < static_cast<IndexType>(_commands.size()));
 
-  auto &ptr = _commands[_idx];
+  const auto &ptr = _commands[static_cast<StackType::size_type>(_idx)];
   TF_AXIOM(ptr);
 
   return *ptr;

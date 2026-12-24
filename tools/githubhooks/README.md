@@ -58,6 +58,7 @@ Not in the batch: a Bug of a Feature, which is done with the Feature, and a Bug 
 - The pull request of a Feature closes the Feature and its Tasks (`Closes #<number>`). It does not merge into `main` while the Feature has an open Task or Bug that it does not close, for example one that you added later. A Task whose own pull request is merged or closed does not count. A comment names the open ones. Do them, or close their issues, then approve again.
 - After the merge into a Feature branch, `/do <feature>` starts. An approval with comments also merges: `/do` reads them as input.
 - After the merge into `main`, `/do <issue>` starts only if the approval has a text or inline comments.
+- A pull request to `main` needs a semantic title: `<type>(<scope>)!: <description>`. The scope and the `!` are optional. The types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, and `test`. The versions will come from the commit titles on `main`. With another title, the merge fails. `run.py` does not check the title of a pull request to a Feature branch, or the commits of a branch.
 - If the merge fails, `run.py` writes the reason in a comment on the pull request, and `/do <issue>` starts.
 
 To get changes before the merge, use "Request changes".

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <pxr/base/tf/singleton.h>
+#include <pxr/pxr.h>
 
 #include <memory>
 #include <vector>
@@ -10,22 +12,21 @@
 ED_NAMESPACE_OPEN_SCOPE
 
 class PanelBase;
-struct Context;
+class Context;
 
-class PanelRegistry {
-  PanelRegistry(const PanelRegistry &) = delete;
-  PanelRegistry &operator=(const PanelRegistry &) = delete;
-
+class PanelRegistry final {
 public:
-  static PanelRegistry &GetInstance();
+  [[nodiscard]] ED_BASE_API static PanelRegistry &GetInstance();
 
-  void Draw(Context &);
+  ED_BASE_API void Draw(Context &ctx);
 
 private:
   friend class PXR_NS::TfSingleton<PanelRegistry>;
 
+  ED_DISABLE_COPY_AND_ASSIGN(PanelRegistry);
+
   PanelRegistry();
-  virtual ~PanelRegistry() = default;
+  ~PanelRegistry() = default;
 
   std::vector<std::unique_ptr<PanelBase>> _panels;
 };

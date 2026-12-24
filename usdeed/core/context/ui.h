@@ -1,23 +1,27 @@
 #pragma once
 
+#include "usdeed/ed.h"
 #include <usdeed/base/context/state.h>
 
 #include <pxr/base/gf/vec2i.h>
+#include <pxr/pxr.h>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class UiState : public ContextStateBase {
+class UiState final : public ContextStateBase {
 public:
-  UiState(Context &);
-  virtual ~UiState() = default;
+  explicit UiState(Context &ctx);
+  ~UiState() override = default;
 
-  PXR_NS::GfVec2i &GetFramebufferSize();
-  const PXR_NS::GfVec2i &GetFramebufferSize() const;
+  [[nodiscard]] PXR_NS::GfVec2i &GetFramebufferSize();
+  [[nodiscard]] const PXR_NS::GfVec2i &GetFramebufferSize() const;
 
-  double GetFramebufferAspectRatio() const;
+  [[nodiscard]] double GetFramebufferAspectRatio() const;
 
 private:
-  PXR_NS::GfVec2i _framebuffer_size;
+  ED_DISABLE_COPY_AND_ASSIGN(UiState);
+
+  PXR_NS::GfVec2i _framebuffer_size{0, 0};
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

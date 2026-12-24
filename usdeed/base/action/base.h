@@ -1,12 +1,13 @@
 #pragma once
 
+#include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-class ActionBase {
+class ED_BASE_API ActionBase {
 public:
   ActionBase() = default;
   virtual ~ActionBase() = default;

@@ -1,6 +1,7 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
+#include "usdeed/ed.h"
 
 #include <pxr/usd/sdf/path.h>
 #include <usdeed/base/context/context.h>
@@ -10,27 +11,34 @@
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec4d.h>
+#include <pxr/base/gf/vec4f.h>
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/pxr.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
+#include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
+#include <cstdint>
 #include <memory>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class HydraPanel : public PanelBase {
+class HydraPanel final : public PanelBase {
 public:
   HydraPanel();
-  virtual ~HydraPanel() = default;
+  ~HydraPanel() override = default;
 
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 
 private:
-  UsdImagingGLEngine &_GetEngine(Context &);
+  ED_DISABLE_COPY_AND_ASSIGN(HydraPanel);
+
+  [[nodiscard]] UsdImagingGLEngine &GetEngine(const Context &ctx);
 
   std::unique_ptr<UsdImagingGLEngine> _engine;
   UsdImagingGLRenderParams _params;
-  GfMatrix4d _view;
+  GfMatrix4d _view{1.0};
   uint64_t _lastContextId = 0;
 };
 
@@ -38,30 +46,32 @@ HydraPanel::HydraPanel() {
   _params.frame = UsdTimeCode::Default();
   _params.drawMode = UsdImagingGLDrawMode::DRAW_SHADED_SMOOTH;
   _params.enableLighting = false;
-  _params.clearColor = GfVec4f(0.1f, 0.1f, 0.1f, 1.0f);
+  const GfVec4f clearColor(0.1F, 0.1F, 0.1F, 1.0F);
+  _params.clearColor = clearColor;
   _params.highlight = true;
 
-  _view.SetLookAt(GfVec3d(5.0, 5.0, 5.0), GfVec3d(0.0, 0.0, 0.0),
-                  GfVec3d(0.0, 1.0, 0.0));
+  const GfVec3d eye(5.0, 5.0, 5.0);
+  _view.SetLookAt(eye, GfVec3d(0.0, 0.0, 0.0), GfVec3d(0.0, 1.0, 0.0));
 }
 
 void HydraPanel::Draw(Context &ctx) {
   const auto &paths = ctx.Get<SelectionState>().GetIncludedPathSet();
 
-  auto &engine = _GetEngine(ctx);
+  auto &engine = GetEngine(ctx);
 
   engine.SetSelected(SdfPathVector(paths.cbegin(), paths.cend()));
 
   // TODO: GlFrustum to hold all those
-  double fov = 45.0;
-  double nearClip = 0.1;
-  double farClip = 1000.0;
+  const double fov = 45.0;
+  const double nearClip = 0.1;
+  const double farClip = 1000.0;
 
   const auto &state = ctx.Get<UiState>();
   const auto &size = state.GetFramebufferSize();
   // A minimized window can have an empty framebuffer: no aspect ratio.
-  if (size[0] <= 0 || size[1] <= 0)
+  if (size[0] <= 0 || size[1] <= 0) {
     return;
+  }
 
   GfFrustum proj;
   proj.SetPerspective(fov, state.GetFramebufferAspectRatio(), nearClip,
@@ -72,7 +82,7 @@ void HydraPanel::Draw(Context &ctx) {
   engine.Render(ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params);
 }
 
-UsdImagingGLEngine &HydraPanel::_GetEngine(Context &ctx) {
+UsdImagingGLEngine &HydraPanel::GetEngine(const Context &ctx) {
   // Brute forcing engine recreation for now, we can probably be
   // way finer than that
   if (_lastContextId != ctx.GetId()) {

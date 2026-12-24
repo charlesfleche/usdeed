@@ -1,23 +1,24 @@
 #include "usdeed/core/context/command.h"
 
+#include "usdeed/ed.h"
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
-#include <pxr/base/tf/diagnosticBase.h>
+#include <pxr/pxr.h>
 
 #include <imgui.h>
 
-#include <ranges>
+#include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-class UndoPanel : public PanelBase {
+class UndoPanel final : public PanelBase {
 public:
-  void Draw(Context &) override;
+  void Draw(Context &ctx) override;
 };
 
 void UndoPanel::Draw(Context &ctx) {
@@ -35,20 +36,22 @@ void UndoPanel::Draw(Context &ctx) {
       const CommandBase *current =
           stack.CanUndo() ? &stack.GetCurrentCommand() : nullptr;
 
-      for (const auto &[i, command] :
-           std::views::enumerate(stack.GetCommands()) | std::views::reverse) {
+      const auto &commands = stack.GetCommands();
+      for (auto i = commands.size(); i-- > 0;) {
+        const auto &command = commands[i];
+
         ImGui::TableNextRow();
 
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", command.get() == current ? "*" : "");
+        ImGui::TextUnformatted(command.get() == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%td", i);
+        ImGui::TextUnformatted(std::to_string(i).c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::Text("%s", command->GetText().c_str());
+        ImGui::TextUnformatted(command->GetText().c_str());
       }
 
       ImGui::EndTable();

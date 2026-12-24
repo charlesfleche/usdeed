@@ -1,12 +1,12 @@
 #include "usdeed/core/context/command.h"
 #include "usdeed/base/context/state.h"
+#include "usdeed/ed.h"
+#include <usdeed/base/command/stack.h>
 
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/stateregistry.h>
 
-#include <pxr/base/tf/diagnosticLite.h>
-
-#include <pxr/base/tf/diagnostic.h>
+#include <pxr/pxr.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
