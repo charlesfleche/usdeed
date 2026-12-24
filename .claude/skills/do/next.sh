@@ -11,7 +11,7 @@ if [[ ! ${1-} =~ ^([0-9]+|bugs)$ ]]; then
 fi
 if [[ ${USDEED_BACKGROUND-} == 1 ]]; then
   # An entry of the queue of tools/githubhooks/run.py. It is the newest one, so
-  # the approvals that wait are merged first.
+  # the other issues that wait go first.
   touch "${USDEED_HOOK_QUEUE:?}/$1"
   echo "queued $1"
 else
