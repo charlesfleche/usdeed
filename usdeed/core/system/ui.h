@@ -2,6 +2,8 @@
 
 #include <usdeed/base/system/system.h>
 
+#include <string>
+
 struct GLFWwindow;
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -17,6 +19,7 @@ public:
 
 private:
   GLFWwindow *window = nullptr;
+  std::string iniPath; // ImGuiIO::IniFilename points into it
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

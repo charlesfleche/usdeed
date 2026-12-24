@@ -8,6 +8,7 @@
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/enum.h>
+#include <pxr/base/tf/getenv.h>
 #include <pxr/imaging/garch/gl.h>
 
 #include <imgui.h>
@@ -15,6 +16,8 @@
 #include <imgui_impl_opengl3.h>
 
 #include <GLFW/glfw3.h>
+
+#include <filesystem>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -50,6 +53,23 @@ static void _GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/,
     glfwSetWindowShouldClose(window, GLFW_TRUE);
 }
 
+// Returns an empty string if there is no usable user configuration folder.
+static std::string _GetImGuiIniPath() {
+  namespace fs = std::filesystem;
+
+  // The XDG specification says to ignore relative paths.
+  fs::path config = TfGetenv("XDG_CONFIG_HOME");
+  if (!config.is_absolute())
+    config = fs::path(TfGetenv("HOME")) / ".config";
+  if (!config.is_absolute())
+    return {};
+
+  const fs::path dir = config / "usdeed";
+  std::error_code error; // Ignored: ImGui skips a file that it cannot open.
+  fs::create_directories(dir, error);
+  return (dir / "imgui.ini").string();
+}
+
 UISystem::UISystem() {
   GarchGLApiLoad();
 
@@ -75,6 +95,9 @@ UISystem::UISystem() {
   ImGui::CreateContext();
   ImGuiIO &io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  // nullptr disables saving: never fall back to the current directory.
+  iniPath = _GetImGuiIniPath();
+  io.IniFilename = iniPath.empty() ? nullptr : iniPath.c_str();
 
   ImGui::StyleColorsDark();
 
