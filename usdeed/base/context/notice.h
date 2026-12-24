@@ -12,7 +12,7 @@ public:
 
   // TODO: is it possible to prevent copy / assign ?
 
-  Context &GetContext();
+  Context &GetContext() const;
 
 private:
   Context &_ctx;
