@@ -23,7 +23,7 @@ For an implementation, you are the orchestrator. You start the agents below with
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`.
 - Push only in step 8, after the reviews and the reorganization of the commits. The only exceptions are "Failed checks" and "A Task with its own pull request". Never force a push. The history that is on GitHub never changes (see "Commits").
 - Never edit the session clone or the main clone. All changes go in the worktree.
-- A `pre-push` hook runs the checks, and refuses a push when one fails (see "Failed checks"). Never use `git push --no-verify`, except as "Failed checks" says.
+- The long checks run at one time only: the `pre-push` hook runs them at the push, and refuses the push when one fails (see "Failed checks"). No agent runs `tools/check.sh`, clang-tidy, cppcheck, the coverage, valgrind, or the fuzzer before that. Never use `git push --no-verify`, except as "Failed checks" says.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, the facts it needs from the earlier steps, and the text of the issue and of all the conversation that you read. Tell it not to read issues, pull requests, or comments on GitHub, except with a command that this file gives for it.
 - Use the same implementer and the same reviewers for all the work of a session. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
@@ -182,10 +182,10 @@ Start the implementer. Tell it these rules:
 - First, call the Skill tool with `ponytail:ponytail`. The user asked for ponytail for this agent.
 - Follow `CLAUDE.md` in the worktree, and the rules of this skill about `cd`, `git -C`, and absolute paths.
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
-- Commit after each step that builds, with `git -C <worktree> add` and `git -C <worktree> commit`. Never push. Follow "Commits": give the agent the text of that section. The reasons in the messages are the only memory of this work for the later sessions.
+- Commit as often as you want, with `git -C <worktree> add` and `git -C <worktree> commit`. Never push. Step 7 writes the commits again, so they do not have to follow "Commits" yet. Still give the agent the text of that section: each message has the `Issue` line, and the reasons in the messages are the only memory of this work for the later sessions.
 - When the issue is done, its last commit has the `Done: #<number>` line. If the issue needs no change, make this commit with `--allow-empty`, and say why in its message.
 - Address each answer and each review comment of the user that you receive.
-- Before each report, commit all changes, and run `<worktree>/tools/check.sh`. It can run longer than the time limit of one command: then run it in the background. Fix what fails, commit, and run it again. After 3 failed attempts, stop, and report the check that fails, its output, and what you tried.
+- Do not run `<worktree>/tools/check.sh`, or one of its checks: the hook of the push does this (see "Rules"). Run only the tests of what you change, for example `ctest --test-dir <worktree>/build -R <name>`. Before each report, commit all changes.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
@@ -193,7 +193,7 @@ Start the implementer. Tell it these rules:
 
 Give it all the new input that is about its work. For a change that the user requests on a pull request, `<number>` is the issue that the change is about, and the commits need no `Done` line. Do all the new input of a pull request in one session, then go to step 5.
 
-Create an issue for each problem outside the issue that it reports (see "Out-of-scope bugs"). If it reports questions, go to "Questions". If it reports a blocking error, go to "Errors". If it reports a check that fails after 3 attempts, go to "Failed checks".
+Create an issue for each problem outside the issue that it reports (see "Out-of-scope bugs"). If it reports questions, go to "Questions". If it reports a blocking error, go to "Errors".
 
 ### 4. Next issue, or finish
 
@@ -265,8 +265,7 @@ When no finding is open, the local commits show how the work happened: attempts,
 2. Run `.claude/skills/do/reorganize.sh start <worktree>` from the session clone. It saves the work, and puts all the changes after the floor back in the worktree, not committed.
 3. Make the new commits. To put only a part of a file in a commit, write this part of the file, commit it, then write the rest: `git add -p` needs a terminal. `git -C <worktree> show refs/worktree/reviewed:<file>` gives the final file.
 4. Run `.claude/skills/do/reorganize.sh check <worktree>`. It checks that the code is exactly the code that was reviewed, that each commit builds, and that each commit names its issue. Correct what it reports.
-5. Run `<worktree>/tools/check.sh` on the last commit, as in step 3. The hook of the push then does not run the checks again.
-6. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI (for "A Task with its own pull request", `origin/<feature branch>...HEAD`), do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
+5. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI (for "A Task with its own pull request", `origin/<feature branch>...HEAD`), do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
 
 Then read the new messages yourself: `git -C <worktree> log --reverse --stat <floor>..HEAD`. Send a message back to the implementer if a beginner would not understand it, or if a commit mixes two subjects.
 
@@ -274,7 +273,7 @@ Then read the new messages yourself: `git -C <worktree> log --reverse --stat <fl
 
 Now push. After this, the commits cannot change any more.
 
-Check that the title of the pull request still describes the real change: the scope can change during the work. Then run this script. It pushes the branch, opens or updates the pull request, marks it as ready, requests the review of the user, sets the status of the issues to "In review", and posts the end comment, with its images (see "Screenshots"). The push runs the `pre-push` hook: if `tools/check.sh` did not pass for the last commit, the script can run longer than the time limit of one command, so run it in the background. If the hook refuses the push for a failed check, see "Failed checks".
+Check that the title of the pull request still describes the real change: the scope can change during the work. Then run this script. It pushes the branch, opens or updates the pull request, marks it as ready, requests the review of the user, sets the status of the issues to "In review", and posts the end comment, with its images (see "Screenshots"). The push runs the `pre-push` hook, which runs `tools/check.sh`. The script then runs longer than the time limit of one command, so run it in the background. If the hook refuses the push for a failed check, see "Failed checks".
 
 ```sh
 .claude/skills/do/finish.sh <branch> "<title>" <issue>... <<'EOF'
@@ -435,7 +434,7 @@ git -C <worktree> merge-tree --write-tree --name-only origin/main HEAD
 
 The exit code is 1 if there is a conflict. If there is none, do nothing: the squash merge does not need a recent branch.
 
-Tell the implementer to fix the conflict, to build, and to run `<worktree>/tools/check.sh`:
+Tell the implementer to fix the conflict and to build:
 
 - **No commit of the work is on GitHub** (the floor is a commit of `main`): `git -C <worktree> rebase origin/main`.
 - **Else**, the history on GitHub must stay. The merge of `main` goes directly on the commits that are on GitHub, and the local commits go on top of it:
@@ -449,9 +448,9 @@ If the round has only this merge, skip step 7. If its conflicts needed more than
 
 The `pre-push` hook (`tools/githooks/pre-push`) runs `tools/check.sh`. It refuses a push when a check fails. It also refuses changes that are not committed, a commit that is not `HEAD` of the worktree, and a push when the worktree changed during the checks. These three are not failed checks, and do not count as an attempt: commit or clean the worktree, and push again from the worktree of the branch.
 
-The implementer runs `tools/check.sh` before each report, and fixes what fails. When the hook refuses a push for a failed check, tell the implementer to fix it. It has 3 attempts in all, and the attempts that it reported count. A fix after step 7 is a new local commit: do step 7 again.
+When the hook refuses a push for a failed check, the commits of the round are not on GitHub yet, so step 7 can write them again. Give the output of the hook to the implementer. It fixes the failures and commits, without `tools/check.sh`. It can run one test that failed, to make sure of its fix. Then do step 7 again, and push again: the hook runs all the checks again. The same applies to a push with `git push`.
 
-After 3 failed attempts, push the work as it is. This is the only push without the hook. First, run `.claude/skills/do/floor.sh <worktree>`: it gives `<sha>`, the commit after which nothing was reviewed. If the newest end comment of the pull request already says "not reviewed since" a commit, keep that one.
+After 3 refused pushes for a failed check, push the work as it is. This is the only push without the hook. First, run `.claude/skills/do/floor.sh <worktree>`: it gives `<sha>`, the commit after which nothing was reviewed. If the newest end comment of the pull request already says "not reviewed since" a commit, keep that one.
 
 1. Run `git -C <worktree> push --no-verify origin <branch>`. Never force it.
 2. If no pull request exists, open a draft one: `gh pr create --draft --base main --head <branch> --title "<title>" --body-file -`. The body has the `Closes #<number>` lines, as in step 8. If the pull request exists and is not a draft, make it one: `gh pr ready <pr> --undo`. `run.py` does not merge a draft.
