@@ -19,15 +19,16 @@ add_dependencies(${CMAKE_PROJECT_NAME} usdeedCore)
 # sway and Wayland: not on Windows or macOS.
 if (UNIX AND NOT APPLE)
   # The app in a private sway (tools/offscreen.sh). noDisplay and noEGL: the two
-  # failures at the start.
-  foreach (mode start noDisplay noEGL)
+  # failures at the start. iniHome and iniNone: the folders of imgui.ini.
+  foreach (mode start noDisplay noEGL iniHome iniNone)
     add_test(NAME testApp.${mode}
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testenv/testApp.sh ${mode}
         $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
   endforeach ()
-  set(app_tests testApp.start testApp.noDisplay testApp.noEGL)
+  set(app_tests testApp.start testApp.noDisplay testApp.noEGL testApp.iniHome
+    testApp.iniNone)
   # The tests that wait for the app to draw.
-  set(start_tests testApp.start)
+  set(start_tests testApp.start testApp.iniHome testApp.iniNone)
   # The UI tests (usdeed/core/testenv/uiTests.cpp), in one start of the app.
   if (ED_UI_TESTS)
     add_test(NAME testApp.ui

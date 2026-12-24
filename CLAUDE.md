@@ -171,7 +171,7 @@ ctest --test-dir build/gcc --output-on-failure
 
 The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`).
 
-`tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. `testApp.start` and `testApp.ui` stop after 180 seconds, and `testApp.start.valgrind` after 300.
+`tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. The `testApp.*` tests that draw the window stop after 180 seconds, and `testApp.start.valgrind` after 300.
 
 ### UI tests
 

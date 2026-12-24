@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the app with tools/offscreen.sh.
 #
-#   testApp.sh start|ui|noDisplay|noEGL <command> [argument...]
+#   testApp.sh start|ui|noDisplay|noEGL|iniHome|iniNone <command> [argument...]
 
 mode=$1
 shift
@@ -20,7 +20,26 @@ expect_error() {
 case $mode in
 start)
   # offscreen.sh succeeds only with an image that is not empty.
-  "$offscreen" "$dir/image.png" "$@"
+  # The app saves imgui.ini when it exits.
+  "$offscreen" "$dir/image.png" env "XDG_CONFIG_HOME=$dir/config" "$@" || exit 1
+  [[ -s $dir/config/usdeed/imgui.ini ]] ||
+    { echo "no imgui.ini in XDG_CONFIG_HOME" >&2; exit 1; }
+  ;;
+iniHome)
+  # A relative XDG_CONFIG_HOME does not count: the file goes in HOME.
+  "$offscreen" "$dir/image.png" env XDG_CONFIG_HOME=relative "HOME=$dir/home" \
+    "$@" || exit 1
+  [[ -s $dir/home/.config/usdeed/imgui.ini ]] ||
+    { echo "no imgui.ini in HOME/.config" >&2; exit 1; }
+  ;;
+iniNone)
+  # No usable folder: the app saves no imgui.ini, also not in its current
+  # folder. Libraries can write other files there.
+  mkdir "$dir/cwd" || exit 1
+  "$offscreen" "$dir/image.png" env -C "$dir/cwd" XDG_CONFIG_HOME=relative \
+    HOME=relative "$@" || exit 1
+  [[ -z $(find "$dir/cwd" -name imgui.ini) ]] ||
+    { echo "imgui.ini in the current folder" >&2; exit 1; }
   ;;
 ui)
   # The UI tests of the app: it exits by itself, with an error if one failed.

@@ -6,7 +6,8 @@
 #   tools/offscreen.sh image.png build/gcc/usdeed/bin/usdeed
 #
 # The command is the app, or a tool that runs it, such as valgrind. It starts in
-# an empty folder, so give each path in its arguments as an absolute path.
+# an empty folder, so give each path in its arguments as an absolute path. It
+# also gets an empty XDG_CONFIG_HOME.
 #
 # The exit status is the one of the command, or 125 if this script fails.
 #
@@ -63,6 +64,8 @@ trap 'exit 125' HUP INT TERM
 # Without this, a Wayland client with no WAYLAND_DISPLAY opens "wayland-0" of
 # the user.
 export XDG_RUNTIME_DIR=$dir
+# The app saves its layout there: never read or change the one of the user.
+export XDG_CONFIG_HOME=$dir/config
 mkdir "$dir/cwd" || fail "cannot make a folder"
 deadline=$((SECONDS + ${OFFSCREEN_TIMEOUT:-30}))
 
