@@ -424,7 +424,7 @@ def pr_data(branch, base="main", state="OPEN", head="", body="", **extra):
               "body": body, "commit_id": "a" * 40}
     return {"state": state, "isDraft": False, "isCrossRepository": False,
             "baseRefName": base, "headRefName": branch, "headRefOid": head,
-            "reviews": [review], **extra}
+            "closingIssuesReferences": [], "reviews": [review], **extra}
 
 
 def gh_calls(tmp, command):
@@ -676,6 +676,11 @@ def check_open_tasks(tmp, env):
             "41": task(7, 14),
             "42": task(7, 15, state="CLOSED"),
             "50": feature(5),  # The lookup fails.
+            # Its pull request closes its Tasks, but 21 was added later.
+            "80": {**feature(2, [(20, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 2}, {"number": 20}]},
+            "81": {**feature(1, [(20, "OPEN", "Task"), (21, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 1}, {"number": 20}]},
             # Stacked: 17 is rejected. 19 is merged, but only into the branch of
             # 18, which is rejected too.
             "60": feature(4, [(17, "OPEN", "Task")]),
@@ -686,15 +691,16 @@ def check_open_tasks(tmp, env):
         }
 
     code, output, calls, _ = check_run(
-        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70"],
-        prepare=pulls)
-    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60"], output
+        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70", "merge-80",
+                              "merge-81"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60", "80"], output
     comments = gh_calls(tmp / "tasks", "comment")
-    assert set(comments) == {"30", "70"}, output
-    assert "open Tasks: #19." in comments["70"][-1], comments
+    assert set(comments) == {"30", "70", "81"}, output
+    assert "does not close: #19." in comments["70"][-1], comments
+    assert "does not close: #21." in comments["81"][-1], comments
     comment = comments["30"][-1]
     assert comment.startswith("<!-- claude:waiting 8 -->"), comment
-    assert "open Tasks: #8, #9." in comment, comment
+    assert "does not close: #8, #9." in comment, comment
     # The merge of 60 has no comments, so no session.
     assert not calls, output
 

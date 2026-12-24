@@ -51,7 +51,8 @@ def gh(*args, **kwargs):
 def view(number):
     return json.loads(gh(
         "pr", "view", number, "--repo", REPO, "--json",
-        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid"))
+        "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,"
+        "closingIssuesReferences"))
 
 
 def approval(number):
@@ -120,8 +121,9 @@ def blocker(number, branch, base, sha):
             return last
 
 
-def open_tasks(feature, branch):
-    """The open Tasks and Bugs of the Feature without a merged or closed pull request."""
+def open_tasks(feature, branch, closing):
+    """The open Tasks and Bugs of the Feature that are not done: its pull request
+    does not close them, and they have no merged or closed pull request."""
     owner, name = REPO.split("/")
     data = json.loads(gh(
         "api", "graphql", "-f", f"query={SUB_ISSUES}", "-f", f"owner={owner}",
@@ -139,6 +141,7 @@ def open_tasks(feature, branch):
     return sorted(
         i["number"] for i in data["data"]["repository"]["issue"]["subIssues"]["nodes"]
         if i["state"] == "OPEN" and (i["issueType"] or {}).get("name") in ("Task", "Bug")
+        and i["number"] not in closing
         and (i["number"] not in states or "OPEN" in states[i["number"]]))
 
 
@@ -207,12 +210,13 @@ def merge(number, queue):
             " pull request, if it got no new commit.\n"))
         return
     whole = not feature and re.fullmatch(FEATURE_BRANCH, pr["headRefName"])
-    if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"])):
+    closing = {i["number"] for i in pr["closingIssuesReferences"]}
+    if whole and (tasks := open_tasks(int(whole[1]), pr["headRefName"], closing)):
         names = ", ".join(f"#{task}" for task in tasks)
         print(f"#{number}: not merged: open Tasks: {names}")
         gh("pr", "comment", number, "--repo", REPO, "--body-file", "-", input=(
-            f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks:"
-            f" {names}. Do them (set their status to \"Todo\"), or close their"
+            f"{waiting_marker(tasks[0])}\nNot merged: the Feature has open Tasks"
+            f" that this pull request does not close: {names}. Do them (set their status to \"Todo\"), or close their"
             " issues. Then approve this pull request again.\n"))
         return
     # Ask before the merge: a failure after it would lose the comments. A Feature
