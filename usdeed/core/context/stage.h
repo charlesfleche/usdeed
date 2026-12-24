@@ -18,7 +18,6 @@ public:
   ~StageState() override = default;
 
   [[nodiscard]] PXR_NS::UsdStageWeakPtr GetStage();
-  void SetStage(PXR_NS::UsdStageRefPtr stage);
 
   [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
@@ -28,6 +27,8 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(StageState);
 
+  // Set once, by the first GetStage(), then never changed: a context keeps its
+  // stage. A new stage needs a new context.
   PXR_NS::UsdStageRefPtr _stage;
 };
 

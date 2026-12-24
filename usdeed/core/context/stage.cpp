@@ -16,8 +16,6 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
 
-#include <utility>
-
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -34,8 +32,6 @@ UsdStageWeakPtr StageState::GetStage() {
   }
   return _stage;
 }
-
-void StageState::SetStage(UsdStageRefPtr stage) { _stage = std::move(stage); }
 
 UsdCollectionAPI StageState::GetSelectionCollection() {
   return GetSelectionCollection(GetStage());

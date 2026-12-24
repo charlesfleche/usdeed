@@ -28,13 +28,9 @@ void TestStage() {
   ED_NS::Context ctx;
   auto &state = ctx.Get<ED_NS::StageState>();
 
-  // A stage in memory, until one is set.
-  const auto first = state.GetStage();
-  TF_AXIOM(first);
-  TF_AXIOM(state.GetStage() == first);
-
-  const UsdStageRefPtr stage = UsdStage::CreateInMemory();
-  state.SetStage(stage);
+  // A stage in memory, the same for the life of the context.
+  const auto stage = state.GetStage();
+  TF_AXIOM(stage);
   TF_AXIOM(state.GetStage() == stage);
   TF_AXIOM(ED_NS::GetValidStage(ctx) == stage);
   TF_AXIOM(ED_NS::GetEditTargetLayer(ctx) == stage->GetRootLayer());
