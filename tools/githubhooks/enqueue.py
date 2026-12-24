@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Change a GitHub event into files in the queue folder.
 
-A file is named after an issue (`<issue>`), or after work on a pull request
-(`merge-<pr>`, `remove-<pr>` for its worktree).
+A file is named after an issue (`<issue>`), after the batch of Bugs (`bugs`), or
+after work on a pull request (`merge-<pr>`, `remove-<pr>` for its worktree).
 
 hooks.json already checked the signature, the sender, the event and the action.
 The output goes to the webhook log and to the delivery page of GitHub: never
@@ -20,6 +20,7 @@ REPO = "charlesfleche/usdeed"
 TODO = 3  # Match the id: the name can change, other statuses can share the category.
 FEATURE_BRANCH = r"dev/([0-9]+)-[^/]+/main"
 TASK_BRANCH = r"dev/([0-9]+)-[^/]+/([0-9]+)-[^/]+"
+BUGS_BRANCH = r"bugs/[^/]+"  # one pull request for many Bugs
 
 
 def ignore(reason):
@@ -28,7 +29,10 @@ def ignore(reason):
 
 
 def issue_of(branch):
-    """The issue of a pull request, from its branch name. None if no pattern fits."""
+    """The argument of /do for a pull request, from its branch name: its issue, or
+    "bugs". None if no pattern fits."""
+    if re.fullmatch(BUGS_BRANCH, branch):
+        return "bugs"
     m = re.fullmatch(FEATURE_BRANCH, branch) or re.fullmatch(
         r"(?:dev/[0-9]+-[^/]+/)?([0-9]+)-[^/]+", branch)
     return m and int(m[1])

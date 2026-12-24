@@ -27,6 +27,22 @@ PULLS = {
     203: ("dev/3-x/main", False),
     204: ("patch-1", False),
     205: ("dev/66-x/main", True),
+    208: ("bugs/2026-01-01", False),
+}
+
+
+def issue(kind="Task", status=3, parent=None):
+    return {"type": kind and {"name": kind}, "state": "open", "status": {"id": status},
+            "parent_issue_url": parent}
+
+
+# The issues of the fake gh. The others are Tasks.
+ISSUES = {
+    "91": issue("Feature"), "92": issue("Feature"),
+    # Todo, in progress, in review, in the backlog, in a Feature, no type.
+    "93": issue("Bug"), "94": issue("Bug", 4), "95": issue("Bug", 8),
+    "96": issue("Bug", 2), "97": issue("Bug", parent="url"), "98": issue(None),
+    "99": issue("Bug"),
 }
 
 FAKE_GH = f"""#!/usr/bin/python3
@@ -36,7 +52,10 @@ args = sys.argv[1:]
 if args[:2] == ["api", "user"]:
     print(os.environ["GH_TOKEN"].removeprefix("token-of-"))
 elif args[0] == "api" and "/issues/" in args[1]:
-    print("Feature" if args[1].split("/")[-1] in ("91", "92") else "Task")
+    issue = {ISSUES!r}.get(args[1].split("/")[-1], {issue()!r})
+    print((issue["type"] or {{}}).get("name") if "--jq" in args else json.dumps(issue))
+elif any("find-bugs.graphql" in a for a in args):
+    print(os.environ["BUGS"])
 elif "PULLS_FILE" in os.environ:
     file = Path(os.environ["PULLS_FILE"])
     pulls = json.loads(file.read_text())
@@ -217,6 +236,7 @@ EVENTS = [
     ("comment on Task PR", comment(201, pull=True), 200, "queued #8"),
     ("comment on Bug PR", comment(202, pull=True), 200, "queued #9"),
     ("comment on Feature PR", comment(203, pull=True), 200, "queued #3"),
+    ("comment on Bugs PR", comment(208, pull=True), 200, "queued bugs"),
     ("comment on other branch", comment(204, pull=True), 200, "matches no pattern"),
     ("comment on fork PR", comment(205, pull=True), 200, "from a fork"),
     ("gh fails", comment(206, pull=True), 500, "exit status"),
@@ -255,7 +275,7 @@ EVENTS = [
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
+QUEUED = {"bugs", "101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
           "merge-313", "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
@@ -390,6 +410,41 @@ def check_models(tmp, env):
     assert models == {"91": "opus", "92": "sonnet", "5": "sonnet"}, models
 
 
+def check_bugs(tmp, env):
+    """The Bugs share one session, after all the other work."""
+    def numbers(name, entries, pulls, **extra):
+        code, output, calls, _ = check_run(
+            tmp / name, {**env, **extra}, entries, prepare=lambda *_: pulls)
+        assert code == 0, output
+        return [c["number"] for c in calls]
+
+    # 99 has its own pull request. 97 is in a Feature, 96 gets only a reply.
+    own = {"20": pr_data("99-x")}
+    entries = ["bugs", "93", "94", "95", "96", "97", "98", "99", "5"]
+    assert numbers("bugs", entries, own) == ["96", "97", "98", "99", "5", "bugs"]
+
+    # While a batch is in review, a new Bug waits. An answer does not.
+    batch = {"20": pr_data("bugs/2026-01-01")}
+    assert numbers("bugs-review", ["93"], batch) == []
+    assert numbers("bugs-answer", ["95"], batch) == ["bugs"]
+
+    # The end of a batch starts the next one, if a Bug waits.
+    def bugs(status, parent=None, pulls=()):
+        bug = {"number": 1, "status": {"name": status}, "parent": parent,
+               "closedByPullRequestsReferences": {"nodes": list(pulls)}}
+        return json.dumps({"data": {"repository": {"issues": {"nodes": [bug]}}}})
+
+    for state, entry in [("OPEN", "merge-20"), ("MERGED", "remove-20"),
+                         ("CLOSED", "remove-20")]:
+        for n, (found, expected) in enumerate([
+                (bugs("Todo"), ["bugs"]), (bugs("In progress"), ["bugs"]),
+                (bugs("In review"), []), (bugs("Todo", parent={"number": 2}), []),
+                (bugs("Todo", pulls=[{"number": 3}]), [])]):
+            pulls = {"20": pr_data("bugs/2026-01-01", state=state)}
+            got = numbers(f"bugs-{state}-{n}", [entry], pulls, BUGS=found)
+            assert got == expected, (state, n, got)
+
+
 def check_next(tmp, env):
     """The script of /do that puts a Feature back in the queue."""
     script = HERE.parents[1] / ".claude/skills/do/next.sh"
@@ -397,11 +452,12 @@ def check_next(tmp, env):
     queue.mkdir()
     env = {**env, "USDEED_HOOK_QUEUE": str(queue)}
     for background, number, code, entries in [
-            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"])]:
+            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"]),
+            ("1", "bugs", 0, ["4", "bugs"])]:
         result = subprocess.run([script, number], capture_output=True, text=True,
                                 env={**env, "USDEED_BACKGROUND": background})
         assert result.returncode == code, result
-        assert [p.name for p in queue.iterdir()] == entries, result
+        assert sorted(p.name for p in queue.iterdir()) == entries, result
 
 
 def check_new_event(tmp, env):
@@ -750,6 +806,7 @@ def main():
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
             checks = [check_hook, check_lost_event, check_sessions, check_models,
+                      check_bugs,
                       check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
                       check_stacks, check_open_tasks, check_worktrees]

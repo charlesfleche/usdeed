@@ -18,12 +18,23 @@ The `status_changed` payload of GitHub is in public preview, so it can change. `
 | File | What `run.py` does |
 |---|---|
 | `<issue>` | It starts `/do <issue>`, with Opus for a Feature that needs a plan, else with Sonnet. |
+| `bugs` | It starts `/do bugs`, with Sonnet, when the queue has nothing else (see "Bugs"). |
 | `merge-<pr>` | It merges the approved pull request with `gh`, without a Claude session. |
 | `remove-<pr>` | It removes the worktree of the closed pull request from the session clone. For a pull request of a Task, it also queues the approvals that waited for it. After a merge, it first changes the base of the pull requests that are stacked on it (see "Stacked pull requests"). |
 
 An approval waits in the queue behind the session that runs.
 
-A session of a Feature does one Task. If more Tasks can start, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first.
+A session of a Feature does one Task. If there is more to do, it puts the Feature back at the end of the queue (`.claude/skills/do/next.sh`), so the approvals that wait are merged first. The sessions of the Bugs do the same with `bugs`.
+
+## Bugs
+
+Set the status of each Bug to "Todo" on its own. The Bugs share one pull request, from a branch `bugs/<date>`:
+
+- `run.py` starts no session for such a Bug. It puts `bugs` in the queue instead. This entry always comes last, so the Bugs wait until there is no other work.
+- `/do bugs` takes all the Bugs that are "Todo". A Bug that you set to "Todo" before the pull request is opened joins it.
+- One pull request at a time: while it is open, a new "Todo" Bug waits. The merge or the close of the pull request starts the next batch.
+
+Not in the batch: a Bug of a Feature, which is done with the Feature, and a Bug that has its own open pull request.
 
 ## Reviews
 
