@@ -19,9 +19,14 @@ add_library(${target}
   context/context.h
   context/manager.h
   context/manager.cpp
+  context/notice.cpp
+  context/notice.h
   context/state.cpp
   context/state.h
   context/stateregistry.h
+
+  notice/base.cpp
+  notice/base.h
 
   panel/base.cpp
   panel/registry.cpp
