@@ -18,6 +18,9 @@ public:
 
   PXR_NS::UsdStageWeakPtr GetStage();
 
+  // The prim that holds the selection. It can be missing from the stage.
+  static const PXR_NS::SdfPath &GetSelectionPrimPath();
+
   PXR_NS::UsdCollectionAPI GetSelectionCollection();
 
   static PXR_NS::UsdCollectionAPI

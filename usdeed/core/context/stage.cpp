@@ -20,6 +20,11 @@ UsdStageWeakPtr StageState::GetStage() {
   return _stage;
 }
 
+const SdfPath &StageState::GetSelectionPrimPath() {
+  static const SdfPath path("/Selection");
+  return path;
+}
+
 UsdCollectionAPI StageState::GetSelectionCollection() {
   return GetSelectionCollection(GetStage());
 }
@@ -27,7 +32,7 @@ UsdCollectionAPI StageState::GetSelectionCollection() {
 UsdCollectionAPI StageState::GetSelectionCollection(UsdStageWeakPtr stage) {
   TF_AXIOM(stage);
 
-  static const SdfPath prim_path("/Selection");
+  const SdfPath &prim_path = GetSelectionPrimPath();
   static const SdfPath collection_path =
       prim_path.AppendProperty(TfToken("collection:selection"));
 
