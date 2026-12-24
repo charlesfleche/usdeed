@@ -23,7 +23,7 @@ ed::ContextManager::GetInstance()
 ed::ContextManager::SetNextContext(std::unique_ptr<ed::Context, std::default_delete<ed::Context> >)
 ed::ContextManager::UpdateCurrentContextIfNeeded()
 ed::ContextNotice::ContextNotice(ed::Context&)
-ed::ContextNotice::GetContext()
+ed::ContextNotice::GetContext() const
 ed::ContextStateBase::ContextStateBase(ed::Context&)
 ed::ContextStateBase::GetContext()
 ed::CreateNewCommand(pxr::TfType const&)

@@ -27,6 +27,9 @@ add_library(${target}
   context/state.h
   context/stateregistry.h
 
+  notice/base.cpp
+  notice/base.h
+
   panel/base.cpp
   panel/registry.cpp
   panel/base.h

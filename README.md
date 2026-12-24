@@ -2,9 +2,17 @@
 
 ## Notes
 
+```sh
 sudo apt install libxrandr-dev libxinerama-dev libxcursor-dev libxinput-dev libxi-dev
+```
 
-~/opt/cmake-3.31.5/bin/cmake -DCMAKE_INSTALL_PREFIX=~/opt/usdeed -DUSD_ROOT=~/opt/OpenUSD-v25.02a-py311 ../usdeed/
+Build against the most recent OpenUSD install in `~/opt`, from the root of the repository:
+
+```sh
+ls -d ~/opt/OpenUSD-v*/ | sort -V | tail -1
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<most recent OpenUSD install>
+cmake --build build -j$(nproc)
+```
 
 ### Plugins
 

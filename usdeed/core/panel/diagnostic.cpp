@@ -18,7 +18,9 @@
 
 #include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,16 +59,26 @@ public:
     AppendDiagnostic(Warning, warning);
   }
 
-  [[nodiscard]] const Diagnostics &GetDiagnostics() const {
+  // Main thread only. The caller reads the result without the lock, because
+  // drawing can emit a diagnostic, which would lock again on the same thread.
+  [[nodiscard]] const Diagnostics &GetDiagnostics() {
+    const std::lock_guard lock(_mutex);
+    _diagnostics.insert(_diagnostics.end(),
+                        std::make_move_iterator(_pending.begin()),
+                        std::make_move_iterator(_pending.end()));
+    _pending.clear();
     return _diagnostics;
   }
 
 private:
   void AppendDiagnostic(Severity severity,
                         const PXR_NS::TfDiagnosticBase &diagnostic) {
-    _diagnostics.emplace_back(severity, diagnostic);
+    const std::lock_guard lock(_mutex);
+    _pending.emplace_back(severity, diagnostic);
   }
 
+  std::mutex _mutex;
+  Diagnostics _pending; // Guarded by _mutex, filled from any thread.
   Diagnostics _diagnostics;
 };
 

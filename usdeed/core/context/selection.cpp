@@ -6,49 +6,18 @@
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/stateregistry.h>
 
-#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/notice.h>
-#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/weakPtr.h>
-#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/collectionMembershipQuery.h>
-#include <pxr/usd/usd/common.h>
-#include <pxr/usd/usd/tokens.h>
 
 #include <pxr/usd/usd/notice.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
-
-namespace {
-
-[[nodiscard]] UsdCollectionAPI
-GetSelectionCollection(const UsdStageWeakPtr &stage) {
-  TF_AXIOM(stage);
-
-  static const SdfPath prim_path("/Selection");
-  static const SdfPath collection_path =
-      prim_path.AppendProperty(TfToken("collection:selection"));
-
-  if (auto col = UsdCollectionAPI::Get(stage, collection_path)) {
-    return col;
-  }
-
-  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(prim_path),
-                                     TfToken("selection"));
-  TF_AXIOM(col);
-
-  col.CreateExpansionRuleAttr(VtValue(UsdTokens->explicitOnly));
-  col.CreateIncludesRel();
-
-  return col;
-}
-
-} // namespace
 
 SelectionState::SelectionState(Context &ctx) : ContextStateBase(ctx) {
   noticeKey = TfNotice::Register(TfCreateWeakPtr(this),
@@ -73,8 +42,7 @@ void SelectionState::SetDirty() { dirty = true; }
 // TODO: optimize this
 void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
-  auto collection =
-      GetSelectionCollection(GetContext().Get<StageState>().GetStage());
+  auto collection = GetContext().Get<StageState>().GetSelectionCollection();
   if (notice.HasChangedFields(collection.GetPrim()) ||
       !notice.GetResyncedPaths().empty()) {
     SetDirty();
@@ -86,7 +54,7 @@ void SelectionState::ComputeAndUpdateIfNeeded() {
     return;
   }
   auto stage = GetContext().Get<StageState>().GetStage();
-  query = GetSelectionCollection(stage).ComputeMembershipQuery();
+  query = StageState::GetSelectionCollection(stage).ComputeMembershipQuery();
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 
   dirty = false;

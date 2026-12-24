@@ -67,11 +67,16 @@ void HydraPanel::Draw(Context &ctx) {
   const double farClip = 1000.0;
 
   const auto &state = ctx.Get<UiState>();
+  const auto &size = state.GetFramebufferSize();
+  // A minimized window can have an empty framebuffer: no aspect ratio.
+  if (size[0] <= 0 || size[1] <= 0) {
+    return;
+  }
+
   GfFrustum proj;
   proj.SetPerspective(fov, state.GetFramebufferAspectRatio(), nearClip,
                       farClip);
 
-  const auto &size = state.GetFramebufferSize();
   engine.SetRenderViewport(GfVec4d(0, 0, size[0], size[1]));
   engine.SetCameraState(_view, proj.ComputeProjectionMatrix());
   engine.Render(ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params);

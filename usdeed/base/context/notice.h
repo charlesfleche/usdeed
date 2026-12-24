@@ -12,7 +12,7 @@ public:
   explicit ContextNotice(Context &ctx);
   ~ContextNotice() override = default;
 
-  [[nodiscard]] Context &GetContext();
+  [[nodiscard]] Context &GetContext() const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ContextNotice);

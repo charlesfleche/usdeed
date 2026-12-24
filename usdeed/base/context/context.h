@@ -6,10 +6,10 @@
 #include "usdeed/ed.h"
 
 #include <cstdint>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
-#include <cassert>
 #include <concepts>
 #include <map>
 #include <memory>
@@ -25,24 +25,27 @@ public:
 
   template <std::derived_from<ContextStateBase> ContextStateType>
   [[nodiscard]] ContextStateType &Get() {
+    // TF_AXIOM uses unqualified pxr names.
+    PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
     if (!_states.contains(type)) {
       auto factory = type.template GetFactory<ContextStateFactoryBase>();
-      assert(factory); // TODO: use TF_AXIOM
+      TF_AXIOM(factory);
       _states[type] = factory->CreateNewContextState(*this);
     }
     auto ptr = dynamic_cast<ContextStateType *>(_states[type].get());
-    assert(ptr); // TODO: TF_AXIOM(ptr);
+    TF_AXIOM(ptr);
     return *ptr;
   }
 
   template <std::derived_from<ContextStateBase> ContextStateType>
   [[nodiscard]] const ContextStateType &Get() const {
+    PXR_NAMESPACE_USING_DIRECTIVE
     auto &type = PXR_NS::TfType::Find<ContextStateType>();
     auto iter = _states.find(type);
-    assert(iter != _states.end()); // TODO: use TF_AXIOM
+    TF_AXIOM(iter != _states.end());
     auto *ptr = dynamic_cast<const ContextStateType *>(iter->second.get());
-    assert(ptr); // TODO: TF_AXIOM(ptr);
+    TF_AXIOM(ptr);
     return *ptr;
   }
 

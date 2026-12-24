@@ -17,7 +17,7 @@ public:
   using IndexType = StackType::difference_type;
 
   CommandStack() = default;
-  virtual ~CommandStack() = default;
+  ~CommandStack() = default;
 
   ED_BASE_API void PushCommand(CommandPtrType command);
   ED_BASE_API void Redo();

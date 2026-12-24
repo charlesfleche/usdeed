@@ -29,6 +29,22 @@ PULLS = {
     203: ("dev/3-x/main", False),
     204: ("patch-1", False),
     205: ("dev/66-x/main", True),
+    208: ("bugs/2026-01-01", False),
+}
+
+
+def issue(kind="Task", status=3, parent=None):
+    return {"type": kind and {"name": kind}, "state": "open", "status": {"id": status},
+            "parent_issue_url": parent}
+
+
+# The issues of the fake gh. The others are Tasks.
+ISSUES = {
+    "91": issue("Feature"), "92": issue("Feature"),
+    # Todo, in progress, in review, in the backlog, in a Feature, no type.
+    "93": issue("Bug"), "94": issue("Bug", 4), "95": issue("Bug", 8),
+    "96": issue("Bug", 2), "97": issue("Bug", parent="url"), "98": issue(None),
+    "99": issue("Bug"),
 }
 
 FAKE_GH = f"""#!/usr/bin/python3
@@ -37,6 +53,11 @@ from pathlib import Path
 args = sys.argv[1:]
 if args[:2] == ["api", "user"]:
     print(os.environ["GH_TOKEN"].removeprefix("token-of-"))
+elif args[0] == "api" and "/issues/" in args[1]:
+    issue = {ISSUES!r}.get(args[1].split("/")[-1], {issue()!r})
+    print((issue["type"] or {{}}).get("name") if "--jq" in args else json.dumps(issue))
+elif any("find-bugs.graphql" in a for a in args):
+    print(os.environ["BUGS"])
 elif "PULLS_FILE" in os.environ:
     file = Path(os.environ["PULLS_FILE"])
     pulls = json.loads(file.read_text())
@@ -66,15 +87,19 @@ elif "PULLS_FILE" in os.environ:
         inline = parts[-1] == "comments"
         print(json.dumps(pr.get("comments", []) if inline else [pr["reviews"]]))
     elif args[1] == "list":
-        base = args[args.index("--base") + 1]
+        base = args[args.index("--base") + 1] if "--base" in args else None
         state = args[args.index("--state") + 1]
         print(json.dumps([
             {{"number": int(n), "headRefOid": p["headRefOid"],
               "isCrossRepository": p["isCrossRepository"],
               "headRefName": p["headRefName"], "state": p["state"],
+              "baseRefName": p["baseRefName"],
               "title": "", "comments": p.get("thread", [])}}
             for n, p in pulls.items()
-            if state in ("all", p["state"].lower()) and p["baseRefName"] == base]))
+            if state in ("all", p["state"].lower()) and base in (None, p["baseRefName"])]))
+    elif args[1] == "edit":
+        pulls[args[2]]["baseRefName"] = args[args.index("--base") + 1]
+        file.write_text(json.dumps(pulls))
     elif args[1] == "comment":
         pulls[args[2]].setdefault("thread", []).append(
             {{"author": {{"login": "charlesfleche-bot"}}, "body": stdin}})
@@ -213,6 +238,7 @@ EVENTS = [
     ("comment on Task PR", comment(201, pull=True), 200, "queued #8"),
     ("comment on Bug PR", comment(202, pull=True), 200, "queued #9"),
     ("comment on Feature PR", comment(203, pull=True), 200, "queued #3"),
+    ("comment on Bugs PR", comment(208, pull=True), 200, "queued bugs"),
     ("comment on other branch", comment(204, pull=True), 200, "matches no pattern"),
     ("comment on fork PR", comment(205, pull=True), 200, "from a fork"),
     ("gh fails", comment(206, pull=True), 500, "exit status"),
@@ -237,7 +263,10 @@ EVENTS = [
     ("approval, fork",
      pull(316, "87-x", base="main", state="approved", repo=FORK), 200, "from a fork"),
     ("approval, other base",
-     pull(317, "88-x", base="dev/3-x/8-y", state="approved"), 200, "does not merge"),
+     pull(317, "88-x", base="release", state="approved"), 200, "does not merge"),
+    ("approval, stacked",
+     pull(318, "dev/3-x/89-y", base="dev/3-x/84-y", state="approved"),
+     200, "queued merge-318"),
     ("Task merged", pull(306, "dev/4-x/69-y", merged=True), 200, "queued #4"),
     ("Task closed, not merged", pull(307, "dev/70-x/71-y", merged=False),
      200, "queued #70"),
@@ -248,8 +277,8 @@ EVENTS = [
     ("fork merged", pull(310, "dev/74-x/75-y", repo=FORK, merged=True),
      200, "from a fork"),
 ]
-QUEUED = {"101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
-          "merge-313", "remove-306", "remove-307", "remove-308", "remove-309"}
+QUEUED = {"bugs", "101", "102", "8", "9", "3", "11", "12", "4", "70", "83", "merge-312",
+          "merge-313", "merge-318", "remove-306", "remove-307", "remove-308", "remove-309"}
 
 
 def check_hook(tmp, env):
@@ -372,6 +401,133 @@ def check_sessions(tmp, env):
     assert len(list((tmp / "ok" / "queue.rejected").iterdir())) == 3, output
 
 
+def check_models(tmp, env):
+    """Only a Feature without a pull request needs a plan, and Opus."""
+    code, output, calls, _ = check_run(
+        tmp / "models", env, ["91", "92", "5"], prepare=lambda *_: {
+            "20": pr_data("dev/92-x/main"),
+            "21": pr_data("dev/91-x/8-y", base="dev/91-x/main")})
+    assert code == 0, output
+    models = {c["number"]: c["args"][c["args"].index("--model") + 1] for c in calls}
+    assert models == {"91": "opus", "92": "sonnet", "5": "sonnet"}, models
+
+
+def check_bugs(tmp, env):
+    """The Bugs share one session, after all the other work."""
+    def numbers(name, entries, pulls, **extra):
+        code, output, calls, _ = check_run(
+            tmp / name, {**env, **extra}, entries, prepare=lambda *_: pulls)
+        assert code == 0, output
+        return [c["number"] for c in calls]
+
+    # 99 has its own pull request. 97 is in a Feature, 96 gets only a reply.
+    own = {"20": pr_data("99-x")}
+    entries = ["bugs", "93", "94", "95", "96", "97", "98", "99", "5"]
+    assert numbers("bugs", entries, own) == ["96", "97", "98", "99", "5", "bugs"]
+
+    # While a batch is in review, a new Bug waits. An answer does not.
+    batch = {"20": pr_data("bugs/2026-01-01")}
+    assert numbers("bugs-review", ["93"], batch) == []
+    assert numbers("bugs-answer", ["95"], batch) == ["bugs"]
+
+    # The end of a batch starts the next one, if a Bug waits.
+    def bugs(status, parent=None, pulls=()):
+        bug = {"number": 1, "status": {"name": status}, "parent": parent,
+               "closedByPullRequestsReferences": {"nodes": list(pulls)}}
+        return json.dumps({"data": {"repository": {"issues": {"nodes": [bug]}}}})
+
+    for state, entry in [("OPEN", "merge-20"), ("MERGED", "remove-20"),
+                         ("CLOSED", "remove-20")]:
+        for n, (found, expected) in enumerate([
+                (bugs("Todo"), ["bugs"]), (bugs("In progress"), ["bugs"]),
+                (bugs("In review"), []), (bugs("Todo", parent={"number": 2}), []),
+                (bugs("Todo", pulls=[{"number": 3}]), [])]):
+            pulls = {"20": pr_data("bugs/2026-01-01", state=state)}
+            got = numbers(f"bugs-{state}-{n}", [entry], pulls, BUGS=found)
+            assert got == expected, (state, n, got)
+
+
+def check_next(tmp, env):
+    """The script of /do that puts a Feature back in the queue."""
+    script = HERE.parents[1] / ".claude/skills/do/next.sh"
+    queue = tmp / "next"
+    queue.mkdir()
+    env = {**env, "USDEED_HOOK_QUEUE": str(queue)}
+    for background, number, code, entries in [
+            ("", "4", 0, []), ("1", "../4", 2, []), ("1", "4", 0, ["4"]),
+            ("1", "bugs", 0, ["4", "bugs"])]:
+        result = subprocess.run([script, number], capture_output=True, text=True,
+                                env={**env, "USDEED_BACKGROUND": background})
+        assert result.returncode == code, result
+        assert sorted(p.name for p in queue.iterdir()) == entries, result
+
+
+def check_history(tmp, env):
+    """The scripts of /do that write the local commits again before a push."""
+    skill = HERE.parents[1] / ".claude/skills/do"
+    origin, tree = tmp / "history.git", tmp / "history"
+    git("init", "-q", "--bare", "-b", "main", str(origin))
+    git("clone", "-q", str(origin), str(tree))
+
+    def commit(name, text, message):
+        (tree / name).write_text(text)
+        git("-C", str(tree), "add", "-A")
+        git("-C", str(tree), "commit", "-qm", message)
+        return git("-C", str(tree), "rev-parse", "HEAD")
+
+    def run(script, *args):
+        result = subprocess.run([skill / script, *args, tree], env=env,
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout.strip(), result.stderr
+
+    start = commit("a", "1", "start")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-qb", "9-x")
+
+    # Nothing of the branch is on GitHub: only main is the floor.
+    commit("b", "1", "wip")
+    commit("c", "1", "wip again")
+    assert run("floor.sh")[1] == start
+    assert run("reorganize.sh", "start")[0] == 0
+    assert "c" in git("-C", str(tree), "diff", "--name-only").split()
+    assert run("reorganize.sh", "check")[0] == 1, "not committed"
+    commit("d", "1", "feat: b and c\n\nIssue: #9")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and "not the code that was reviewed" in error, error
+    (tree / "d").unlink()
+    git("-C", str(tree), "commit", "-qa", "--amend", "-m", "feat: b and c")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and 'no "Issue: #<number>" line' in error, error
+    git("-C", str(tree), "commit", "-q", "--amend", "-m", "feat: b and c\n\nIssue: #9")
+    code, output, error = run("reorganize.sh", "check")
+    assert code == 0 and output == "ok", error
+
+    # After the push, the commits on GitHub are below the floor.
+    git("-C", str(tree), "push", "-q", "origin", "9-x")
+    pushed = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("e", "1", "wip")
+    assert run("floor.sh")[1] == pushed
+    run("reorganize.sh", "start")
+    assert git("-C", str(tree), "rev-parse", "HEAD") == pushed
+    git("-C", str(tree), "reset", "-q", "--hard", "refs/worktree/reviewed")
+
+    # So is the merge of main on top of them.
+    git("-C", str(tree), "checkout", "-q", "main")
+    commit("f", "1", "on main")
+    git("-C", str(tree), "push", "-q", "origin", "main")
+    git("-C", str(tree), "checkout", "-q", "9-x")
+    git("-C", str(tree), "reset", "-q", "--hard", pushed)
+    git("-C", str(tree), "merge", "-q", "--no-edit", "origin/main")
+    merge = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("g", "1", "wip")
+    assert run("floor.sh")[1] == merge
+
+    # A local branch that lost a commit of GitHub is an error.
+    git("-C", str(tree), "reset", "-q", "--hard", start)
+    code, _, error = run("floor.sh")
+    assert code == 1 and pushed in error, error
+
+
 def check_new_event(tmp, env):
     code, output, calls, _ = check_run(tmp / "again", env, ["3"])
     assert code == 0 and [c["number"] for c in calls] == ["3", "3"], output
@@ -393,7 +549,7 @@ def pr_data(branch, base="main", state="OPEN", head="", body="", title="fix: x",
               "body": body, "commit_id": "a" * 40}
     return {"state": state, "isDraft": False, "isCrossRepository": False,
             "baseRefName": base, "headRefName": branch, "headRefOid": head, "title": title,
-            "reviews": [review], **extra}
+            "closingIssuesReferences": [], "reviews": [review], **extra}
 
 
 def gh_calls(tmp, command):
@@ -458,9 +614,12 @@ def check_merges(tmp, env):
     assert not (tmp / "merge" / "tree").exists(), output
 
 
-def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot"):
-    """A pull request to a Feature branch, approved at its last commit."""
-    pr = pr_data(f"dev/6-x/8-{commits[-1]}", base="dev/6-x/main", state=state,
+def task_pr(*commits, state="OPEN", waits=None, author="charlesfleche-bot",
+            on=None):
+    """A pull request of a Task, approved at its last commit. Its base is the
+    Feature branch, or with "on" the branch of the Task with this last commit."""
+    base = f"dev/6-x/8-{on}" if on else "dev/6-x/main"
+    pr = pr_data(f"dev/6-x/8-{commits[-1]}", base=base, state=state,
                  head=commits[-1], commits=list(commits))
     pr["reviews"][0]["commit_id"] = commits[-1]
     if waits:
@@ -557,6 +716,80 @@ def check_dependencies(tmp, env):
     assert code == 0 and merged_numbers(tmp / "same") == ["29", "30"], output
 
 
+def edits(tmp):
+    """The new base of each pull request that got one."""
+    file = tmp / "pulls.calls"
+    calls = map(json.loads, file.read_text().splitlines())
+    return {c[2]: c[c.index("--base") + 1] for c in calls if c[:2] == ["pr", "edit"]}
+
+
+def check_stacks(tmp, env):
+    feature = "dev/6-x/main"
+
+    # 21 is stacked on 20. 23 started from 20 too, with the Feature as base.
+    def pulls(tmp, clone):
+        return {"20": task_pr("a1"), "21": task_pr("a1", "b1", on="a1"),
+                "23": task_pr("a1", "e1")}
+
+    code, output, calls, _ = check_run(
+        tmp / "stack", env, ["merge-21", "merge-23"], prepare=pulls)
+    assert code == 0 and not calls and not merged_numbers(tmp / "stack"), output
+    assert not edits(tmp / "stack"), output
+    comments = gh_calls(tmp / "stack", "comment")
+    for number in ["21", "23"]:
+        assert comments[number][-1].startswith("<!-- claude:waiting 20 -->"), comments
+        assert "Approve #20 first" in comments[number][-1], comments
+
+    # After the merge of 20, both merge into the Feature branch.
+    code, output, calls, _ = check_run(
+        tmp / "stack-order", env, ["merge-21", "merge-23", "merge-20"],
+        prepare=pulls)
+    assert code == 0, output
+    merged = merged_numbers(tmp / "stack-order")
+    assert merged[0] == "20" and sorted(merged[1:]) == ["21", "23"], output
+    assert edits(tmp / "stack-order") == {"21": feature}, output
+    assert [c["number"] for c in calls] == ["6"], output
+
+    # By hand. 22 has no approval: it only gets the new base.
+    code, output, _, _ = check_run(
+        tmp / "stack-hand", env, ["remove-20"], prepare=lambda *_: {
+            "20": task_pr("a1", state="MERGED"),
+            "21": task_pr("a1", "b1", on="a1", waits=20),
+            "22": task_pr("a1", "c1", on="a1")})
+    assert code == 0 and merged_numbers(tmp / "stack-hand") == ["21"], output
+    assert edits(tmp / "stack-hand") == {"21": feature, "22": feature}, output
+
+    # The approval runs, and the base did not change yet.
+    code, output, _, _ = check_run(
+        tmp / "stack-late", env, ["merge-21"], prepare=lambda *_: {
+            "20": task_pr("a1", state="MERGED"),
+            "21": task_pr("a1", "b1", on="a1")})
+    assert code == 0 and merged_numbers(tmp / "stack-late") == ["21"], output
+    assert edits(tmp / "stack-late") == {"21": feature}, output
+
+    # Without a merge of 20, the base stays.
+    code, output, _, _ = check_run(
+        tmp / "stack-rejected", env, ["remove-20"], prepare=lambda *_: {
+            "20": task_pr("a1", state="CLOSED"),
+            "21": task_pr("a1", "b1", on="a1", waits=20)})
+    assert code == 0 and not merged_numbers(tmp / "stack-rejected"), output
+    assert not edits(tmp / "stack-rejected"), output
+    assert "reopen #20" in gh_calls(tmp / "stack-rejected", "comment")["21"][-1]
+
+    # The base is a Task branch of another Feature, also with a merged one.
+    def foreign(tmp, clone):
+        other = pr_data("dev/7-x/8-z", base="dev/7-x/main", state="MERGED",
+                        head="f1")
+        pr = task_pr("g1")
+        pr["baseRefName"] = other["headRefName"]
+        return {"20": other, "21": pr}
+
+    code, output, _, _ = check_run(
+        tmp / "stack-foreign", env, ["merge-21"], prepare=foreign)
+    assert code == 0 and not merged_numbers(tmp / "stack-foreign"), output
+    assert not edits(tmp / "stack-foreign"), output
+
+
 def check_open_tasks(tmp, env):
     def task(feature, number, state="MERGED", fork=False):
         pr = pr_data(f"dev/{feature}-x/{number}-y", base=f"dev/{feature}-x/main",
@@ -584,16 +817,32 @@ def check_open_tasks(tmp, env):
             "41": task(7, 14),
             "42": task(7, 15, state="CLOSED"),
             "50": feature(5),  # The lookup fails.
+            # Its pull request closes its Tasks, but 21 was added later.
+            "80": {**feature(2, [(20, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 2}, {"number": 20}]},
+            "81": {**feature(1, [(20, "OPEN", "Task"), (21, "OPEN", "Task")]),
+                   "closingIssuesReferences": [{"number": 1}, {"number": 20}]},
+            # Stacked: 17 is rejected. 19 is merged, but only into the branch of
+            # 18, which is rejected too.
+            "60": feature(4, [(17, "OPEN", "Task")]),
+            "61": {**task(4, 17, state="CLOSED"), "baseRefName": "dev/4-x/16-y"},
+            "70": feature(3, [(19, "OPEN", "Task")]),
+            "71": {**task(3, 19), "baseRefName": "dev/3-x/18-y",
+                   "headRefOid": "h1"},
         }
 
     code, output, calls, _ = check_run(
-        tmp / "tasks", env, ["merge-30", "merge-40"], prepare=pulls)
-    assert code == 0 and merged_numbers(tmp / "tasks") == ["40"], output
+        tmp / "tasks", env, ["merge-30", "merge-40", "merge-60", "merge-70", "merge-80",
+                              "merge-81"], prepare=pulls)
+    assert code == 0 and merged_numbers(tmp / "tasks") == ["40", "60", "80"], output
     comments = gh_calls(tmp / "tasks", "comment")
-    assert set(comments) == {"30"}, output
+    assert set(comments) == {"30", "70", "81"}, output
+    assert "does not close: #19." in comments["70"][-1], comments
+    assert "does not close: #21." in comments["81"][-1], comments
     comment = comments["30"][-1]
     assert comment.startswith("<!-- claude:waiting 8 -->"), comment
-    assert "open Tasks: #8, #9." in comment, comment
+    assert "does not close: #8, #9." in comment, comment
+    # The merge of 60 has no comments, so no session.
     assert not calls, output
 
     code, output, _, _ = check_run(
@@ -642,9 +891,11 @@ def main():
         env = {"PATH": f"{tmp}/bin:/usr/bin:/bin", "HOME": str(tmp),
                "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C"}
         with ThreadPoolExecutor() as pool:
-            checks = [check_hook, check_lost_event, check_sessions, check_new_event,
+            checks = [check_hook, check_lost_event, check_sessions, check_models,
+                      check_bugs, check_history,
+                      check_next, check_new_event,
                       check_refusals, check_merges, check_dependencies,
-                      check_open_tasks, check_worktrees]
+                      check_stacks, check_open_tasks, check_worktrees]
             for future in [pool.submit(check, tmp, env) for check in checks]:
                 future.result()
     print("ok")
