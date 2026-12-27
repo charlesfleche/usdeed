@@ -1,7 +1,7 @@
-add_library(usdeedCore
-  MODULE
-
-  action/cylinder.cpp
+# The sources that the module and its tests share. usdeedCore exports nothing,
+# so its tests cannot link to it: they link these objects.
+add_library(usdeedCoreObjects
+  OBJECT
 
   context/command.cpp
   context/command.h
@@ -11,6 +11,24 @@ add_library(usdeedCore
   context/stage.h
   context/ui.cpp
   context/ui.h
+)
+
+target_include_directories(usdeedCoreObjects
+  SYSTEM
+  PUBLIC
+    ${PXR_INCLUDE_DIRS}
+)
+
+target_link_libraries(usdeedCoreObjects
+PUBLIC
+  usdeed_base
+  usd
+)
+
+add_library(usdeedCore
+  MODULE
+
+  action/cylinder.cpp
 
   panel/action.cpp
   panel/diagnostic.cpp
@@ -49,6 +67,7 @@ target_include_directories(usdeedCore
 
 target_link_libraries(usdeedCore
 PRIVATE
+  usdeedCoreObjects
   usdeed_base
   ImGui
   hd
@@ -66,15 +85,5 @@ target_compile_definitions(testPlugin
     ED_CORE_PLUGINFO="$<TARGET_FILE_DIR:usdeedCore>/plugInfo.json"
 )
 
-# The states of usdeed/core/context. usdeedCore exports nothing: the test
-# compiles their sources again.
-ed_add_test(testContextStates usdeed_base)
-target_sources(testContextStates
-  PRIVATE
-    context/command.cpp
-    context/selection.cpp
-    context/stage.cpp
-    context/ui.cpp
-)
-target_include_directories(testContextStates SYSTEM PRIVATE ${PXR_INCLUDE_DIRS})
-target_link_libraries(testContextStates PRIVATE usd)
+# The states of usdeed/core/context.
+ed_add_test(testContextStates usdeedCoreObjects)
