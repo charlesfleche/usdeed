@@ -129,3 +129,8 @@ Tested with small programs outside the repository, with OpenUSD 26.11.1.
 - No notice tells that a layer was made or opened.
 - A recorder costs about 78 bytes and 0.5 µs for each layer. `GetUsedLayers()` took 8 ms with 10,000 layers.
 - `SetIdentifier` then `Save` on the root layer of a stage in memory works, and the stage keeps the same layer.
+
+Found during the implementation:
+
+- A crate layer (`.usdc`) does not store the specs of the targets and the connections, nor `targetChildren` and `connectionChildren`: it computes them from `targetPaths` and `connectionPaths`. A value read before an edit can already be the new one. The check of a diff skips them.
+- The path of a variant, `/A{k=on}`, does not have the path of its variant set, `/A{k=}`, as a prefix, although the variant is its child. Do not use `SdfPath::HasPrefix` to find the specs below a spec.

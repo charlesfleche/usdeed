@@ -21,6 +21,20 @@
    ...
 }
 
+# The same for the libraries that a relocation makes a library depend on. The
+# loader allocates their list for ten of them first. usdeedCore loads libusd_vt,
+# which changes the order of the loads: libusd_usdMtlx then gets eleven, and the
+# first list is lost.
+{
+   dlopen-relocation-dependencies
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   ...
+   fun:add_dependency
+   ...
+}
+
 # GLFW does not destroy two of the Wayland objects that glfwCreateWindow makes.
 {
    glfw-wayland-objects

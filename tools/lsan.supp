@@ -26,6 +26,9 @@ leak:Sdf_IdentityRegistry::Identify
 leak:Sdf_ChangeManager::_GetListFor
 leak:TraceCollector::_PerThreadData::GetCollectionData
 
+# testRecorder makes variants. OpenUSD keeps the path nodes of their selections.
+leak:Sdf_PathNode::FindOrCreatePrimVariantSelection
+
 # testApp draws the Hydra viewport. OpenUSD keeps prim data sources of its scene
 # indices, buffer arrays of Storm, and schema adapters.
 leak:HdFlatteningSceneIndex::GetPrim

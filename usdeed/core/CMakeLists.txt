@@ -11,6 +11,11 @@ add_library(usdeedCoreObjects
   context/stage.h
   context/ui.cpp
   context/ui.h
+
+  undo/diff.cpp
+  undo/diff.h
+  undo/recorder.cpp
+  undo/recorder.h
 )
 
 target_include_directories(usdeedCoreObjects
@@ -22,7 +27,14 @@ target_include_directories(usdeedCoreObjects
 target_link_libraries(usdeedCoreObjects
 PUBLIC
   usdeed_base
+  sdf
   usd
+  usdGeom
+# No source here uses ImGui. clang-tidy checks each header with the compile
+# command of the first file of usdeed/core, one of these: it needs all the
+# include folders.
+PRIVATE
+  ImGui
 )
 
 add_library(usdeedCore
@@ -87,3 +99,6 @@ target_compile_definitions(testPlugin
 
 # The states of usdeed/core/context.
 ed_add_test(testContextStates usdeedCoreObjects)
+
+# The diff of a layer.
+ed_add_test(testRecorder usdeedCoreObjects)

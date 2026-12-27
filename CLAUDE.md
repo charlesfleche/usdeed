@@ -297,7 +297,7 @@ The plugin system uses only OpenUSD `Plug` and `TfType`. Each extension type is 
 Libraries:
 
 - `usdeed/base`: shared library `usdeed_base`. It holds the extension points and their registries. It links only `tf` and `plug`.
-- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, and context states. It links ImGui, Hydra, and `usdImaging`.
+- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, and context states, and the record of the edits for undo. It links ImGui, Hydra, and `usdImaging`.
 - `usdeed/bin`: the `usdeed` executable. It registers the plugins and runs the systems.
 - `usdeed/scratch`: experiments. They are not in the build.
 
