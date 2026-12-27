@@ -103,19 +103,19 @@ In the order of implementation.
 
 | | Task | Content | After |
 |---|---|---|---|
-| 1 | Remove the command registry and the Command panel | `CommandBase` and `CommandStack` stay | - |
-| 2 | Record the edits of a layer in a diff | The recorder, and check, undo, redo, and merge of a diff | - |
-| 3 | Track the layers of the stage | The notice, `Track(layer)`, and the missed edits | 2 |
-| 4 | Run actions with undo and redo | One object for each run, the result, the roll back, and the Undo and Redo actions | 1, 3 |
-| 5 | Add the Add Sphere action | A fixed radius and a random position | 4 |
-| 6 | Add the Add Many Spheres action | In an `SdfChangeBlock` | 4 |
-| 7 | Give parameters to the actions | The descriptions, `Prepare`, and `Update` | 5, 6 |
-| 8 | Show the parameters in a dialog, and add a demo panel | The variants, and `CanExecute` | 7 |
-| 9 | Add the Select action | The session layer, and a click in the hierarchy | 4 |
-| 10 | Select a prim with a click in the viewport | | 9 |
-| 11 | Add the Activate action | Also in each row of the hierarchy | 9 |
-| 12 | Add the New Stage action | With its confirmation | 4 |
-| 13 | Add the Save Stage action | With its path | 8 |
+| 1 | #221 Remove the command registry and the Command panel | `CommandBase` and `CommandStack` stay | - |
+| 2 | #222 Record the edits of a layer in a diff | The recorder, and check, undo, redo, and merge of a diff | - |
+| 3 | #223 Track the layers of the stage | The notice, `Track(layer)`, and the missed edits | 2 |
+| 4 | #224 Run actions with undo and redo | One object for each run, the result, the roll back, and the Undo and Redo actions | 1, 3 |
+| 5 | #225 Add the Add Sphere action | A fixed radius and a random position | 4 |
+| 6 | #226 Add the Add Many Spheres action | In an `SdfChangeBlock` | 4 |
+| 7 | #227 Give parameters to the actions | The descriptions, `Prepare`, and `Update` | 5, 6 |
+| 8 | #228 Show the parameters in a dialog, and add a demo panel | The variants, and `CanExecute` | 7 |
+| 9 | #229 Add the Select action | The session layer, and a click in the hierarchy | 4 |
+| 10 | #230 Select a prim with a click in the viewport | | 9 |
+| 11 | #231 Add the Activate action | Also in each row of the hierarchy | 9 |
+| 12 | #232 Add the New Stage action | With its confirmation | 4 |
+| 13 | #233 Add the Save Stage action | With its path | 8 |
 
 ## Facts
 
