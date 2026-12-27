@@ -122,6 +122,18 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK_GT(CylinderPaths().size(), before);
   };
 
+  test = IM_REGISTER_TEST(engine, "actions", "undo_and_redo");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = CylinderPaths();
+    ctx->ItemClick("//Actions/Add cylinders");
+    const auto added = CylinderPaths();
+    IM_CHECK_GT(added.size(), before.size());
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(CylinderPaths() == before);
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(CylinderPaths() == added);
+  };
+
   test = IM_REGISTER_TEST(engine, "hierarchy", "shows_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     ctx->ItemClick("//Actions/Add cylinders");

@@ -36,6 +36,7 @@ public:
   void Track(const PXR_NS::SdfLayerHandle &layer);
 
   void Start();
+  [[nodiscard]] bool IsRecording() const;
   // What changed since Start(). Call it outside of an SdfChangeBlock: the
   // notices of the block come at its end.
   [[nodiscard]] Record Stop();

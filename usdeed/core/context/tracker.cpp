@@ -137,6 +137,8 @@ void TrackerState::Start() {
   }
 }
 
+bool TrackerState::IsRecording() const { return _recording; }
+
 TrackerState::Record TrackerState::Stop() {
   TF_AXIOM(_recording);
   _recording = false;

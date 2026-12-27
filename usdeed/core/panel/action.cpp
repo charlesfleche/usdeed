@@ -1,3 +1,4 @@
+#include "usdeed/core/context/run.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
@@ -31,7 +32,8 @@ void ActionPanel::Draw(Context &ctx) {
   ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
     if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
-      static_cast<void>(ActionRegistry::CreateAction(type)->Execute(ctx));
+      // Run() reports a failure itself.
+      static_cast<void>(ctx.Get<RunState>().Run(type));
     }
   }
 

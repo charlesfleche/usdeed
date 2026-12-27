@@ -307,8 +307,10 @@ Extension points in `usdeed/base`:
 |---|---|---|---|
 | System | `System` | `TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry)` | Runs once per main loop iteration, for example the UI loop. |
 | Panel | `PanelBase` | `REGISTER_PANEL` | Draws one ImGui window. |
-| Action | `ActionBase` | `REGISTER_ACTION` | Does an operation on a `Context`. |
-| Command | `CommandBase` | None: the code that pushes a command makes it | An undoable operation with `Redo()` and `Undo()`. |
+| Action | `ActionBase` | `REGISTER_ACTION` | What the user starts. It edits the stage, and returns an `ActionResult`. |
+| Command | `CommandBase` | None: the code that pushes a command makes it | One entry of the undo stack, with `Redo()` and `Undo()`. |
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
 A `Context` holds the editor state (stage, selection, UI, command stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+
+An action has no code for undo. `RunState` (`usdeed/core/context/run.h`) runs it: each run has a new action object, and `TrackerState` records the edits of the layers during `Execute`. A run that succeeds pushes one command, which holds the old and new values; a run that fails or is cancelled is rolled back. An action that runs another one does it with `RunState::Run`, and both are one entry. `Undo` and `Redo` are actions that are not recorded.

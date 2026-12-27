@@ -41,12 +41,24 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Add cylinders"
                     },
+                    "ed::RedoAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Redo"
+                    },
+                    "ed::UndoAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Undo"
+                    },
 
                     # States
 
                     "ed::CommandState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "CommandState"
+                    },
+                    "ed::RunState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "RunState"
                     },
                     "ed::SelectionState": {
                       "bases": ["ed::ContextStateBase"],

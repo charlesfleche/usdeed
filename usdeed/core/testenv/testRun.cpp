@@ -1,0 +1,255 @@
+// Running the actions: their results, the entries of the undo stack, and Undo
+// and Redo.
+
+#include "usdeed/core/context/command.h"
+#include "usdeed/core/context/run.h"
+#include "usdeed/core/context/stage.h"
+#include "usdeed/ed.h"
+#include <usdeed/base/action/base.h>
+#include <usdeed/base/action/registry.h>
+#include <usdeed/base/command/stack.h>
+#include <usdeed/base/context/context.h>
+
+#include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/type.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/stage.h>
+
+#include <algorithm>
+#include <functional>
+#include <set>
+#include <string>
+#include <utility>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+
+using ED_NS::ActionResult;
+using ED_NS::Context;
+
+namespace {
+
+// What the next TestAction does.
+std::function<ActionResult(Context &)> &Next() {
+  static std::function<ActionResult(Context &)> next;
+  return next;
+}
+
+} // namespace
+
+// Not in a namespace: its TfType name is then the class name.
+class TestAction final : public ED_NS::ActionBase {
+public:
+  ActionResult Execute(Context &ctx) override {
+    // A copy: the edit can set the one of an inner action.
+    return std::exchange(Next(), {})(ctx);
+  }
+};
+
+REGISTER_ACTION(TestAction)
+
+namespace {
+
+// The type of an action of undo.cpp, by the end of its name.
+[[nodiscard]] TfType ActionType(const std::string &name) {
+  std::set<TfType> types;
+  ED_NS::ActionRegistry::GetAllActionTypes(types);
+  const auto found = std::ranges::find_if(types, [&](const TfType &type) {
+    return type.GetTypeName().ends_with(name);
+  });
+  TF_AXIOM(found != types.end());
+  return *found;
+}
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes): the
+// members are what the tests use.
+struct Fixture final {
+  Context ctx;
+  UsdStageWeakPtr stage = ED_NS::GetValidStage(ctx);
+  ED_NS::RunState &runs = ctx.Get<ED_NS::RunState>();
+  const ED_NS::CommandStack &stack =
+      ctx.Get<ED_NS::CommandState>().GetCommandStack();
+
+  ActionResult Run(std::function<ActionResult(Context &)> edit) const {
+    Next() = std::move(edit);
+    // cppcheck takes Context::Get() for a temporary: it returns a reference to
+    // a state that the context keeps.
+    // cppcheck-suppress danglingTempReference
+    return runs.Run(TfType::Find<TestAction>());
+  }
+
+  void Undo() const {
+    // As in Run().
+    // cppcheck-suppress danglingTempReference
+    TF_AXIOM(runs.Run(ActionType("UndoAction")) == ActionResult::Success);
+  }
+
+  void Redo() const {
+    // As in Run().
+    // cppcheck-suppress danglingTempReference
+    TF_AXIOM(runs.Run(ActionType("RedoAction")) == ActionResult::Success);
+  }
+
+  void Define(const char *path) const {
+    TF_AXIOM(stage->DefinePrim(SdfPath(path)));
+  }
+
+  [[nodiscard]] bool Has(const char *path) const {
+    return static_cast<bool>(stage->GetPrimAtPath(SdfPath(path)));
+  }
+
+  // An action that defines `path`, then returns `result`.
+  ActionResult Add(const char *path,
+                   ActionResult result = ActionResult::Success) const {
+    return Run([&](Context &) {
+      Define(path);
+      return result;
+    });
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestResults() {
+  const Fixture fixture;
+  TF_AXIOM(!fixture.runs.GetAction() && !fixture.runs.GetCommand());
+  // Nothing to undo or redo.
+  fixture.Undo();
+  fixture.Redo();
+
+  TF_AXIOM(fixture.Add("/A") == ActionResult::Success);
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetCurrentCommand().GetText() == "TestAction");
+  TF_AXIOM(fixture.runs.GetAction());
+  TF_AXIOM(fixture.runs.GetCommand() == &fixture.stack.GetCurrentCommand());
+  fixture.Undo();
+  TF_AXIOM(!fixture.Has("/A"));
+  // Undo ends the run.
+  TF_AXIOM(!fixture.runs.GetAction() && !fixture.runs.GetCommand());
+
+  // Without edits: no entry, and Redo stays possible.
+  TF_AXIOM(fixture.Run([](Context &) { return ActionResult::Success; }) ==
+           ActionResult::Success);
+  TF_AXIOM(fixture.runs.GetAction() && !fixture.runs.GetCommand());
+  TF_AXIOM(fixture.stack.CanRedo());
+  fixture.Redo();
+  TF_AXIOM(fixture.Has("/A"));
+
+  const TfErrorMark mark;
+  TF_AXIOM(fixture.Add("/Cancelled", ActionResult::Cancelled) ==
+           ActionResult::Cancelled);
+  TF_AXIOM(!fixture.Has("/Cancelled") && mark.IsClean());
+  TF_AXIOM(fixture.Add("/Failed", ActionResult::Failed) ==
+           ActionResult::Failed);
+  TF_AXIOM(!fixture.Has("/Failed") && !mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1 &&
+           !fixture.runs.GetCommand());
+}
+
+void TestNested() {
+  const Fixture fixture;
+  const TfErrorMark mark;
+  // An inner action, then an outer edit: one entry. A failed inner action keeps
+  // its edits when the outer one succeeds.
+  TF_AXIOM(fixture.Run([&](Context &) {
+    TF_AXIOM(fixture.Add("/Inner") == ActionResult::Success);
+    TF_AXIOM(fixture.Add("/Failed", ActionResult::Failed) ==
+             ActionResult::Failed);
+    fixture.Define("/Outer");
+    return ActionResult::Success;
+  }) == ActionResult::Success);
+  TF_AXIOM(fixture.Has("/Inner") && fixture.Has("/Failed") &&
+           fixture.Has("/Outer"));
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  fixture.Undo();
+  TF_AXIOM(!fixture.Has("/Inner") && !fixture.Has("/Failed") &&
+           !fixture.Has("/Outer"));
+
+  // The outer action fails: all is rolled back.
+  TF_AXIOM(fixture.Run([&](Context &) {
+    return fixture.Add("/A", ActionResult::Failed);
+  }) == ActionResult::Failed);
+  TF_AXIOM(!fixture.Has("/A"));
+  mark.Clear();
+
+  // Undo and Redo in an action are refused, and the record stays correct.
+  TF_AXIOM(fixture.Add("/Before") == ActionResult::Success);
+  TF_AXIOM(fixture.Run([&](Context &) {
+    fixture.Define("/First");
+    TF_AXIOM(fixture.runs.Run(ActionType("UndoAction")) ==
+             ActionResult::Failed);
+    TF_AXIOM(fixture.runs.Run(ActionType("RedoAction")) ==
+             ActionResult::Failed);
+    TF_AXIOM(fixture.Has("/Before"));
+    fixture.Define("/Second");
+    return ActionResult::Success;
+  }) == ActionResult::Success);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(fixture.stack.GetCommands().size() == 2);
+  fixture.Undo();
+  TF_AXIOM(fixture.Has("/Before") && !fixture.Has("/First") &&
+           !fixture.Has("/Second"));
+}
+
+void TestMissed() {
+  const Fixture fixture;
+  // A layer that the tracker does not know.
+  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+  const auto edit = [&](const char *path, ActionResult result) {
+    return fixture.Run([&](Context &) {
+      fixture.Define(path);
+      other->SetComment(path);
+      return result;
+    });
+  };
+
+  TF_AXIOM(edit("/A", ActionResult::Success) == ActionResult::Success);
+  TF_AXIOM(fixture.Has("/A") && other->GetComment() == "/A");
+  TF_AXIOM(!fixture.stack.CanUndo() && !fixture.runs.GetCommand());
+
+  // The recorded edits are rolled back, the others stay.
+  TF_AXIOM(edit("/B", ActionResult::Cancelled) == ActionResult::Cancelled);
+  TF_AXIOM(!fixture.Has("/B") && other->GetComment() == "/B");
+
+  // A layer that cannot be edited any more cannot be rolled back.
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  TF_AXIOM(fixture.Run([&](Context &) {
+    fixture.Define("/C");
+    root->SetPermissionToEdit(false);
+    return ActionResult::Cancelled;
+  }) == ActionResult::Cancelled);
+  TF_AXIOM(fixture.Has("/C"));
+}
+
+void TestObsolete() {
+  const Fixture fixture;
+  TF_AXIOM(fixture.Add("/A") == ActionResult::Success);
+  TF_AXIOM(fixture.Add("/B") == ActionResult::Success);
+  // An edit outside of an action: the undo of "/B" would be partial.
+  fixture.Define("/Other");
+  fixture.Undo();
+  TF_AXIOM(fixture.Has("/B"));
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && !fixture.stack.CanRedo());
+
+  const Fixture second;
+  TF_AXIOM(second.Add("/A") == ActionResult::Success);
+  second.Undo();
+  second.Define("/Other");
+  second.Redo();
+  TF_AXIOM(!second.Has("/A"));
+  TF_AXIOM(second.stack.GetCommands().empty());
+}
+
+} // namespace
+
+int main() {
+  const TfErrorMark mark;
+  TestResults();
+  TestNested();
+  TestMissed();
+  TestObsolete();
+  TF_AXIOM(mark.IsClean());
+}

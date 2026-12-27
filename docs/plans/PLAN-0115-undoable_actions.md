@@ -45,7 +45,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
   - Rejected: replay of reverse operations. OpenUSD removes the last child of a prim, whatever its name: the replay crashed when another prim was added after the action.
   - The cost: the undo of a rename is a delete and a create.
 - **Undo never crashes and is never partial.** It first checks that all the current values are the new values of the diff. If one is not, it changes nothing, the command becomes obsolete, and the editor prints a warning. `CommandStack` then removes it, and the commands after it. Redo does the same with the old values. The check is strict: another child in the same parent is enough to fail. Collaboration can need a softer check later.
-- **Undo does not record itself.** The recorder has a replay mode.
+- **Undo does not record itself.** The recorder reads only during a record, and Undo and Redo are refused inside one. So the recorder needs no replay mode.
 - **The undo entry holds the layer.** The recorder never has a strong reference to its layer: it is a cycle, and the layer would never be destroyed.
 
 ### Actions

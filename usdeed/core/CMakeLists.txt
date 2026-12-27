@@ -3,8 +3,12 @@
 add_library(usdeedCoreObjects
   OBJECT
 
+  action/undo.cpp
+
   context/command.cpp
   context/command.h
+  context/run.cpp
+  context/run.h
   context/selection.cpp
   context/selection.h
   context/stage.cpp
@@ -107,3 +111,6 @@ ed_add_test(testRecorder usdeedCoreObjects)
 
 # The layers of a stage.
 ed_add_test(testTracker usdeedCoreObjects)
+
+# The runs of the actions.
+ed_add_test(testRun usdeedCoreObjects)
