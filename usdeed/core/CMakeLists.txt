@@ -3,6 +3,7 @@
 add_library(usdeedCoreObjects
   OBJECT
 
+  action/sphere.cpp
   action/undo.cpp
 
   context/command.cpp

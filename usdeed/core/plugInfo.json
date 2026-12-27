@@ -37,6 +37,10 @@
 
                     # Actions
 
+                    "ed::AddSphereAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Add Sphere"
+                    },
                     "ed::CylinderAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Add cylinders"

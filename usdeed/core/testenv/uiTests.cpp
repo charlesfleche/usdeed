@@ -103,6 +103,12 @@ void BeforePanels(ImGuiTestContext *test) {
   return paths;
 }
 
+[[nodiscard]] std::string RootLayerText() {
+  std::string text;
+  GetValidStage(CurrentContext())->GetRootLayer()->ExportToString(&text);
+  return text;
+}
+
 // A command that does nothing, for the Undo panel.
 class TestCommand final : public CommandBase {
 public:
@@ -132,6 +138,24 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(CylinderPaths() == before);
     ctx->ItemClick("//Actions/Redo");
     IM_CHECK(CylinderPaths() == added);
+  };
+
+  test = IM_REGISTER_TEST(engine, "actions", "add_sphere");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    ctx->ItemClick("//Actions/Add Sphere");
+    const auto one = RootLayerText();
+    ctx->ItemClick("//Actions/Add Sphere");
+    const auto two = RootLayerText();
+    IM_CHECK(one != before);
+    IM_CHECK(two != one);
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(RootLayerText() == one);
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(RootLayerText() == before);
+    ctx->ItemClick("//Actions/Redo");
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(RootLayerText() == two);
   };
 
   test = IM_REGISTER_TEST(engine, "hierarchy", "shows_cylinders");

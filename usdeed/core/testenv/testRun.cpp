@@ -14,8 +14,15 @@
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/pcp/node.h>
+#include <pxr/usd/pcp/primIndex.h>
+#include <pxr/usd/sdf/declareHandles.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/editTarget.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/references.h>
 #include <pxr/usd/usd/stage.h>
 
 #include <algorithm>
@@ -243,6 +250,37 @@ void TestObsolete() {
   TF_AXIOM(second.stack.GetCommands().empty());
 }
 
+void TestSpheres() {
+  const Fixture fixture;
+  // The first typed prim of the process: the schemas of USD must not count as
+  // missed edits.
+  // A prim that the stage already has.
+  fixture.Define("/Sphere1");
+  const TfType add = ActionType("AddSphereAction");
+  TF_AXIOM(fixture.runs.Run(add) == ActionResult::Success);
+  TF_AXIOM(fixture.Has("/Sphere2"));
+  // The undo frees the name.
+  fixture.Undo();
+  TF_AXIOM(fixture.runs.Run(add) == ActionResult::Success);
+  TF_AXIOM(fixture.Has("/Sphere2") && !fixture.Has("/Sphere3"));
+
+  // An edit target in a reference cannot hold a new root prim.
+  const SdfLayerRefPtr asset = SdfLayer::CreateAnonymous(".usda");
+  TF_AXIOM(asset->ImportFromString(
+      "#usda 1.0\n(defaultPrim = \"A\")\ndef \"A\" {}\n"));
+  const UsdPrim prim = fixture.stage->DefinePrim(SdfPath("/R"));
+  TF_AXIOM(prim.GetReferences().AddReference(asset->GetIdentifier()));
+  const PcpNodeRef node =
+      *prim.GetPrimIndex().GetRootNode().GetChildrenRange().first;
+  fixture.stage->SetEditTarget(UsdEditTarget(asset, node));
+
+  const TfErrorMark mark;
+  TF_AXIOM(fixture.runs.Run(add) == ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(!fixture.Has("/Sphere3"));
+}
+
 } // namespace
 
 int main() {
@@ -251,5 +289,6 @@ int main() {
   TestNested();
   TestMissed();
   TestObsolete();
+  TestSpheres();
   TF_AXIOM(mark.IsClean());
 }
