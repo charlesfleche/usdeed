@@ -145,10 +145,6 @@ with my_editor.UndoScope("Bulk Edit"):
 * Perfs
   * Support [Tracy Profiler](https://github.com/wolfpld/tracy)
 
-* UI/UX
-  * Undo
-    * CommandRegistry::GetInstance().CanExecute(commandTfType, context) to grey out commands in UI
-
 
 ## Checks
 

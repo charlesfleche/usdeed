@@ -13,7 +13,6 @@ add_library(usdeedCore
   context/ui.h
 
   panel/action.cpp
-  panel/command.cpp
   panel/diagnostic.cpp
   panel/hierarchy.cpp
   panel/hydra.cpp

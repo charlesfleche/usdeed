@@ -9,7 +9,6 @@
 
 #include "usdeed/ed.h"
 #include <usdeed/base/command/base.h>
-#include <usdeed/base/command/registry.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/manager.h>
@@ -20,7 +19,6 @@
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/registryManager.h>
-#include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
@@ -105,7 +103,7 @@ void BeforePanels(ImGuiTestContext *test) {
   return paths;
 }
 
-// Also registered, so that the "Commands" panel has a button.
+// A command that does nothing, for the Undo panel.
 class TestCommand final : public CommandBase {
 public:
   TestCommand() = default;
@@ -209,18 +207,6 @@ void RegisterTests(ImGuiTestEngine *engine) {
     ctx->Yield(3);
     IM_CHECK_GT(window->ScrollMax.y, before);
     IM_CHECK_EQ(window->Scroll.y, window->ScrollMax.y);
-  };
-
-  test = IM_REGISTER_TEST(engine, "commands", "has_a_button_for_each");
-  test->TestFunc = [](ImGuiTestContext *ctx) {
-    const auto item = "//Commands/" + CommandRegistry::GetCommandLabel(
-                                          TfType::Find<TestCommand>());
-    IM_CHECK(ctx->ItemExists(item.c_str()));
-    const auto &stack = CurrentContext().Get<CommandState>().GetCommandStack();
-    const auto before = stack.GetCommands().size();
-    // The button does nothing yet.
-    ctx->ItemClick(item.c_str());
-    IM_CHECK_EQ(stack.GetCommands().size(), before);
   };
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
@@ -368,8 +354,6 @@ void UITestSystem::Finish() {
 } // namespace
 
 ED_NAMESPACE_CLOSE_SCOPE
-
-REGISTER_COMMAND(ED_NS::TestCommand)
 
 PXR_NAMESPACE_OPEN_SCOPE
 

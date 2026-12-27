@@ -308,7 +308,7 @@ Extension points in `usdeed/base`:
 | System | `System` | `TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry)` | Runs once per main loop iteration, for example the UI loop. |
 | Panel | `PanelBase` | `REGISTER_PANEL` | Draws one ImGui window. |
 | Action | `ActionBase` | `REGISTER_ACTION` | Does an operation on a `Context`. |
-| Command | `CommandBase` | `REGISTER_COMMAND` | An undoable operation with `Redo()` and `Undo()`. |
+| Command | `CommandBase` | None: the code that pushes a command makes it | An undoable operation with `Redo()` and `Undo()`. |
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
 A `Context` holds the editor state (stage, selection, UI, command stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.

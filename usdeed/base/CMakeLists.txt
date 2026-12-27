@@ -14,8 +14,6 @@ add_library(${target}
   command/base.h
   command/stack.cpp
   command/stack.h
-  command/registry.cpp
-  command/registry.h
 
   context/context.cpp
   context/context.h
@@ -57,7 +55,6 @@ ed_check_exports(${target})
 
 foreach (test
   testActionRegistry
-  testCommandRegistry
   testCommandStack
   testContext
   testContextManager

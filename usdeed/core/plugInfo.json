@@ -14,10 +14,6 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Action"
                     },
-                    "ed::CommandPanel": {
-                        "bases": ["ed::PanelBase"],
-                        "displayName": "Command"
-                    },
                     "ed::Diagnostic": {
                         "bases": ["ed::PanelBase"],
                         "displayName": "Diagnostic"
