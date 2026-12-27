@@ -14,7 +14,9 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/inherits.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
 
@@ -98,6 +100,62 @@ void TestSelectionEdit() {
   TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{parent, child}));
 }
 
+// An edit of an included collection, also a nested one, updates the selection.
+void TestSelectionIncludedCollection() {
+  ED_NS::Context ctx;
+  auto &selection = ctx.Get<ED_NS::SelectionState>();
+  auto &stageState = ctx.Get<ED_NS::StageState>();
+  const auto stage = stageState.GetStage();
+  const SdfPath bTarget("/BTarget");
+  const SdfPath cTarget("/CTarget");
+  const SdfPath added("/Added");
+  for (const auto &path : {bTarget, cTarget, added}) {
+    TF_AXIOM(stage->DefinePrim(path));
+  }
+  // The selection includes B, and B includes C.
+  const auto collectionB =
+      UsdCollectionAPI::Apply(stage->DefinePrim(SdfPath("/B")), TfToken("x"));
+  const auto collectionC =
+      UsdCollectionAPI::Apply(stage->DefinePrim(SdfPath("/C")), TfToken("x"));
+  TF_AXIOM(collectionC.IncludePath(cTarget));
+  TF_AXIOM(collectionB.IncludePath(bTarget));
+  TF_AXIOM(collectionB.IncludePath(collectionC.GetCollectionPath()));
+  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(
+      collectionB.GetCollectionPath()));
+  TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{bTarget, cTarget}));
+
+  // The relationships exist, so these edits change only values.
+  TF_AXIOM(collectionC.GetIncludesRel().RemoveTarget(cTarget));
+  TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{bTarget});
+  TF_AXIOM(collectionB.GetIncludesRel().AddTarget(added));
+  TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{added, bTarget}));
+}
+
+// The included collection is in an instance: the edit is on the inherited prim,
+// so the notice does not have the path of the included collection.
+void TestSelectionInstancedCollection() {
+  ED_NS::Context ctx;
+  auto &selection = ctx.Get<ED_NS::SelectionState>();
+  auto &stageState = ctx.Get<ED_NS::StageState>();
+  const auto stage = stageState.GetStage();
+  const SdfPath target("/Target");
+  const SdfPath added("/Added");
+  TF_AXIOM(stage->DefinePrim(target));
+  TF_AXIOM(stage->DefinePrim(added));
+  const auto collection = UsdCollectionAPI::Apply(
+      stage->DefinePrim(SdfPath("/Class/G")), TfToken("x"));
+  TF_AXIOM(collection.IncludePath(target));
+  const auto instance = stage->DefinePrim(SdfPath("/Instance"));
+  TF_AXIOM(instance.GetInherits().AddInherit(SdfPath("/Class")));
+  TF_AXIOM(instance.SetInstanceable(true));
+  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(
+      SdfPath("/Instance/G.collection:x")));
+  TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{target});
+
+  TF_AXIOM(collection.GetIncludesRel().AddTarget(added));
+  TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{added, target}));
+}
+
 void TestCommandStack() {
   ED_NS::Context ctx;
   auto &state = ctx.Get<ED_NS::CommandState>();
@@ -122,6 +180,8 @@ int main() {
   TestSelection();
   TestSelectionPrim();
   TestSelectionEdit();
+  TestSelectionIncludedCollection();
+  TestSelectionInstancedCollection();
   TestCommandStack();
   TestUi();
   return 0;
