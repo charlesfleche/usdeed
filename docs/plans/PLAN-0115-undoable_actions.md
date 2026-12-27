@@ -2,6 +2,8 @@
 
 Feature: #115
 
+The discussion behind the decisions is in `docs/adr/0001-undoable-actions.md`.
+
 ## Goal
 
 The user starts an action, for example from a button. The action edits the stage with normal USD or Sdf calls, and has no code for undo. The editor records the edits, and the user can undo and redo them. An action can have parameters, which the user can change after it ran, without a new entry in the undo stack.
@@ -48,7 +50,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 
 ### Actions
 
-- **`Execute` returns an enum**: `Success`, `Failed` (roll back, and report), or `Cancelled` (roll back silently). An USD error alone does not roll back.
+- **`Execute` returns an enum**: `Success`, `Failed` (roll back, and report), or `Cancelled` (roll back silently). A USD error alone does not roll back.
 - **Each run has its own action object.** `ActionRegistry::GetAction()`, which shares one object, becomes `CreateAction()`. The action can then keep in its members what `Execute` made, for `Update`.
 - **`Prepare` is optional.** It sets the first parameter values, once, before the first `Execute`. A random position is drawn there: a later run with the same parameters gives the same result.
 - **`Update` is optional.** It applies new parameter values after `Execute`. By default, the editor rolls the run back and calls `Execute` again. An action can override it to edit in place, which is faster.
