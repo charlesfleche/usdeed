@@ -7,6 +7,7 @@
 #include <usdeed/base/context/stateregistry.h>
 
 #include <pxr/base/tf/notice.h>
+#include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/weakPtr.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
@@ -46,9 +47,11 @@ void SelectionState::OnObjectsChangedNotice(
   if (!notice.GetResyncedPaths().empty()) {
     SetDirty();
   }
-  // The collection is in properties of the prim, so look under its path.
+  // Only collection properties feed the query. Do not compare prim paths: an
+  // included collection in an instance changes under another path.
   for (const SdfPath &path : notice.GetChangedInfoOnlyPaths()) {
-    if (path.HasPrefix(StageState::GetSelectionPrimPath())) {
+    if (path.IsPropertyPath() &&
+        TfStringStartsWith(path.GetName(), "collection:")) {
       SetDirty();
     }
   }
