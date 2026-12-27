@@ -22,7 +22,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CylinderAction final : public ActionBase {
 public:
-  void Execute(Context &ctx) override;
+  ActionResult Execute(Context &ctx) override;
 };
 
 namespace {
@@ -62,7 +62,7 @@ namespace {
 
 } // namespace
 
-void CylinderAction::Execute(Context &ctx) {
+ActionResult CylinderAction::Execute(Context &ctx) {
   thread_local static std::mt19937 rng(std::random_device{}());
   constexpr unsigned int minCylinders = 3;
   constexpr unsigned int maxCylinders = 7;
@@ -78,6 +78,7 @@ void CylinderAction::Execute(Context &ctx) {
 
     cyl.AddTransformOp().Set(RandomTransform());
   }
+  return ActionResult::Success;
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

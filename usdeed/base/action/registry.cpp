@@ -2,6 +2,7 @@
 
 #include "usdeed/base/action/base.h"
 #include "usdeed/ed.h"
+#include <memory>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/instantiateSingleton.h>
@@ -29,13 +30,10 @@ ActionRegistry &ActionRegistry::GetInstance() {
   return TfSingleton<ActionRegistry>::GetInstance();
 }
 
-ActionBase &ActionRegistry::GetAction(const TfType &type) {
-  if (!_actions.contains(type)) {
-    auto *factory = type.GetFactory<ActionFactoryBase>();
-    TF_AXIOM(factory);
-    _actions[type] = factory->CreateNewAction();
-  }
-  return *_actions[type];
+std::unique_ptr<ActionBase> ActionRegistry::CreateAction(const TfType &type) {
+  auto *factory = type.GetFactory<ActionFactoryBase>();
+  TF_AXIOM(factory);
+  return factory->CreateNewAction();
 }
 
 void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) {

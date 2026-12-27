@@ -9,7 +9,6 @@
 #include <pxr/base/tf/type.h>
 
 #include <concepts>
-#include <map>
 #include <memory>
 #include <pxr/pxr.h>
 #include <set>
@@ -21,7 +20,9 @@ class ActionRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
 
-  [[nodiscard]] ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
+  // A new object for one run.
+  [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
+  CreateAction(const PXR_NS::TfType &type);
 
   ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
   [[nodiscard]] ED_BASE_API static std::string
@@ -32,8 +33,6 @@ private:
 
   ActionRegistry();
   ~ActionRegistry() = default;
-
-  std::map<PXR_NS::TfType, std::unique_ptr<ActionBase>> _actions;
 
   friend class PXR_NS::TfSingleton<ActionRegistry>;
 };

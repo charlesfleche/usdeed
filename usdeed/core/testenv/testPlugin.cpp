@@ -101,7 +101,8 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
-    ED_NS::ActionRegistry::GetInstance().GetAction(type).Execute(ctx);
+    TF_AXIOM(ED_NS::ActionRegistry::CreateAction(type)->Execute(ctx) ==
+             ED_NS::ActionResult::Success);
   }
 
   TF_AXIOM(mark.IsClean());

@@ -16,7 +16,10 @@ PXR_NAMESPACE_USING_DIRECTIVE
 // Not in a namespace: its TfType name is then the class name.
 class TestAction final : public ED_NS::ActionBase {
 public:
-  void Execute(ED_NS::Context &ctx) override { _executedOn = ctx.GetId(); }
+  ED_NS::ActionResult Execute(ED_NS::Context &ctx) override {
+    _executedOn = ctx.GetId();
+    return ED_NS::ActionResult::Success;
+  }
 
   [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
 
@@ -38,19 +41,15 @@ int main() {
   TF_AXIOM(ED_NS::ActionRegistry::GetActionLabel(type) == "TestAction");
   TF_AXIOM(mark.IsClean());
 
-  auto &registry = ED_NS::ActionRegistry::GetInstance();
-  auto &action = registry.GetAction(type);
-  TF_AXIOM(&registry.GetAction(type) == &action);
-
-  // The registry keeps one action. The factory makes a new one each time, which
-  // its owner can destroy.
-  const auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
-  TF_AXIOM(factory);
-  const auto other = factory->CreateNewAction();
-  TF_AXIOM(other && other.get() != &action);
+  // Each run gets its own action.
+  const auto action = ED_NS::ActionRegistry::CreateAction(type);
+  const auto other = ED_NS::ActionRegistry::CreateAction(type);
+  TF_AXIOM(action && other && action != other);
+  TF_AXIOM(&ED_NS::ActionRegistry::GetInstance() ==
+           &ED_NS::ActionRegistry::GetInstance());
 
   ED_NS::Context ctx;
-  action.Execute(ctx);
-  TF_AXIOM(dynamic_cast<TestAction &>(action).ExecutedOn() == ctx.GetId());
+  TF_AXIOM(action->Execute(ctx) == ED_NS::ActionResult::Success);
+  TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;
 }
