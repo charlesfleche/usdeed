@@ -24,6 +24,7 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/references.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/sphere.h>
 
 #include <algorithm>
 #include <functional>
@@ -279,6 +280,57 @@ void TestSpheres() {
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
   TF_AXIOM(!fixture.Has("/Sphere3"));
+  TF_AXIOM(fixture.runs.Run(ActionType("AddManySpheresAction")) ==
+           ActionResult::Failed);
+  mark.Clear();
+  TF_AXIOM(!fixture.Has("/Sphere3"));
+}
+
+// Both actions fail when the layer of the edit target cannot be edited.
+void TestLockedLayer() {
+  const Fixture fixture;
+  fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
+  for (const char *name : {"AddSphereAction", "AddManySpheresAction"}) {
+    const TfErrorMark mark;
+    TF_AXIOM(fixture.runs.Run(ActionType(name)) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+    TF_AXIOM(!fixture.Has("/Sphere1") && !fixture.stack.CanUndo());
+  }
+}
+
+void TestManySpheres() {
+  const Fixture fixture;
+  fixture.Define("/Sphere2");
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(root->ExportToString(&result));
+    return result;
+  };
+  const std::string before = text();
+  TF_AXIOM(fixture.runs.Run(ActionType("AddManySpheresAction")) ==
+           ActionResult::Success);
+  // 100 new names, around the one that the stage had.
+  TF_AXIOM(fixture.Has("/Sphere1") && fixture.Has("/Sphere101") &&
+           !fixture.Has("/Sphere102"));
+  TF_AXIOM(fixture.stage->GetPrimAtPath(SdfPath("/Sphere2"))
+               .GetTypeName()
+               .IsEmpty());
+  // Valid for the USD API, as the spheres of AddSphereAction.
+  const UsdGeomSphere sphere(fixture.stage->GetPrimAtPath(SdfPath("/Sphere1")));
+  double radius = 0;
+  // The radius of the two actions.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+  TF_AXIOM(sphere.GetRadiusAttr().Get(&radius) && radius == 0.5);
+  bool reset = false;
+  TF_AXIOM(sphere.GetOrderedXformOps(&reset).size() == 1);
+
+  const std::string after = text();
+  fixture.Undo();
+  TF_AXIOM(text() == before);
+  fixture.Redo();
+  TF_AXIOM(text() == after);
 }
 
 } // namespace
@@ -290,5 +342,7 @@ int main() {
   TestMissed();
   TestObsolete();
   TestSpheres();
+  TestManySpheres();
+  TestLockedLayer();
   TF_AXIOM(mark.IsClean());
 }

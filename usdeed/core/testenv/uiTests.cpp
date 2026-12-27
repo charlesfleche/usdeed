@@ -158,6 +158,19 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(RootLayerText() == two);
   };
 
+  test = IM_REGISTER_TEST(engine, "actions", "add_many_spheres");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    ctx->ItemClick("//Actions/Add Many Spheres");
+    const auto added = RootLayerText();
+    IM_CHECK(added != before);
+    // All of them in one step.
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(RootLayerText() == before);
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(RootLayerText() == added);
+  };
+
   test = IM_REGISTER_TEST(engine, "hierarchy", "shows_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     ctx->ItemClick("//Actions/Add cylinders");

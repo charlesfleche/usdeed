@@ -6,16 +6,26 @@
 #include <usdeed/base/context/context.h>
 
 #include <pxr/base/gf/vec3d.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/types.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/changeBlock.h>
+#include <pxr/usd/sdf/declareHandles.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/sphere.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformOp.h>
 
 #include <random>
 #include <string>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -45,6 +55,23 @@ constexpr double Radius = 0.5;
   }
 }
 
+// A sphere as AddSphereAction makes it, with Sdf only: in an SdfChangeBlock the
+// stage does not see the edits.
+void DefineSphere(const SdfLayerHandle &layer, const SdfPath &path) {
+  const auto prim = SdfCreatePrimInLayer(layer, path);
+  prim->SetSpecifier(SdfSpecifierDef);
+  prim->SetTypeName(UsdGeomTokens->Sphere);
+  SdfAttributeSpec::New(prim, UsdGeomTokens->radius, SdfValueTypeNames->Double)
+      ->SetDefaultValue(VtValue(Radius));
+  const TfToken translate =
+      UsdGeomXformOp::GetOpName(UsdGeomXformOp::TypeTranslate);
+  SdfAttributeSpec::New(prim, translate, SdfValueTypeNames->Double3)
+      ->SetDefaultValue(VtValue(RandomPosition()));
+  SdfAttributeSpec::New(prim, UsdGeomTokens->xformOpOrder,
+                        SdfValueTypeNames->TokenArray, SdfVariabilityUniform)
+      ->SetDefaultValue(VtValue(VtTokenArray{translate}));
+}
+
 } // namespace
 
 class AddSphereAction final : public ActionBase {
@@ -65,6 +92,39 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
   return ActionResult::Success;
 }
 
+class AddManySpheresAction final : public ActionBase {
+public:
+  ActionResult Execute(Context &ctx) override;
+};
+
+ActionResult AddManySpheresAction::Execute(Context &ctx) {
+  constexpr int count = 100;
+  const auto stage = GetValidStage(ctx);
+  const UsdEditTarget &target = stage->GetEditTarget();
+  // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
+  if (!target.GetLayer()->PermissionToEdit()) {
+    return ActionResult::Failed;
+  }
+  // All the names before the block: the stage must be up to date.
+  std::vector<SdfPath> paths;
+  paths.reserve(count);
+  int index = 1;
+  for (int i = 0; i < count; ++i) {
+    paths.push_back(target.MapToSpecPath(FreeSpherePath(stage, index)));
+    // The edit target can be unable to hold this path.
+    if (paths.back().IsEmpty()) {
+      return ActionResult::Failed;
+    }
+  }
+
+  const SdfChangeBlock block;
+  for (const SdfPath &path : paths) {
+    DefineSphere(target.GetLayer(), path);
+  }
+  return ActionResult::Success;
+}
+
 ED_NAMESPACE_CLOSE_SCOPE
 
+REGISTER_ACTION(ED_NS::AddManySpheresAction)
 REGISTER_ACTION(ED_NS::AddSphereAction)

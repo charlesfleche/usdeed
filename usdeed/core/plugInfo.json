@@ -37,6 +37,10 @@
 
                     # Actions
 
+                    "ed::AddManySpheresAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Add Many Spheres"
+                    },
                     "ed::AddSphereAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Add Sphere"
