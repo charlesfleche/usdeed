@@ -132,5 +132,8 @@ Tested with small programs outside the repository, with OpenUSD 26.11.1.
 
 Found during the implementation:
 
+- The schema registry of USD edits anonymous layers of its own when it is made, on its first use. Inside a record, these edits are missed edits: the tracker makes the registry first. Another library that edits a private layer during a run still causes a missed edit.
 - A crate layer (`.usdc`) does not store the specs of the targets and the connections, nor `targetChildren` and `connectionChildren`: it computes them from `targetPaths` and `connectionPaths`. A value read before an edit can already be the new one. The check of a diff skips them.
 - The path of a variant, `/A{k=on}`, does not have the path of its variant set, `/A{k=}`, as a prefix, although the variant is its child. Do not use `SdfPath::HasPrefix` to find the specs below a spec.
+- The stage opens a layer of value clips when it first reads a value there, if the clips have a manifest. It sends no notice.
+- OpenUSD sends `SdfNotice::LayersDidChange` before `LayersDidChangeSentPerLayer`, which the stage uses to change its layers.

@@ -9,6 +9,8 @@ add_library(usdeedCoreObjects
   context/selection.h
   context/stage.cpp
   context/stage.h
+  context/tracker.cpp
+  context/tracker.h
   context/ui.cpp
   context/ui.h
 
@@ -102,3 +104,6 @@ ed_add_test(testContextStates usdeedCoreObjects)
 
 # The diff of a layer.
 ed_add_test(testRecorder usdeedCoreObjects)
+
+# The layers of a stage.
+ed_add_test(testTracker usdeedCoreObjects)

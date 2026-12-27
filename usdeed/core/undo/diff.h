@@ -35,6 +35,7 @@ public:
 
 private:
   friend class Recorder;
+  friend class LayersDiff;
 
   template <typename T> struct Change {
     T before{};
@@ -83,6 +84,29 @@ private:
   PXR_NS::SdfLayerRefPtr _layer;
   // Sorted: a path comes before all the paths below it.
   std::map<PXR_NS::SdfPath, Spec> _specs;
+};
+
+// What changed in several layers: at most one diff for each.
+class LayersDiff final {
+public:
+  [[nodiscard]] bool IsEmpty() const;
+
+  // True if it is true for all the layers.
+  [[nodiscard]] bool CanUndo() const;
+  [[nodiscard]] bool CanRedo() const;
+
+  // False, and no layer changes, if one of them cannot be done.
+  bool Undo();
+  bool Redo();
+
+  // Adds the changes of a layer that has none here yet.
+  void Add(Diff diff);
+
+private:
+  // Checks all the layers before the first change.
+  bool Apply(bool forward);
+
+  std::vector<Diff> _diffs;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

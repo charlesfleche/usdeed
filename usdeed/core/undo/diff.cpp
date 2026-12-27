@@ -163,6 +163,37 @@ void Diff::Merge(const Diff &later) {
   Prune();
 }
 
+bool LayersDiff::IsEmpty() const { return _diffs.empty(); }
+
+bool LayersDiff::CanUndo() const {
+  return std::ranges::all_of(_diffs, &Diff::CanUndo);
+}
+
+bool LayersDiff::CanRedo() const {
+  return std::ranges::all_of(_diffs, &Diff::CanRedo);
+}
+
+bool LayersDiff::Undo() { return Apply(false); }
+
+bool LayersDiff::Redo() { return Apply(true); }
+
+bool LayersDiff::Apply(bool forward) {
+  if (!(forward ? CanRedo() : CanUndo())) {
+    return false;
+  }
+  const SdfChangeBlock block;
+  for (Diff &diff : _diffs) {
+    diff.Apply(forward);
+  }
+  return true;
+}
+
+void LayersDiff::Add(Diff diff) {
+  if (!diff.IsEmpty()) {
+    _diffs.push_back(std::move(diff));
+  }
+}
+
 VtValue Diff::Sample(const SdfPath &path, double time) const {
   VtValue value;
   _layer->QueryTimeSample(path, time, &value);

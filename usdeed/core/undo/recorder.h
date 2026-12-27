@@ -28,6 +28,12 @@ public:
   void Start();
   // The changes since Start().
   [[nodiscard]] Diff Stop();
+  [[nodiscard]] bool IsRecording() const;
+
+  // False when an other delegate replaced this one.
+  [[nodiscard]] bool IsAttached() const;
+  // True if the layer was edited through this delegate since Start().
+  [[nodiscard]] bool WasEdited() const;
 
 private:
   Recorder() = default;
@@ -72,10 +78,12 @@ private:
   // NOLINTEND(bugprone-reserved-identifier)
 
   // Each edit makes the layer dirty.
+  void Edited();
   void Field(const PXR_NS::SdfPath &path, const PXR_NS::TfToken &field);
   void Sample(const PXR_NS::SdfPath &path, double time);
 
   bool _dirty = false;
+  bool _edited = false;
   // Only between Start() and Stop(). It holds the layer: keeping it longer is a
   // cycle, and the layer is then never destroyed.
   std::unique_ptr<Diff> _diff;

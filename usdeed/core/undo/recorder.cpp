@@ -37,7 +37,12 @@ TfRefPtr<Recorder> Recorder::Attach(const SdfLayerHandle &layer) {
   return recorder;
 }
 
-void Recorder::Start() { _diff.reset(new Diff(_GetLayer())); }
+void Recorder::Start() {
+  _edited = false;
+  // std::make_unique cannot call the private constructor.
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  _diff.reset(new Diff(_GetLayer()));
+}
 
 Diff Recorder::Stop() {
   TF_AXIOM(_diff);
@@ -45,6 +50,17 @@ Diff Recorder::Stop() {
   Diff diff = std::move(*_diff);
   _diff.reset();
   return diff;
+}
+
+bool Recorder::IsRecording() const { return _diff != nullptr; }
+
+bool Recorder::IsAttached() const { return static_cast<bool>(_GetLayer()); }
+
+bool Recorder::WasEdited() const { return _edited; }
+
+void Recorder::Edited() {
+  _dirty = true;
+  _edited = true;
 }
 
 bool Recorder::_IsDirty() { return _dirty; }
@@ -56,14 +72,14 @@ void Recorder::_MarkCurrentStateAsDirty() { _dirty = true; }
 void Recorder::_OnSetLayer(const SdfLayerHandle & /*layer*/) {}
 
 void Recorder::Field(const SdfPath &path, const TfToken &field) {
-  _dirty = true;
+  Edited();
   if (_diff) {
     _diff->RecordField(path, field);
   }
 }
 
 void Recorder::Sample(const SdfPath &path, double time) {
-  _dirty = true;
+  Edited();
   if (_diff) {
     _diff->RecordSample(path, time);
   }
@@ -104,14 +120,14 @@ void Recorder::_OnSetTimeSample(const SdfPath &path, double time,
 
 void Recorder::_OnCreateSpec(const SdfPath &path, SdfSpecType /*type*/,
                              bool /*inert*/) {
-  _dirty = true;
+  Edited();
   if (_diff) {
     _diff->RecordSpec(path);
   }
 }
 
 void Recorder::_OnDeleteSpec(const SdfPath &path, bool /*inert*/) {
-  _dirty = true;
+  Edited();
   if (_diff) {
     _GetLayer()->Traverse(
         path, [this](const SdfPath &spec) { _diff->RecordSpec(spec); });
@@ -119,7 +135,7 @@ void Recorder::_OnDeleteSpec(const SdfPath &path, bool /*inert*/) {
 }
 
 void Recorder::_OnMoveSpec(const SdfPath &oldPath, const SdfPath &newPath) {
-  _dirty = true;
+  Edited();
   if (_diff) {
     _GetLayer()->Traverse(oldPath, [&](const SdfPath &spec) {
       _diff->RecordSpec(spec);
