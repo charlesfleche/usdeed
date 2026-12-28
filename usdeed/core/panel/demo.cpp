@@ -1,3 +1,4 @@
+#include "usdeed/core/action/activate.h"
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/dialog.h"
 #include "usdeed/core/panel/button.h"
@@ -52,6 +53,11 @@ void DemoPanel::Draw(Context &ctx) {
         {.label = "Create Sphere (2m)",
          .type = "ed::AddSphereAction",
          .values = {{SphereTokens->radius, VtValue(2.0)}},
+         .mode = DialogMode::Skip},
+        {.label = "Toggle Active",
+         .type = "ed::ActivateAction",
+         .values = {{ActivateTokens->operation,
+                     VtValue(ActivateOperation::Toggle)}},
          .mode = DialogMode::Skip},
         {.label = "Undo", .type = "ed::UndoAction", .values = {}},
         {.label = "Redo", .type = "ed::RedoAction", .values = {}},

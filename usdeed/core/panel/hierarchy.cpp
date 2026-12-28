@@ -1,3 +1,5 @@
+#include "usdeed/core/action/activate.h"
+#include "usdeed/core/context/action.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/panel/layout.h"
@@ -8,6 +10,8 @@
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
+#include <pxr/base/tf/type.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
@@ -35,6 +39,7 @@ void HierarchyPanel::Draw(Context &ctx) {
   ImGui::Begin("Hierarchy");
   // Selected after the loop: the action edits the stage that the loop reads.
   SdfPath clicked;
+  SdfPath toggled;
 
   if (ImGui::BeginTable("Hierarchy", 3)) {
     const auto &query = ctx.Get<SelectionState>().GetMembershipQuery();
@@ -50,7 +55,8 @@ void HierarchyPanel::Draw(Context &ctx) {
           static_cast<bool>(query.IsPathIncluded(prim.GetPath()));
       ImGui::TableNextColumn();
       if (ImGui::Selectable(prim.GetPath().GetText(), selected,
-                            ImGuiSelectableFlags_SpanAllColumns)) {
+                            ImGuiSelectableFlags_SpanAllColumns |
+                                ImGuiSelectableFlags_AllowOverlap)) {
         clicked = prim.GetPath();
       }
 
@@ -58,12 +64,26 @@ void HierarchyPanel::Draw(Context &ctx) {
       ImGui::TextUnformatted(prim.GetTypeName().GetText());
 
       ImGui::TableNextColumn();
-      ImGui::TextUnformatted(prim.IsActive() ? "Active" : "Inactive");
+      ImGui::PushID(prim.GetPath().GetText());
+      bool active = prim.IsActive();
+      if (ImGui::Checkbox("##active", &active)) {
+        toggled = prim.GetPath();
+      }
+      ImGui::PopID();
     }
     ImGui::EndTable();
   }
   if (!clicked.IsEmpty()) {
     SelectClicked(ctx, clicked);
+  }
+  // Not with the button of the action: CanExecute() is for the selection, and
+  // this is the prim of the row, selected or not.
+  if (!toggled.IsEmpty()) {
+    // Run() reports a failure itself.
+    static_cast<void>(ctx.Get<ActionState>().Run(
+        TfType::FindByName("ed::ActivateAction"),
+        {{ActivateTokens->paths, VtValue(SdfPathVector{toggled})},
+         {ActivateTokens->operation, VtValue(ActivateOperation::Toggle)}}));
   }
 
   ImGui::End();

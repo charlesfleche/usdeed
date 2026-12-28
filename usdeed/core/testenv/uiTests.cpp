@@ -456,6 +456,49 @@ void ClickViewport(ImGuiTestContext *test, const ImVec2 &position) {
   test->Yield(2);
 }
 
+void RegisterActivateTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "hierarchy", "activates");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath first("/UiFirst");
+    const SdfPath second("/UiSecond");
+    IM_CHECK(static_cast<bool>(stage->DefinePrim(first)));
+    IM_CHECK(static_cast<bool>(stage->DefinePrim(second)));
+    const auto active = [&](const SdfPath &path) {
+      return stage->GetPrimAtPath(path).IsActive();
+    };
+    ctx->Yield(2);
+    ctx->ItemClick(Row("UiFirst").c_str());
+
+    // The control of an other row: the selection does not change.
+    const auto toggle = Row("UiSecond") + "/##active";
+    ctx->ItemClick(toggle.c_str());
+    IM_CHECK(!active(second));
+    IM_CHECK(active(first));
+    IM_CHECK(Selected() == SdfPathSet{first});
+    // The row of the inactive prim stays.
+    ctx->ItemClick(toggle.c_str());
+    IM_CHECK(active(second));
+
+    // All the selected prims at once, from the demo panel.
+    ctx->KeyDown(ImGuiMod_Ctrl);
+    ctx->ItemClick(Row("UiSecond").c_str());
+    ctx->KeyUp(ImGuiMod_Ctrl);
+    ctx->ItemClick("//Demo/Toggle Active");
+    IM_CHECK(!active(first) && !active(second));
+    ctx->ItemClick("//Demo/Toggle Active");
+    IM_CHECK(active(first) && active(second));
+
+    // The four toggles, and the two selections.
+    Undo(6);
+    IM_CHECK(stage->RemovePrim(first));
+    IM_CHECK(stage->RemovePrim(second));
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
 void RegisterViewportTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "viewport", "selects");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -708,6 +751,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   RegisterDialogTests(engine);
   RegisterSelectionTests(engine);
+  RegisterActivateTests(engine);
   RegisterViewportTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
