@@ -219,20 +219,21 @@ void Undo(int count) {
   return window != nullptr && window->WasActive;
 }
 
-// The checks of the Test Engine are macros that return from the test, and the
-// numbers are the values of the tests.
-// NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 // The viewport draws nothing in the rest of this test: it is most of the time
 // of a frame with ASan. For the tests that check only the state: the others
 // draw what the actions make.
 void SkipViewport(ImGuiTestContext *test) { test->GenericVars.Bool2 = true; }
+
+// The checks of the Test Engine are macros that return from the test, and the
+// numbers are the values of the tests.
+// NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 void RegisterDialogTests(ImGuiTestEngine *engine) {
   // First: it empties the stage, so that the frames of the next tests are
   // cheap.
   ImGuiTest *test = IM_REGISTER_TEST(engine, "dialog", "disabled_actions");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     while (Actions().GetCommandStack().CanUndo()) {
       static_cast<void>(Actions().Undo());
     }
@@ -254,6 +255,7 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "dialog", "updates_radius");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     const auto before = RootLayerText();
     ctx->ItemClick("//Actions/Add Sphere");
     // A typed value, then a drag: the release of the mouse does not end the
@@ -502,8 +504,6 @@ void RegisterActivateTests(ImGuiTestEngine *engine) {
 void RegisterViewportTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "viewport", "selects");
   test->TestFunc = [](ImGuiTestContext *ctx) {
-    // An earlier test opens it, over the center.
-    ctx->WindowCollapse("//Plugins", true);
     // Nothing left of the earlier tests is in front.
     while (Actions().GetCommandStack().CanUndo()) {
       static_cast<void>(Actions().Undo());
@@ -611,6 +611,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "actions", "undo_and_redo");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     const auto before = CylinderPaths();
     ctx->ItemClick("//Actions/Add cylinders");
     const auto added = CylinderPaths();
@@ -623,6 +624,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "actions", "add_sphere");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     const auto before = RootLayerText();
     ctx->ItemClick("//Actions/Add Sphere");
     const auto one = RootLayerText();
@@ -659,6 +661,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "hierarchy", "shows_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     ctx->ItemClick("//Actions/Add cylinders");
     const auto paths = CylinderPaths();
     IM_CHECK(!paths.empty());
@@ -671,6 +674,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "undo", "shows_commands");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     ctx->ItemClick("//Actions/Add cylinders");
     ctx->ItemClick("//Actions/Add Sphere");
     // Each FrameText draws 2 frames: read the text one time for each state.
@@ -694,13 +698,18 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "plugins", "opens");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     IM_CHECK(LineWith(FrameText(ctx), "| usdeedCore |").empty());
     ctx->WindowCollapse("//Plugins", false);
     IM_CHECK(!LineWith(FrameText(ctx), "| usdeedCore |").empty());
+    // Closed again: it covers the center of the viewport, and its rows make
+    // each later frame slower.
+    ctx->WindowCollapse("//Plugins", true);
   };
 
   test = IM_REGISTER_TEST(engine, "diagnostic", "shows_warning");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     TF_WARN("A warning of the UI tests");
     const auto line = LineWith(FrameText(ctx), "A warning of the UI tests");
     IM_CHECK(line.find("Warning") != std::string::npos);
@@ -708,6 +717,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "diagnostic", "shows_error");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     TF_RUNTIME_ERROR("An error of the UI tests");
     const auto line = LineWith(FrameText(ctx), "An error of the UI tests");
     IM_CHECK(line.find("Error") != std::string::npos);
@@ -715,6 +725,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "diagnostic", "shows_one_line_per_row");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     TF_WARN("First line of the UI tests\nand second line");
     const auto line = LineWith(FrameText(ctx), "First line of the UI tests");
     IM_CHECK(line.find("and second line") != std::string::npos);
@@ -722,6 +733,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "diagnostic", "follows_new_rows_at_bottom");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     constexpr int MoreThanThePanelShows = 200;
     for (int i = 0; i < MoreThanThePanelShows; ++i) {
       TF_STATUS("A row to scroll");
