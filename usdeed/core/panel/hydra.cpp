@@ -1,21 +1,28 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
+#include "usdeed/core/panel/select.h"
 #include "usdeed/ed.h"
 
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/prim.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec4d.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/diagnosticLite.h>
+#include <pxr/imaging/hd/sceneDelegate.h>
+#include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/pxr.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
+
+#include <imgui.h>
 
 #include <cstdint>
 #include <memory>
@@ -23,6 +30,31 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
+
+namespace {
+
+// The left button was released over the viewport, where it was pressed, without
+// a drag.
+[[nodiscard]] bool ViewportClicked() {
+  const ImGuiIO &input = ImGui::GetIO();
+  // ImGui does not update the drag distance in the frame of the release, which
+  // the last move of a fast drag can share.
+  const ImVec2 moved(
+      input.MousePos.x - input.MouseClickedPos[ImGuiMouseButton_Left].x,
+      input.MousePos.y - input.MouseClickedPos[ImGuiMouseButton_Left].y);
+  const float threshold = input.MouseDragThreshold * input.MouseDragThreshold;
+  return ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+         !input.MouseDownOwned[ImGuiMouseButton_Left] &&
+         !input.WantCaptureMouse &&
+         input.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < threshold &&
+         (moved.x * moved.x) + (moved.y * moved.y) < threshold;
+}
+
+[[nodiscard]] GfVec2d ImVec2ToGf(const ImVec2 &vec) {
+  return {static_cast<double>(vec.x), static_cast<double>(vec.y)};
+}
+
+} // namespace
 
 class HydraPanel final : public PanelBase {
 public:
@@ -35,6 +67,10 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(HydraPanel);
 
   [[nodiscard]] UsdImagingGLEngine &GetEngine(const Context &ctx);
+
+  // The prim under the mouse, or an empty path. `camera` is the one of the last
+  // draw.
+  [[nodiscard]] SdfPath Pick(Context &ctx, const GfFrustum &camera);
 
   std::unique_ptr<UsdImagingGLEngine> _engine;
   UsdImagingGLRenderParams _params;
@@ -80,6 +116,45 @@ void HydraPanel::Draw(Context &ctx) {
   engine.SetRenderViewport(GfVec4d(0, 0, size[0], size[1]));
   engine.SetCameraState(_view, proj.ComputeProjectionMatrix());
   engine.Render(ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params);
+
+  // A pick renders the scene again: only for a click.
+  if (ViewportClicked()) {
+    SelectClicked(ctx, Pick(ctx, proj));
+  }
+}
+
+SdfPath HydraPanel::Pick(Context &ctx, const GfFrustum &camera) {
+  // The mouse and the display have the unit of the window, which can differ
+  // from the pixels of the framebuffer. Both become -1 to 1, with y up.
+  const ImGuiIO &input = ImGui::GetIO();
+  const GfVec2d mouse(ImVec2ToGf(input.MousePos));
+  const GfVec2d display(ImVec2ToGf(input.DisplaySize));
+  const GfVec2d position((2.0 * mouse[0] / display[0]) - 1.0,
+                         1.0 - (2.0 * mouse[1] / display[1]));
+  // The part of the camera that sees one pixel.
+  const auto &size = ctx.Get<UiState>().GetFramebufferSize();
+  const GfFrustum pixel = camera.ComputeNarrowedFrustum(
+      position, GfVec2d(1.0 / size[0], 1.0 / size[1]));
+
+  UsdImagingGLEngine::IntersectionResultVector results;
+  if (!GetEngine(ctx).TestIntersection(
+          {.resolveMode = HdxPickTokens->resolveNearestToCenter}, _view,
+          pixel.ComputeProjectionMatrix(),
+          ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params,
+          &results)) {
+    return {};
+  }
+  // The instancer for one of its instances, not a prototype.
+  const auto &hit = results.front();
+  UsdPrim prim = ctx.Get<StageState>().GetStage()->GetPrimAtPath(
+      hit.instancerContext.empty() ? hit.hitPrimPath
+                                   : hit.instancerContext.front().first);
+  // A native instance, not a prim in it, which the hierarchy does not show and
+  // no action can edit.
+  while (prim.IsInstanceProxy()) {
+    prim = prim.GetParent();
+  }
+  return prim.GetPath();
 }
 
 UsdImagingGLEngine &HydraPanel::GetEngine(const Context &ctx) {

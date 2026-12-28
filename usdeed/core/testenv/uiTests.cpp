@@ -22,8 +22,12 @@
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
 // see this use.
+#include <pxr/usd/sdf/types.h>
+#include <pxr/usd/usd/inherits.h>
 #include <pxr/usd/usd/primRange.h> // IWYU pragma: keep
 #include <pxr/usd/usdGeom/cylinder_1.h>
+#include <pxr/usd/usdGeom/pointInstancer.h>
+#include <pxr/usd/usdGeom/xform.h>
 
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/dialog.h"
@@ -33,7 +37,9 @@
 #include <imgui_te_context.h>
 #include <imgui_te_engine.h>
 #include <imgui_te_exporters.h>
+#include <imgui_te_internal.h>
 #include <pxr/base/gf/vec3d.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
@@ -190,6 +196,13 @@ void BeforePanels(ImGuiTestContext *test) {
 // the stage.
 void UndoTo(const std::string &text) {
   while (RootLayerText() != text && Actions().GetCommandStack().CanUndo()) {
+    static_cast<void>(Actions().Undo());
+  }
+}
+
+// Without a click: a click takes frames, which are slow with ASan.
+void Undo(int count) {
+  for (int i = 0; i < count; ++i) {
     static_cast<void>(Actions().Undo());
   }
 }
@@ -428,12 +441,119 @@ void RegisterSelectionTests(ImGuiTestEngine *engine) {
     IM_CHECK(Selected() == SdfPathSet{first});
 
     // The four selections, and the sphere.
-    for (int i = 0; i < 5; ++i) {
-      ctx->ItemClick("//Actions/Undo");
-    }
+    Undo(5);
     IM_CHECK(Selected().empty());
     IM_CHECK(stage->RemovePrim(first));
     IM_CHECK(stage->RemovePrim(second));
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
+// Clicks in the viewport, away from all the panels.
+void ClickViewport(ImGuiTestContext *test, const ImVec2 &position) {
+  test->MouseMoveToPos(position);
+  test->MouseClick();
+  test->Yield(2);
+}
+
+void RegisterViewportTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "viewport", "selects");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    // An earlier test opens it, over the center.
+    ctx->WindowCollapse("//Plugins", true);
+    // Nothing left of the earlier tests is in front.
+    while (Actions().GetCommandStack().CanUndo()) {
+      static_cast<void>(Actions().Undo());
+    }
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    // The camera looks at the origin, which is at the center of the window. A
+    // click on nothing: high above it.
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+    const ImVec2 nothing(size.x * 0.5F, size.y * 0.05F);
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    ctx->Yield(2);
+
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    ctx->KeyDown(ImGuiMod_Ctrl);
+    ClickViewport(ctx, nothing);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected().empty());
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    ctx->KeyUp(ImGuiMod_Ctrl);
+    ClickViewport(ctx, nothing);
+    IM_CHECK(Selected().empty());
+
+    // Not a click: a drag.
+    ctx->MouseMoveToPos(center);
+    ctx->MouseDragWithDelta(ImVec2(40.0F, 0.0F));
+    ctx->Yield(2);
+    IM_CHECK(Selected().empty());
+    // Nor a drag whose last move is in the frame of the release, after a
+    // selection.
+    ClickViewport(ctx, center);
+    ctx->MouseMoveToPos(center);
+    ctx->MouseDown();
+    ctx->Inputs->MousePosValue = nothing;
+    ctx->Inputs->MouseButtonsValue = 0;
+    ctx->Yield(2);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    ClickViewport(ctx, nothing);
+    // Nor a press on a panel that is released in the viewport.
+    ctx->MouseMove("//Actions/Undo");
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(center);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK(Selected().empty());
+
+    // The six selections.
+    Undo(6);
+    IM_CHECK(stage->RemovePrim(sphere));
+    IM_CHECK(RootLayerText() == before);
+  };
+
+  // An instance selects a path of the instance or the instancer, not one in a
+  // prototype.
+  test = IM_REGISTER_TEST(engine, "viewport", "selects_instances");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+
+    const SdfPath source("/_UiClass");
+    IM_CHECK(static_cast<bool>(stage->CreateClassPrim(source)));
+    IM_CHECK(static_cast<bool>(
+        UsdGeomSphere::Define(stage, source.AppendChild(TfToken("Ball")))));
+    const UsdPrim instance =
+        UsdGeomXform::Define(stage, SdfPath("/UiI")).GetPrim();
+    IM_CHECK(instance.GetInherits().AddInherit(source));
+    IM_CHECK(instance.SetInstanceable(true));
+    ctx->Yield(2);
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{instance.GetPath()});
+    Undo(1);
+    IM_CHECK(stage->RemovePrim(instance.GetPath()));
+    IM_CHECK(stage->RemovePrim(source));
+
+    const SdfPath instancerPath("/UiP");
+    auto instancer = UsdGeomPointInstancer::Define(stage, instancerPath);
+    const SdfPath ball = instancerPath.AppendChild(TfToken("Ball"));
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, ball)));
+    IM_CHECK(instancer.CreatePrototypesRel().AddTarget(ball));
+    instancer.CreateProtoIndicesAttr().Set(VtIntArray{0});
+    instancer.CreatePositionsAttr().Set(VtVec3fArray{GfVec3f(0.0F)});
+    ctx->Yield(2);
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{instancerPath});
+    Undo(1);
+    IM_CHECK(stage->RemovePrim(instancerPath));
     IM_CHECK(RootLayerText() == before);
   };
 }
@@ -588,6 +708,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   RegisterDialogTests(engine);
   RegisterSelectionTests(engine);
+  RegisterViewportTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs

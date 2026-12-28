@@ -97,6 +97,7 @@ PRIVATE
   usdeed_base
   ImGui
   hd
+  hdx
   usdImaging
   usdImagingGL
 )
