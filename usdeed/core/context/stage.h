@@ -33,6 +33,11 @@ public:
   [[nodiscard]] static PXR_NS::UsdCollectionAPI
   MakeSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
+  // The targets of this collection: also the inactive prims, which the
+  // collection does not include.
+  [[nodiscard]] static PXR_NS::SdfPathSet
+  GetSelectedPaths(const PXR_NS::UsdStageWeakPtr &stage);
+
 private:
   ED_DISABLE_COPY_AND_ASSIGN(StageState);
 

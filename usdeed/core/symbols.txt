@@ -1,4 +1,5 @@
 typeinfo for ed::ActionFactoryBase
+typeinfo for ed::ActivateOperation
 typeinfo for ed::CommandBase
 typeinfo for ed::ContextStateBase
 typeinfo for ed::ContextStateFactoryBase
@@ -7,6 +8,7 @@ typeinfo for ed::PanelFactoryBase
 typeinfo for ed::SelectOperation
 typeinfo for ed::System
 typeinfo name for ed::ActionFactoryBase
+typeinfo name for ed::ActivateOperation
 typeinfo name for ed::CommandBase
 typeinfo name for ed::ContextStateBase
 typeinfo name for ed::ContextStateFactoryBase

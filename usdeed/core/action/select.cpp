@@ -42,11 +42,7 @@ public:
 
 ActionResult SelectAction::Execute(Context &ctx, const Parameters &params) {
   const auto stage = GetValidStage(ctx);
-  SdfPathVector targets;
-  if (const auto collection = StageState::GetSelectionCollection(stage)) {
-    collection.GetIncludesRel().GetTargets(&targets);
-  }
-  const SdfPathSet selected(targets.begin(), targets.end());
+  const SdfPathSet selected = StageState::GetSelectedPaths(stage);
 
   SdfPathSet wanted = selected;
   const auto &paths = params.Get<SdfPathVector>(SelectTokens->paths);

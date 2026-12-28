@@ -61,6 +61,10 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Redo"
                     },
+                    "ed::ActivateAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Activate"
+                    },
                     "ed::SelectAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Select"

@@ -8,6 +8,7 @@
 // cppcheck-suppress-file knownArgument
 // cppcheck-suppress-file nullPointerRedundantCheck
 
+#include "usdeed/core/action/activate.h"
 #include "usdeed/core/action/select.h"
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/action.h"
@@ -41,7 +42,9 @@
 #include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usd/editTarget.h>
+#include <pxr/usd/usd/inherits.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/references.h>
 #include <pxr/usd/usd/stage.h>
@@ -1187,6 +1190,130 @@ void TestSelect() {
   mark.Clear();
 }
 
+void TestActivate() {
+  using ED_NS::ActivateOperation;
+  Fixture fixture;
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const SdfPath parent("/Parent");
+  const SdfPath child("/Parent/Child");
+  const SdfPath other("/Other");
+  // Without a spec at the edit target.
+  {
+    const UsdEditContext session(fixture.stage,
+                                 fixture.stage->GetSessionLayer());
+    TF_AXIOM(fixture.stage->DefinePrim(child));
+    TF_AXIOM(fixture.stage->DefinePrim(other));
+  }
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(root->ExportToString(&result));
+    return result;
+  };
+  const std::string before = text();
+  const auto active = [&](const SdfPath &path) {
+    return fixture.stage->GetPrimAtPath(path).IsActive();
+  };
+  const TfType type = TfType::FindByName("ed::ActivateAction");
+  const auto run = [&](const SdfPathVector &paths,
+                       ActivateOperation operation) {
+    TF_AXIOM(fixture.actions.Run(
+                 type, {{ED_NS::ActivateTokens->paths, VtValue(paths)},
+                        {ED_NS::ActivateTokens->operation,
+                         VtValue(operation)}}) == ActionResult::Success);
+  };
+
+  // Nothing is selected. Activating an active prim adds no entry.
+  TF_AXIOM(!ED_NS::CanExecute(fixture.ctx, type));
+  run({other}, ActivateOperation::Activate);
+  TF_AXIOM(fixture.stack.GetCommands().empty());
+
+  // The child before the parent, which removes it from the stage: one entry.
+  run({parent, child, other, other, SdfPath("/Missing")},
+      ActivateOperation::Deactivate);
+  TF_AXIOM(!active(parent) && !active(other));
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  run({parent}, ActivateOperation::Activate);
+  TF_AXIOM(active(parent) && !active(child));
+  // Each prim of a mixed list changes.
+  run({parent, other}, ActivateOperation::Toggle);
+  TF_AXIOM(!active(parent) && active(other));
+  for (int i = 0; i < 3; ++i) {
+    fixture.Undo();
+  }
+  // No "active" value stays, and no spec.
+  TF_AXIOM(text() == before);
+  TF_AXIOM(active(child) && active(other));
+
+  // A parent and its child: both come back, with Activate and with a second
+  // Toggle.
+  run({parent, child}, ActivateOperation::Deactivate);
+  run({parent, child}, ActivateOperation::Activate);
+  TF_AXIOM(active(parent) && active(child));
+  run({parent, child}, ActivateOperation::Toggle);
+  TF_AXIOM(!active(parent));
+  run({parent, child}, ActivateOperation::Toggle);
+  TF_AXIOM(active(parent) && active(child));
+  // A child that only its inactive parent hides stays as it is.
+  run({parent}, ActivateOperation::Deactivate);
+  run({parent, child}, ActivateOperation::Toggle);
+  TF_AXIOM(active(parent) && active(child));
+  while (fixture.stack.CanUndo()) {
+    fixture.Undo();
+  }
+  TF_AXIOM(text() == before);
+
+  // By default, the selected prims, also the inactive ones.
+  TF_AXIOM(fixture.actions.Run(TfType::FindByName("ed::SelectAction"),
+                               {{ED_NS::SelectTokens->paths,
+                                 VtValue(SdfPathVector{child, other})}}) ==
+           ActionResult::Success);
+  TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
+  const ED_NS::ParameterValues toggle{
+      {ED_NS::ActivateTokens->operation, VtValue(ActivateOperation::Toggle)}};
+  TF_AXIOM(fixture.actions.Run(type, toggle) == ActionResult::Success);
+  TF_AXIOM(!active(child) && !active(other));
+  TF_AXIOM(fixture.actions.Run(type, toggle) == ActionResult::Success);
+  TF_AXIOM(active(child) && active(other));
+
+  // USD refuses to edit a prim in an instance: all is rolled back.
+  const SdfPath source("/_Class");
+  TF_AXIOM(fixture.stage->CreateClassPrim(source));
+  TF_AXIOM(fixture.stage->DefinePrim(source.AppendChild(TfToken("Part"))));
+  const UsdPrim off =
+      fixture.stage->DefinePrim(source.AppendChild(TfToken("Off")));
+  TF_AXIOM(off.SetActive(false));
+  const UsdPrim instance = fixture.stage->DefinePrim(SdfPath("/Instance"));
+  TF_AXIOM(instance.GetInherits().AddInherit(source));
+  TF_AXIOM(instance.SetInstanceable(true));
+  const TfErrorMark mark;
+  run({other}, ActivateOperation::Activate);
+  TF_AXIOM(
+      fixture.actions.Run(
+          type, {{ED_NS::ActivateTokens->paths,
+                  VtValue(SdfPathVector{SdfPath("/Instance/Part"), other})},
+                 {ED_NS::ActivateTokens->operation,
+                  VtValue(ActivateOperation::Deactivate)}}) ==
+      ActionResult::Failed);
+  TF_AXIOM(active(other));
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(fixture.actions.Run(
+               type, {{ED_NS::ActivateTokens->paths,
+                       VtValue(SdfPathVector{SdfPath("/Instance/Off")})}}) ==
+           ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+
+  // A locked layer.
+  root->SetPermissionToEdit(false);
+  TF_AXIOM(
+      fixture.actions.Run(type, {{ED_NS::ActivateTokens->operation,
+                                  VtValue(ActivateOperation::Deactivate)}}) ==
+      ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+}
+
 void TestCanExecute() {
   Fixture fixture;
   Context &ctx = fixture.ctx;
@@ -1324,5 +1451,6 @@ int main() {
   TestDialog();
   TestLazyPlugin();
   TestSelect();
+  TestActivate();
   TF_AXIOM(mark.IsClean());
 }

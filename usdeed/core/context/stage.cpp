@@ -13,6 +13,7 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
 
@@ -45,6 +46,14 @@ StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   static const SdfPath collection_path =
       GetSelectionPrimPath().AppendProperty(TfToken("collection:selection"));
   return UsdCollectionAPI::Get(stage, collection_path);
+}
+
+SdfPathSet StageState::GetSelectedPaths(const UsdStageWeakPtr &stage) {
+  SdfPathVector targets;
+  if (const auto collection = GetSelectionCollection(stage)) {
+    collection.GetIncludesRel().GetTargets(&targets);
+  }
+  return {targets.begin(), targets.end()};
 }
 
 UsdCollectionAPI
