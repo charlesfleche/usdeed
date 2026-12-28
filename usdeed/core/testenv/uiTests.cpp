@@ -3,6 +3,7 @@
 // file. It does nothing unless the environment variable USDEED_UI_TESTS is
 // true.
 
+#include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
 
@@ -17,6 +18,7 @@
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
 // see this use.
@@ -381,6 +383,61 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
   };
 }
 
+// The row of the hierarchy of a root prim. Its label has a "/", which the
+// engine takes for a separator without the "\\".
+[[nodiscard]] std::string Row(const std::string &name) {
+  return "//Hierarchy/Hierarchy/\\/" + name;
+}
+
+[[nodiscard]] SdfPathSet Selected() {
+  return CurrentContext().Get<SelectionState>().GetIncludedPathSet();
+}
+
+void RegisterSelectionTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "hierarchy", "selects");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    // Not actions: they are not in the undo stack.
+    const SdfPath first("/UiFirst");
+    const SdfPath second("/UiSecond");
+    IM_CHECK(static_cast<bool>(stage->DefinePrim(first)));
+    IM_CHECK(static_cast<bool>(stage->DefinePrim(second)));
+    ctx->Yield(2);
+
+    // A selection closes the dialog of the last run.
+    ctx->ItemClick("//Actions/Add Sphere");
+    IM_CHECK(DialogShown(ctx));
+    ctx->ItemClick(Row("UiFirst").c_str());
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(Selected() == SdfPathSet{first});
+
+    ctx->KeyDown(ImGuiMod_Ctrl);
+    ctx->ItemClick(Row("UiSecond").c_str());
+    IM_CHECK(Selected() == (SdfPathSet{first, second}));
+    ctx->ItemClick(Row("UiFirst").c_str());
+    IM_CHECK(Selected() == SdfPathSet{second});
+    ctx->KeyUp(ImGuiMod_Ctrl);
+    ctx->ItemClick(Row("UiFirst").c_str());
+    IM_CHECK(Selected() == SdfPathSet{first});
+
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(Selected() == SdfPathSet{second});
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(Selected() == SdfPathSet{first});
+
+    // The four selections, and the sphere.
+    for (int i = 0; i < 5; ++i) {
+      ctx->ItemClick("//Actions/Undo");
+    }
+    IM_CHECK(Selected().empty());
+    IM_CHECK(stage->RemovePrim(first));
+    IM_CHECK(stage->RemovePrim(second));
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -530,6 +587,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   };
 
   RegisterDialogTests(engine);
+  RegisterSelectionTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs

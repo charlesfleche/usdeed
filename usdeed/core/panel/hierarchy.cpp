@@ -1,6 +1,7 @@
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/panel/layout.h"
+#include "usdeed/core/panel/select.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
@@ -11,6 +12,7 @@
 #include <pxr/usd/usd/prim.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
 // see this use.
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/primRange.h> // IWYU pragma: keep
 
 #include <imgui.h>
@@ -31,6 +33,8 @@ void HierarchyPanel::Draw(Context &ctx) {
       .left = 0.0F, .top = 0.0F, .width = 0.25F, .height = 0.7F};
   SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Hierarchy");
+  // Selected after the loop: the action edits the stage that the loop reads.
+  SdfPath clicked;
 
   if (ImGui::BeginTable("Hierarchy", 3)) {
     const auto &query = ctx.Get<SelectionState>().GetMembershipQuery();
@@ -45,8 +49,10 @@ void HierarchyPanel::Draw(Context &ctx) {
       const bool selected =
           static_cast<bool>(query.IsPathIncluded(prim.GetPath()));
       ImGui::TableNextColumn();
-      ImGui::Selectable(prim.GetPath().GetText(), selected,
-                        ImGuiSelectableFlags_SpanAllColumns);
+      if (ImGui::Selectable(prim.GetPath().GetText(), selected,
+                            ImGuiSelectableFlags_SpanAllColumns)) {
+        clicked = prim.GetPath();
+      }
 
       ImGui::TableNextColumn();
       ImGui::TextUnformatted(prim.GetTypeName().GetText());
@@ -55,6 +61,9 @@ void HierarchyPanel::Draw(Context &ctx) {
       ImGui::TextUnformatted(prim.IsActive() ? "Active" : "Inactive");
     }
     ImGui::EndTable();
+  }
+  if (!clicked.IsEmpty()) {
+    SelectClicked(ctx, clicked);
   }
 
   ImGui::End();
