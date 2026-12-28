@@ -18,9 +18,13 @@
 #include <pxr/pxr.h>
 #include <pxr/usd/pcp/node.h>
 #include <pxr/usd/pcp/primIndex.h>
+#include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/declareHandles.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/schema.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/prim.h>
@@ -29,8 +33,10 @@
 #include <pxr/usd/usdGeom/sphere.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -74,6 +80,12 @@ struct Script final {
       };
   // Of the text parameter: no text can be within them.
   ED_NS::Limits nameLimits;
+  // No result by default: a new Execute().
+  std::function<std::optional<ActionResult>(Context &,
+                                            const ED_NS::Parameters &)>
+      update = [](Context &, const ED_NS::Parameters &) {
+        return std::optional<ActionResult>();
+      };
   ED_NS::Parameters got;
   int prepared = 0;
   int executed = 0;
@@ -128,6 +140,11 @@ public:
     ++TheScript().executed;
     TheScript().got = params;
     return TheScript().execute(ctx, params);
+  }
+
+  [[nodiscard]] std::optional<ActionResult>
+  Update(Context &ctx, const ED_NS::Parameters &params) const override {
+    return TheScript().update(ctx, params);
   }
 };
 
@@ -583,6 +600,355 @@ void TestParameters() {
   TF_AXIOM(script.executed == executed);
 }
 
+// How an update is done.
+enum class Way : std::uint8_t { InPlace, ExecuteAgain };
+
+// A run of ParameterAction: it writes its size in the comment of the root
+// layer, which is the whole result of the run, and defines /S when the size is
+// more than zero.
+struct Sized final {
+  const Fixture &fixture;
+  Script &script = TheScript();
+
+  explicit Sized(const Fixture &host) : fixture(host) {
+    script = Script();
+    script.prepare = [](ED_NS::Parameters &params) {
+      params.Set(Path(), VtValue(std::string("/S")));
+    };
+    script.execute = [this](Context &, const ED_NS::Parameters &params) {
+      return Edit(params);
+    };
+  }
+
+  ActionResult Edit(const ED_NS::Parameters &params) const {
+    const double size = params.Get<double>(Size());
+    if (size > 0) {
+      fixture.stage->GetRootLayer()->SetComment(std::to_string(size));
+      fixture.Define("/S");
+    }
+    return ActionResult::Success;
+  }
+
+  // Update() edits in place when the size stays more than zero.
+  void InPlace(ActionResult result = ActionResult::Success) const {
+    script.update = [this, result](Context &, const ED_NS::Parameters &params) {
+      TF_AXIOM(Edit(params) == ActionResult::Success);
+      return std::optional(result);
+    };
+  }
+
+  [[nodiscard]] ActionResult Run(double size = 1.0) const {
+    return fixture.actions.Run(TfType::Find<ParameterAction>(),
+                               {{Size(), VtValue(size)}});
+  }
+
+  [[nodiscard]] ActionResult Update(double size) const {
+    return fixture.actions.Update({{Size(), VtValue(size)}});
+  }
+
+  [[nodiscard]] std::string Text() const {
+    std::string text;
+    TF_AXIOM(fixture.stage->GetRootLayer()->ExportToString(&text));
+    return text;
+  }
+
+  // The result of a run with this size.
+  [[nodiscard]] bool Shows(double size) const {
+    return fixture.Has("/S") &&
+           fixture.stage->GetRootLayer()->GetComment() == std::to_string(size);
+  }
+
+  [[nodiscard]] size_t Entries() const {
+    return fixture.stack.GetCommands().size();
+  }
+};
+
+void TestUpdate(Way way) {
+  const bool inPlace = way == Way::InPlace;
+  const Fixture fixture;
+  const Sized sized(fixture);
+  if (inPlace) {
+    sized.InPlace();
+  }
+  const std::string before = sized.Text();
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Success);
+  TF_AXIOM(sized.Update(3.0) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(3.0) && sized.Entries() == 1);
+  TF_AXIOM(sized.script.prepared == 1);
+  TF_AXIOM(sized.script.executed == (inPlace ? 1 : 3));
+  // The values of the run stay.
+  TF_AXIOM(fixture.actions.Update({}) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(3.0));
+
+  // A failure and a cancel restore the result and the values.
+  const std::string three = sized.Text();
+  for (const auto result : {ActionResult::Failed, ActionResult::Cancelled}) {
+    if (inPlace) {
+      sized.InPlace(result);
+    } else {
+      sized.script.execute = [&](Context &, const ED_NS::Parameters &params) {
+        TF_AXIOM(sized.Edit(params) == ActionResult::Success);
+        fixture.Define("/Partial");
+        return result;
+      };
+    }
+    const TfErrorMark mark;
+    TF_AXIOM(sized.Update(4.0) == result);
+    TF_AXIOM(mark.IsClean() == (result == ActionResult::Cancelled));
+    mark.Clear();
+    TF_AXIOM(sized.Text() == three && sized.Entries() == 1);
+  }
+
+  fixture.Undo();
+  TF_AXIOM(sized.Text() == before);
+  fixture.Redo();
+  TF_AXIOM(sized.Text() == three);
+}
+
+// The entry comes with the first edit, and stays when the edits are gone.
+void TestUpdateEmpty(Way way) {
+  const bool inPlace = way == Way::InPlace;
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const std::string before = sized.Text();
+  TF_AXIOM(fixture.Add("/A") == ActionResult::Success);
+  fixture.Undo();
+  if (inPlace) {
+    sized.InPlace();
+  }
+  TF_AXIOM(sized.Run(0.0) == ActionResult::Success);
+  TF_AXIOM(sized.Update(0.0) == ActionResult::Success);
+  // No edit yet: Redo is still possible.
+  TF_AXIOM(fixture.stack.CanRedo() && !fixture.stack.CanUndo());
+  TF_AXIOM(sized.Update(1.0) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(1.0) && sized.Entries() == 1 &&
+           !fixture.stack.CanRedo());
+
+  // Back to the start. An in-place update edits the same things, so the test
+  // removes them.
+  if (inPlace) {
+    sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+      TF_AXIOM(
+          fixture.stage->GetPseudoRoot().ClearMetadata(SdfFieldKeys->Comment));
+      TF_AXIOM(fixture.stage->RemovePrim(SdfPath("/S")));
+      return std::optional(ActionResult::Success);
+    };
+  }
+  TF_AXIOM(sized.Update(0.0) == ActionResult::Success);
+  TF_AXIOM(sized.Text() == before && sized.Entries() == 1);
+  if (inPlace) {
+    sized.InPlace();
+  }
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(2.0) && sized.Entries() == 1);
+  fixture.Undo();
+  TF_AXIOM(sized.Text() == before);
+}
+
+// An update can edit a layer that the run did not, and give up after an edit.
+void TestUpdateLayers() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  for (const char *comment : {"first", "second"}) {
+    sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+      session->SetComment(comment);
+      return std::optional(ActionResult::Success);
+    };
+    TF_AXIOM(sized.Update(1.0) == ActionResult::Success);
+  }
+  fixture.Undo();
+  TF_AXIOM(session->GetComment().empty() && !fixture.Has("/S"));
+  fixture.Redo();
+  TF_AXIOM(session->GetComment() == "second" && sized.Shows(1.0));
+
+  // No result after an edit: it is dropped, and Execute() runs.
+  TF_AXIOM(sized.Run(3.0) == ActionResult::Success);
+  sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+    fixture.Define("/Dropped");
+    return std::optional<ActionResult>();
+  };
+  TF_AXIOM(sized.Update(4.0) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(4.0) && !fixture.Has("/Dropped"));
+}
+
+void TestUpdateRefused() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const auto refused = [&] {
+    const std::string text = sized.Text();
+    const size_t entries = sized.Entries();
+    const TfErrorMark mark;
+    TF_AXIOM(sized.Update(5.0) == ActionResult::Failed);
+    TF_AXIOM(sized.Text() == text && sized.Entries() == entries);
+    const bool error = !mark.IsClean();
+    mark.Clear();
+    return error;
+  };
+  // Before the first run.
+  TF_AXIOM(refused());
+
+  // A run with a wrong value does not end the last one.
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  {
+    const TfErrorMark mark;
+    TF_AXIOM(sized.Run(-1.0) == ActionResult::Failed);
+    mark.Clear();
+  }
+  TF_AXIOM(sized.Update(1.0) == ActionResult::Success);
+
+  // After an other run, also of Undo or Redo, and after the two methods.
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  TF_AXIOM(fixture.Add("/A") == ActionResult::Success);
+  TF_AXIOM(refused());
+  for (const bool undo : {true, false}) {
+    TF_AXIOM(sized.Run() == ActionResult::Success);
+    undo ? fixture.Undo() : fixture.Redo();
+    TF_AXIOM(refused());
+    TF_AXIOM(sized.Run() == ActionResult::Success);
+    TF_AXIOM((undo ? fixture.actions.Undo() : fixture.actions.Redo()) ==
+             ActionResult::Success);
+    TF_AXIOM(refused());
+  }
+
+  // After a run that called Undo, failed, was cancelled, or missed an edit.
+  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+  const auto run = [&](ActionResult result, const std::function<void()> &edit) {
+    sized.script.execute = [&](Context &, const ED_NS::Parameters &) {
+      edit();
+      return result;
+    };
+    const TfErrorMark mark;
+    TF_AXIOM(sized.Run() == result);
+    mark.Clear();
+    TF_AXIOM(refused());
+  };
+  run(ActionResult::Success, [&] { fixture.Undo(); });
+  run(ActionResult::Failed, [] {});
+  run(ActionResult::Cancelled, [] {});
+  run(ActionResult::Success, [&] { other->SetComment("missed"); });
+
+  // In an action, in a run and in an update. Undo and Redo too in an update.
+  sized.script.execute = [&](Context &, const ED_NS::Parameters &params) {
+    const TfErrorMark mark;
+    TF_AXIOM(fixture.actions.Update({}) == ActionResult::Failed);
+    mark.Clear();
+    return sized.Edit(params);
+  };
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+    const TfErrorMark mark;
+    TF_AXIOM(fixture.actions.Update({}) == ActionResult::Failed);
+    TF_AXIOM(fixture.actions.Undo() == ActionResult::Failed);
+    TF_AXIOM(fixture.actions.Redo() == ActionResult::Failed);
+    mark.Clear();
+    return std::optional<ActionResult>();
+  };
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Success);
+  TF_AXIOM(sized.Shows(2.0));
+
+  // The layers changed: a warning, and the change stays.
+  fixture.stage->GetRootLayer()->SetComment("outside");
+  TF_AXIOM(!refused());
+  TF_AXIOM(fixture.stage->GetRootLayer()->GetComment() == "outside");
+}
+
+// A missed edit in an update is a failure: the entry stays as it was.
+void TestUpdateMissed(Way way) {
+  const bool inPlace = way == Way::InPlace;
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  const std::string one = sized.Text();
+  const auto edit = [&](const ED_NS::Parameters &params) {
+    TF_AXIOM(sized.Edit(params) == ActionResult::Success);
+    other->SetComment("missed");
+  };
+  if (inPlace) {
+    sized.script.update = [&](Context &, const ED_NS::Parameters &params) {
+      edit(params);
+      return std::optional(ActionResult::Success);
+    };
+  } else {
+    sized.script.execute = [&](Context &, const ED_NS::Parameters &params) {
+      edit(params);
+      return ActionResult::Success;
+    };
+  }
+  const TfErrorMark mark;
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Failed);
+  mark.Clear();
+  TF_AXIOM(sized.Text() == one && other->GetComment() == "missed");
+  fixture.Undo();
+  TF_AXIOM(!fixture.Has("/S"));
+}
+
+// What Update() edited before it gave no result cannot be rolled back: no new
+// Execute(), which could not be undone with it.
+void TestUpdateGivesUp() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  const std::string one = sized.Text();
+  const auto fails = [&](const std::function<void()> &edit) {
+    sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+      edit();
+      return std::optional<ActionResult>();
+    };
+    const TfErrorMark mark;
+    TF_AXIOM(sized.Update(2.0) == ActionResult::Failed);
+    mark.Clear();
+    TF_AXIOM(sized.script.executed == 1 && sized.Text() == one);
+  };
+  fails([&] { other->SetComment("missed"); });
+  // A NaN is not equal to itself: the diff cannot be undone.
+  fails([&] {
+    const auto prim = SdfCreatePrimInLayer(session, SdfPath("/N"));
+    SdfAttributeSpec::New(prim, "x", SdfValueTypeNames->Double)
+        ->SetDefaultValue(VtValue(std::numeric_limits<double>::quiet_NaN()));
+  });
+  fixture.Undo();
+  TF_AXIOM(!fixture.Has("/S"));
+}
+
+// The new Execute() follows a run that removed one of its layers from the
+// stage.
+void TestUpdateRemovedLayer() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const SdfLayerRefPtr sub = SdfLayer::CreateAnonymous();
+  root->InsertSubLayerPath(sub->GetIdentifier());
+  sized.script.execute = [&](Context &, const ED_NS::Parameters &params) {
+    sub->SetComment(std::to_string(params.Get<double>(Size())));
+    root->RemoveSubLayerPath(0);
+    return ActionResult::Success;
+  };
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Success);
+  TF_AXIOM(sub->GetComment() == std::to_string(2.0));
+  fixture.Undo();
+  TF_AXIOM(sub->GetComment().empty() && root->GetNumSubLayerPaths() == 1);
+}
+
+// The previous result cannot come back when the failed update locks its layer.
+void TestUpdateLocked() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  sized.script.execute = [&](Context &, const ED_NS::Parameters &) {
+    fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
+    return ActionResult::Cancelled;
+  };
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Cancelled);
+  TF_AXIOM(!fixture.Has("/S"));
+}
+
 } // namespace
 
 int main() {
@@ -597,5 +963,15 @@ int main() {
   TestManySpheres();
   TestLockedLayer();
   TestParameters();
+  for (const Way way : {Way::InPlace, Way::ExecuteAgain}) {
+    TestUpdate(way);
+    TestUpdateEmpty(way);
+    TestUpdateMissed(way);
+  }
+  TestUpdateLayers();
+  TestUpdateRefused();
+  TestUpdateGivesUp();
+  TestUpdateRemovedLayer();
+  TestUpdateLocked();
   TF_AXIOM(mark.IsClean());
 }

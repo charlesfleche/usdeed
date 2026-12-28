@@ -1,6 +1,7 @@
 #pragma once
 
 #include "usdeed/core/undo/diff.h"
+#include "usdeed/core/undo/tracker.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/parameter.h>
@@ -13,8 +14,6 @@
 #include <memory>
 
 ED_NAMESPACE_OPEN_SCOPE
-
-class LayerTracker;
 
 // Runs the actions of a context, and holds its history. Only this class pushes,
 // undoes, and redoes: outside, the stack is const.
@@ -29,13 +28,28 @@ public:
   // `values` are some of the parameters of the action: it gets the others from
   // their defaults and from Prepare(). A wrong name, type, or value outside of
   // the hard limits, also from Prepare(), or a required value that is missing,
-  // is Failed, with an error, and nothing changes.
+  // is Failed, with an error, and nothing changes. With a wrong value of
+  // `values`, the last run goes on too: Update() can still change it.
   //
   // In another action, the edits are a part of the run of the outer one, which
   // gets the result and decides: after a Failed or Cancelled inner action, its
   // edits stay unless the outer one does not return Success either.
   ActionResult Run(const PXR_NS::TfType &type,
                    const ParameterValues &values = {});
+
+  // Changes some values of the last run, and keeps its one entry of the undo
+  // stack. The action does it in place, or the run is rolled back and executed
+  // again. The values are checked as in Run().
+  //
+  // The last run ends when an other one starts, and on Undo() and Redo(). Then,
+  // and in an action, the result is Failed, with an error, and nothing changes.
+  // It is also the result, with a warning, when the layers changed since the
+  // run. A run that failed, was cancelled, missed an edit, or called Undo() or
+  // Redo() cannot be updated.
+  //
+  // After a Failed or Cancelled update, the result and the values are the ones
+  // from before. An update after which the run changes nothing keeps its entry.
+  ActionResult Update(const ParameterValues &values);
 
   // Undoes or redoes one entry of the stack, with Success, also when there is
   // none, or when the layers changed and the entry was removed with a warning.
@@ -54,6 +68,13 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionState);
 
+  // What Update() needs. Defined in action.cpp.
+  struct LastRun;
+
+  // Adds what a run changed to its entry, and pushes the entry if the run had
+  // none yet.
+  void Keep(LastRun &run, LayersDiff diff);
+
   // Undo() and Redo().
   ActionResult Step(Direction direction);
 
@@ -61,6 +82,10 @@ private:
   // Made at the first run: it attaches to each layer of the stage, which the
   // start of the app must not pay for.
   std::unique_ptr<LayerTracker> _tracker;
+  // Null when there is no run to update.
+  std::unique_ptr<LastRun> _last;
+  // The current run called Undo() or Redo().
+  bool _stepped = false;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

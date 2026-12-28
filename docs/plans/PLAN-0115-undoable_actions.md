@@ -58,6 +58,11 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 - **`Update` is optional.** It applies new parameter values after `Execute`. By default, the editor rolls the run back and calls `Execute` again. An action can override it to edit in place, which is faster.
   - The rule: `Update` gives the same result as a roll back and a new `Execute` with the same values. A test checks it for each action that overrides it.
   - If the new values fail, the editor restores the previous result.
+  - An update with a missed edit fails too: the entry would not hold all of it. The missed edit stays.
+  - `Update` is `const`, and a new execution uses a new action object: only `Execute` sets members, so a failure leaves no wrong one.
+  - A new execution is recorded together with the undo of the old diff. The diff of the update then goes from the previous result to the new one, as for an update in place.
+  - A run can be updated after it succeeded, also without an edit: the entry then comes with the first edit. A run whose update removes all its edits keeps its empty entry: the stack has no way to remove one, and an update can fill it again.
+  - A run that missed an edit, or called `Undo` or `Redo`, cannot be updated.
   - This is what Blender does: its redo panel runs the operator again, and a drag of an object edits it in place, always from the original position. Take the ideas only: the code of Blender is GPL.
   - Rejected: only the new execution, which makes the object again on each move of a slider. Only an `Update` that each author must write.
 - **All the changes of a run are one undo entry.** The run ends when another action starts (a selection is an action too), when its dialog closes, or on undo or redo. The release of the mouse does not end it. Undo removes all the result. Redo restores the last version, without the dialog.

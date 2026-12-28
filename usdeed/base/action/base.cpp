@@ -6,6 +6,7 @@
 #include "usdeed/ed.h"
 #include <pxr/pxr.h>
 
+#include <optional>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -19,5 +20,10 @@ ED_NAMESPACE_OPEN_SCOPE
 std::vector<Parameter> ActionBase::GetParameters() const { return {}; }
 
 void ActionBase::Prepare(Context & /*ctx*/, Parameters & /*params*/) {}
+
+std::optional<ActionResult>
+ActionBase::Update(Context & /*ctx*/, const Parameters & /*params*/) const {
+  return std::nullopt;
+}
 
 ED_NAMESPACE_CLOSE_SCOPE

@@ -5,13 +5,14 @@
 #include "usdeed/ed.h"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-// What Execute() did.
+// What Execute() or Update() did.
 enum class [[nodiscard]] ActionResult : std::uint8_t {
   Success,
   // The edits of the run are rolled back, and an error says so.
@@ -22,7 +23,8 @@ enum class [[nodiscard]] ActionResult : std::uint8_t {
 
 // What the user starts. It edits the stage with normal USD and Sdf calls, and
 // has no code for undo: the editor records the edits. Each run has its own
-// action object.
+// action object, which can keep in its members what Execute() made, for
+// Update().
 class ED_BASE_API ActionBase {
 public:
   ActionBase() = default;
@@ -38,6 +40,14 @@ public:
   virtual void Prepare(Context &ctx, Parameters &params);
 
   virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
+
+  // Applies new values in place, to what the last Execute() or Update() made.
+  // It must give the same result as a roll back and a new Execute() with the
+  // same values: test this. Without a result, the editor does that instead,
+  // with a new action object, and drops what Update() edited. It is const, so
+  // that only Execute() sets members: a failed update cannot leave a wrong one.
+  [[nodiscard]] virtual std::optional<ActionResult>
+  Update(Context &ctx, const Parameters &params) const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionBase);

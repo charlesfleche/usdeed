@@ -35,13 +35,16 @@ public:
   // notices of the block come at its end.
   [[nodiscard]] Record Stop();
 
+  // Also records `layer`, which the stage can have left. It stays up to the
+  // next recording.
+  void Add(const PXR_NS::SdfLayerHandle &layer);
+
   // True if no layer was edited since Start(), also without a record of it.
   [[nodiscard]] bool IsUntouched() const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(LayerTracker);
 
-  void Add(const PXR_NS::SdfLayerHandle &layer);
   // Adds the new layers. Outside of a recording, also removes the old ones.
   void Sync();
 

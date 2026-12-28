@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <map>
 #include <utility>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -194,6 +195,26 @@ void LayersDiff::Add(Diff diff) {
   if (!diff.IsEmpty()) {
     _diffs.push_back(std::move(diff));
   }
+}
+
+std::vector<SdfLayerHandle> LayersDiff::GetLayers() const {
+  std::vector<SdfLayerHandle> layers(_diffs.size());
+  std::ranges::transform(_diffs, layers.begin(), &Diff::_layer);
+  return layers;
+}
+
+void LayersDiff::Merge(LayersDiff later) {
+  for (Diff &diff : later._diffs) {
+    const auto mine = std::ranges::find(_diffs, diff._layer, &Diff::_layer);
+    if (mine == _diffs.end()) {
+      _diffs.push_back(std::move(diff));
+    } else {
+      mine->Merge(diff);
+    }
+  }
+  // clang-tidy takes an other header for the one of std::erase_if.
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  std::erase_if(_diffs, [](const Diff &diff) { return diff.IsEmpty(); });
 }
 
 VtValue Diff::Sample(const SdfPath &path, double time) const {

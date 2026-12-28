@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,6 +42,9 @@ public:
   DiffCommand(LayersDiff diff, std::string text) : _diff(std::move(diff)) {
     SetText(std::move(text));
   }
+
+  // For an update of the last run, while this entry is the current one.
+  [[nodiscard]] LayersDiff &GetDiff() { return _diff; }
 
   void Redo() override {
     if (!_diff.Redo()) {
@@ -143,7 +147,27 @@ FirstParameters(Context &ctx, ActionBase &action,
   });
 }
 
+// False, with a warning, when not all that changed could be undone.
+bool RollBack(LayerTracker::Record &record, const std::string &label) {
+  if (!record.diff.Undo() || record.missed) {
+    TF_WARN("Some changes of %s cannot be rolled back: they stay",
+            label.c_str());
+    return false;
+  }
+  return true;
+}
+
 } // namespace
+
+struct ActionState::LastRun final {
+  TfType type;
+  std::unique_ptr<ActionBase> action;
+  std::string label;
+  std::vector<Parameter> parameters;
+  Parameters values;
+  // The entry of the run. Null while the run has not edited.
+  std::shared_ptr<DiffCommand> command;
+};
 
 ActionState::ActionState(Context &ctx) : ContextStateBase(ctx) {}
 
@@ -154,13 +178,18 @@ const CommandStack &ActionState::GetCommandStack() const { return _commands; }
 ActionResult ActionState::Run(const TfType &type,
                               const ParameterValues &values) {
   Context &ctx = GetContext();
-  const auto action = ActionRegistry::CreateAction(type);
-  const std::vector<Parameter> parameters = action->GetParameters();
+  const bool nested = _tracker && _tracker->IsRecording();
+  auto action = ActionRegistry::CreateAction(type);
+  std::vector<Parameter> parameters = action->GetParameters();
   std::string label = ActionRegistry::GetActionLabel(type);
   if (!AreValid(values, parameters, label)) {
     return ActionResult::Failed;
   }
-  const Parameters params = FirstParameters(ctx, *action, parameters, values);
+  if (!nested) {
+    _last.reset();
+    _stepped = false;
+  }
+  Parameters params = FirstParameters(ctx, *action, parameters, values);
   if (!AreComplete(params, parameters, label)) {
     return ActionResult::Failed;
   }
@@ -168,29 +197,111 @@ ActionResult ActionState::Run(const TfType &type,
     _tracker = std::make_unique<LayerTracker>(GetValidStage(ctx));
   }
 
-  if (_tracker->IsRecording()) {
+  if (nested) {
     return action->Execute(ctx, params);
   }
 
   _tracker->Start();
   const ActionResult result = action->Execute(ctx, params);
-  auto [diff, missed] = _tracker->Stop();
+  LayerTracker::Record record = _tracker->Stop();
 
   if (result != ActionResult::Success) {
-    if (!diff.Undo() || missed) {
-      TF_WARN("Some changes of %s cannot be rolled back: they stay",
-              label.c_str());
-    }
+    RollBack(record, label);
     if (result == ActionResult::Failed) {
       TF_RUNTIME_ERROR("%s failed", label.c_str());
     }
-  } else if (missed) {
+  } else if (record.missed) {
     TF_WARN("%s cannot be undone: an edit was not recorded", label.c_str());
-  } else if (!diff.IsEmpty()) {
-    _commands.PushCommand(
-        std::make_shared<DiffCommand>(std::move(diff), std::move(label)));
+  } else {
+    auto run =
+        std::make_unique<LastRun>(LastRun{.type = type,
+                                          .action = std::move(action),
+                                          .label = std::move(label),
+                                          .parameters = std::move(parameters),
+                                          .values = std::move(params),
+                                          .command = nullptr});
+    Keep(*run, std::move(record.diff));
+    // A new Execute() would undo or redo once more.
+    if (!_stepped) {
+      _last = std::move(run);
+    }
   }
   return result;
+}
+
+void ActionState::Keep(LastRun &run, LayersDiff diff) {
+  if (run.command) {
+    run.command->GetDiff().Merge(std::move(diff));
+  } else if (!diff.IsEmpty()) {
+    run.command = std::make_shared<DiffCommand>(std::move(diff), run.label);
+    _commands.PushCommand(run.command);
+  }
+}
+
+ActionResult ActionState::Update(const ParameterValues &values) {
+  if (_tracker && _tracker->IsRecording()) {
+    TF_RUNTIME_ERROR("An action cannot update a run");
+    return ActionResult::Failed;
+  }
+  if (!_last) {
+    TF_RUNTIME_ERROR("There is no run to update");
+    return ActionResult::Failed;
+  }
+  LastRun &run = *_last;
+  if (!AreValid(values, run.parameters, run.label)) {
+    return ActionResult::Failed;
+  }
+  // An edit from outside: the merge and the roll back would lose it.
+  if (run.command && !run.command->GetDiff().CanUndo()) {
+    TF_WARN("Cannot update %s: the layers changed", run.label.c_str());
+    return ActionResult::Failed;
+  }
+  Parameters params = run.values;
+  Set(params, values);
+
+  _tracker->Start();
+  std::optional<ActionResult> result = run.action->Update(GetContext(), params);
+  LayerTracker::Record record = _tracker->Stop();
+  std::unique_ptr<ActionBase> again;
+  if (!result) {
+    // What Update() edited before it gave no result must go first.
+    if (!RollBack(record, run.label)) {
+      TF_RUNTIME_ERROR("%s failed", run.label.c_str());
+      return ActionResult::Failed;
+    }
+    // A new object: a failed Execute() cannot leave a member of the last one
+    // wrong.
+    again = ActionRegistry::CreateAction(run.type);
+    // The undo of the old diff is recorded with the new Execute(): the record
+    // goes from the previous result to the new one, as for an update in place.
+    _tracker->Start();
+    if (run.command) {
+      // The run can have removed one of its layers from the stage.
+      for (const auto &layer : run.command->GetDiff().GetLayers()) {
+        _tracker->Add(layer);
+      }
+      // It can be done: CanUndo() was true, and the roll back keeps it so.
+      static_cast<void>(run.command->GetDiff().Undo());
+    }
+    result = again->Execute(GetContext(), params);
+    record = _tracker->Stop();
+  }
+  // A missed edit: the entry would not hold all of the update.
+  if (result == ActionResult::Success && !record.missed) {
+    Keep(run, std::move(record.diff));
+    run.values = std::move(params);
+    if (again) {
+      run.action = std::move(again);
+    }
+    return ActionResult::Success;
+  }
+  // Back to the previous result.
+  RollBack(record, run.label);
+  if (result == ActionResult::Cancelled) {
+    return ActionResult::Cancelled;
+  }
+  TF_RUNTIME_ERROR("%s failed", run.label.c_str());
+  return ActionResult::Failed;
 }
 
 ActionResult ActionState::Undo() { return Step(Direction::Undo); }
@@ -201,14 +312,19 @@ ActionResult ActionState::Step(Direction direction) {
   const bool inRun = _tracker && _tracker->IsRecording();
   if (inRun) {
     // The run would hold edits from before and from after the step, and its
-    // entry would then be wrong.
-    if (!_tracker->IsUntouched()) {
-      TF_RUNTIME_ERROR("An action cannot undo or redo after its edits");
+    // entry would then be wrong. A run with _last is an Update(), and the step
+    // would undo or redo its own entry.
+    if (_last || !_tracker->IsUntouched()) {
+      TF_RUNTIME_ERROR("An action cannot undo or redo after its edits, or in "
+                       "an update");
       return ActionResult::Failed;
     }
     // The record is empty: drop it, and start a new one after the step. So what
     // the step edits is not a part of the run.
     static_cast<void>(_tracker->Stop());
+    _stepped = true;
+  } else {
+    _last.reset();
   }
   if (direction == Direction::Undo) {
     _commands.Undo();

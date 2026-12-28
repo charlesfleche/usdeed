@@ -105,6 +105,12 @@ public:
   // Adds the changes of a layer that has none here yet.
   void Add(Diff diff);
 
+  // The layers that changed.
+  [[nodiscard]] std::vector<PXR_NS::SdfLayerHandle> GetLayers() const;
+
+  // Adds changes that were recorded after these ones, in any layers.
+  void Merge(LayersDiff later);
+
 private:
   // Checks all the layers before the first change.
   bool Apply(Direction direction);

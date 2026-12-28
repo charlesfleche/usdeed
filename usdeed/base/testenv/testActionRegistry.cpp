@@ -57,6 +57,7 @@ int main() {
   ED_NS::Parameters params;
   action->Prepare(ctx, params);
   TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
+  TF_AXIOM(!action->Update(ctx, params));
   TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;
 }
