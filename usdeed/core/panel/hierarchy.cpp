@@ -36,6 +36,10 @@ void HierarchyPanel::Draw(Context &ctx) {
     const auto &query = ctx.Get<SelectionState>().GetMembershipQuery();
 
     for (const auto &prim : GetValidStage(ctx)->TraverseAll()) {
+      // The editor keeps the selection there: it is not a prim of the user.
+      if (prim.GetPath() == StageState::GetSelectionPrimPath()) {
+        continue;
+      }
       ImGui::TableNextRow();
 
       const bool selected =

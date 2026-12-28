@@ -38,23 +38,22 @@ const SdfPath &StageState::GetSelectionPrimPath() {
   return path;
 }
 
-UsdCollectionAPI StageState::GetSelectionCollection() {
-  return GetSelectionCollection(GetStage());
-}
-
 UsdCollectionAPI
 StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
-  const SdfPath &prim_path = GetSelectionPrimPath();
   static const SdfPath collection_path =
-      prim_path.AppendProperty(TfToken("collection:selection"));
+      GetSelectionPrimPath().AppendProperty(TfToken("collection:selection"));
+  return UsdCollectionAPI::Get(stage, collection_path);
+}
 
-  if (auto col = UsdCollectionAPI::Get(stage, collection_path)) {
+UsdCollectionAPI
+StageState::MakeSelectionCollection(const UsdStageWeakPtr &stage) {
+  if (auto col = GetSelectionCollection(stage)) {
     return col;
   }
 
-  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(prim_path),
+  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(GetSelectionPrimPath()),
                                      TfToken("selection"));
   TF_AXIOM(col);
 

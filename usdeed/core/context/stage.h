@@ -23,10 +23,15 @@ public:
   // The prim that holds the selection. It can be missing from the stage.
   [[nodiscard]] static const PXR_NS::SdfPath &GetSelectionPrimPath();
 
-  [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
-
+  // The collection that holds the selection, or an invalid one when nothing was
+  // selected yet. A read does not edit the stage.
   [[nodiscard]] static PXR_NS::UsdCollectionAPI
   GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
+
+  // The same collection, made in the layer of the edit target when the stage
+  // does not have it.
+  [[nodiscard]] static PXR_NS::UsdCollectionAPI
+  MakeSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(StageState);
