@@ -157,6 +157,10 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK(RootLayerText() == before);
     ctx->ItemClick("//Actions/Redo");
     IM_CHECK(RootLayerText() == added);
+    // Leave no spheres behind: each frame of the next tests would draw them,
+    // which is very slow with ASan.
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(RootLayerText() == before);
   };
 
   test = IM_REGISTER_TEST(engine, "hierarchy", "shows_cylinders");
