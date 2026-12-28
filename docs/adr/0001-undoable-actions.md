@@ -19,7 +19,7 @@ The user must be able to undo each action. The author of an action must not writ
 |---|---|
 | Can we use the notice `LayersDidChange`? | Not alone. It arrives after the edit. It does not give the content of a removed prim, or the values of time samples. We use it to find edits that we missed. |
 | Is one recorder for each layer too much? | No. A recorder adds about 78 bytes to a layer of 3 KB. `UsdStage` also registers a listener on each layer. |
-| How do we find new layers? | On `ObjectsChanged`, we compare `GetUsedLayers()` with our list. An action must call `Track(layer)` for other layers. |
+| How do we find new layers? | On `ObjectsChanged`, we compare `GetUsedLayers()` with our list. An edit of another layer is not recorded: the action then has no undo entry. |
 | What if the edit target changes? | It has no effect. Each layer has its recorder. |
 | Can undo crash? | A list of reverse operations crashed in a test. We store old and new values, and check them before we change the layer. If they do not match, we remove the undo entry. |
 | Do new parameters run the action again? | By default, yes. An action can write `Update` to edit in place. Blender also uses both methods. |

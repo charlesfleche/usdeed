@@ -36,7 +36,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
   - React also to a change of the sublayers: the notice for an empty sublayer has no resynced path.
   - The cost is about 0.8 µs for each layer, on each structural change. An `SdfChangeBlock` sends one notice for all its edits. Do not optimize more for now.
   - Rejected: `SdfLayer::GetLoadedLayers()` before each action. It costs about 1 s for a million layers.
-- **`Track(layer)` adds another layer.** An action calls it before it edits a layer that the stage does not use, or that it references in the same `SdfChangeBlock`.
+- **Only the layers that the stage uses are tracked.** An action has no way to add another one: none needs it. An edit of another layer is found as missed.
 - **`LayersDidChange` finds the edits that were missed.** If a run edits a layer without a recorder, or if the content of a streamed layer is replaced, the changes stay, the editor prints a warning, and the run adds no undo entry. A partial undo is worse than none.
 
 ### Undo and redo
@@ -105,7 +105,7 @@ In the order of implementation.
 |---|---|---|---|
 | 1 | #221 Remove the command registry and the Command panel | `CommandBase` and `CommandStack` stay | - |
 | 2 | #222 Record the edits of a layer in a diff | The recorder, and check, undo, redo, and merge of a diff | - |
-| 3 | #223 Track the layers of the stage | The notice, `Track(layer)`, and the missed edits | 2 |
+| 3 | #223 Track the layers of the stage | The notices, and the missed edits | 2 |
 | 4 | #224 Run actions with undo and redo | One object for each run, the result, the roll back, and the Undo and Redo actions | 1, 3 |
 | 5 | #225 Add the Add Sphere action | A fixed radius and a random position | 4 |
 | 6 | #226 Add the Add Many Spheres action | In an `SdfChangeBlock` | 4 |

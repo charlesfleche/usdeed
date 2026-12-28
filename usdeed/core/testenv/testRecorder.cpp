@@ -500,6 +500,19 @@ void TestFileLayer() {
   TF_AXIOM(!reload.IsEmpty());
   CheckRoundTrip(reload, layer, edited);
 
+  // A clean layer stays clean, when it gets its recorder in a change block
+  // that edited an other layer.
+  TF_AXIOM(layer->Save());
+  {
+    const SdfChangeBlock block;
+    const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+    other->SetComment("edited");
+    TF_AXIOM(Recorder::Attach(layer));
+    TF_AXIOM(!layer->IsDirty());
+    recorder = Recorder::Attach(layer);
+  }
+  TF_AXIOM(!layer->IsDirty());
+
   // Neither the recorder nor a diff that is gone keeps the layer.
   diff = reload;
   TF_AXIOM(layer->GetStateDelegate() == recorder);

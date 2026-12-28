@@ -82,11 +82,6 @@ TrackerState::TrackerState(Context &ctx)
   Sync();
 }
 
-void TrackerState::Track(const SdfLayerHandle &layer) {
-  _tracked.insert(layer);
-  Add(layer);
-}
-
 void TrackerState::Add(const SdfLayerHandle &layer) {
   if (_recorders.contains(layer)) {
     return;
@@ -99,13 +94,8 @@ void TrackerState::Add(const SdfLayerHandle &layer) {
 }
 
 void TrackerState::Sync() {
-  // clang-tidy takes an other header for the one of std::erase_if.
-  // NOLINTNEXTLINE(misc-include-cleaner)
-  std::erase_if(_tracked, [](const SdfLayerHandle &layer) { return !layer; });
-  std::set<SdfLayerHandle> layers = _tracked;
-  for (const SdfLayerHandle &layer : _stage->GetUsedLayers()) {
-    layers.insert(layer);
-  }
+  const SdfLayerHandleVector used = _stage->GetUsedLayers();
+  const std::set<SdfLayerHandle> layers(used.begin(), used.end());
   for (const SdfLayerHandle &layer : layers) {
     Add(layer);
   }
@@ -120,9 +110,9 @@ void TrackerState::Sync() {
 
 void TrackerState::Start() {
   TF_AXIOM(!_recording);
-  // The notices keep the recorders up to date, except for three changes without
-  // one: a tracked layer is destroyed, a layer left during the last record, and
-  // the stage opens a layer of value clips when it first reads a value there.
+  // The notices keep the recorders up to date, except for two changes without
+  // one: a layer left during the last record, and the stage opens a layer of
+  // value clips when it first reads a value there.
   Sync();
   _recording = true;
   _missed = false;

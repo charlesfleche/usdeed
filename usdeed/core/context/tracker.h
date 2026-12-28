@@ -14,12 +14,11 @@
 #include <pxr/usd/usd/notice.h>
 
 #include <map>
-#include <set>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-// Keeps a Recorder on each layer that the stage of the context uses, and on the
-// layers of Track(), and records all of them together.
+// Keeps a Recorder on each layer that the stage of the context uses, and
+// records all of them together.
 class TrackerState final : public ContextStateBase, public PXR_NS::TfWeakBase {
 public:
   struct Record {
@@ -30,10 +29,6 @@ public:
 
   explicit TrackerState(Context &ctx);
   ~TrackerState() override = default;
-
-  // Adds a layer that the stage does not use, or does not use yet. Call it
-  // before the edits of the layer.
-  void Track(const PXR_NS::SdfLayerHandle &layer);
 
   void Start();
   [[nodiscard]] bool IsRecording() const;
@@ -53,7 +48,6 @@ private:
 
   PXR_NS::UsdStageWeakPtr _stage;
   std::map<PXR_NS::SdfLayerHandle, PXR_NS::TfRefPtr<Recorder>> _recorders;
-  std::set<PXR_NS::SdfLayerHandle> _tracked;
   bool _recording = false;
   bool _missed = false;
 };

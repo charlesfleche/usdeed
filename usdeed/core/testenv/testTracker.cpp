@@ -204,17 +204,6 @@ void TestJoinAndLeave(const std::string &dir) {
         .Prepend(SdfReference(late->GetIdentifier()));
     Comment(late, "late");
   }));
-  // Track() before the edit.
-  const SdfLayerRefPtr early = NewLayer(dir + "/early.usda");
-  Check(fixture, {fixture.root, early}, [&] {
-    const SdfChangeBlock changes;
-    SdfCreatePrimInLayer(fixture.root, SdfPath("/D"))
-        ->GetReferenceList()
-        .Prepend(SdfReference(early->GetIdentifier()));
-    fixture.tracker.Track(early);
-    Comment(early, "early");
-  });
-
   // A layer that leaves during a record keeps its record until the end.
   Check(fixture, {fixture.root, asset}, [&] {
     Comment(asset, "before it leaves");
@@ -231,15 +220,15 @@ void TestManyLayers() {
   SdfLayerRefPtr other = SdfLayer::CreateAnonymous("other");
   fixture.root->InsertSubLayerPath(strong->GetIdentifier());
   fixture.root->InsertSubLayerPath(weak->GetIdentifier());
-  fixture.tracker.Track(other);
+  fixture.root->InsertSubLayerPath(other->GetIdentifier());
   const SdfLayerHandle session = fixture.stage->GetSessionLayer();
   const std::vector<SdfLayerHandle> layers{fixture.root, session, strong, weak,
                                            other};
   const SdfPath path("/P");
   TF_AXIOM(SdfCreatePrimInLayer(weak, path));
 
-  // Edits that move between two sublayers, the session layer, and a layer of
-  // Track().
+  // Edits that move between two sublayers, the session layer, and an other
+  // sublayer.
   LayersDiff first = Check(fixture, layers, [&] {
     weak->RemoveRootPrim(weak->GetPrimAtPath(path));
     TF_AXIOM(SdfCreatePrimInLayer(strong, path));
@@ -280,25 +269,12 @@ void TestManyLayers() {
                .diff.IsEmpty());
   TF_AXIOM(fixture.Record([] {}).diff.IsEmpty());
 
-  // The diff keeps its layers.
+  // The diff keeps its layers, also one that left the stage.
+  fixture.root->RemoveSubLayerPath(2);
   const SdfLayerHandle kept = other;
   other = nullptr;
   TF_AXIOM(kept);
   TF_AXIOM(first.Undo() && first.Redo());
-}
-
-void TestDirtyFlags(const std::string &dir) {
-  const Fixture fixture;
-  const SdfLayerRefPtr clean = NewLayer(dir + "/clean.usda");
-  const SdfLayerRefPtr dirty = NewLayer(dir + "/dirty.usda");
-  {
-    const SdfChangeBlock changes;
-    Comment(dirty, "dirty");
-    fixture.tracker.Track(dirty);
-    fixture.tracker.Track(clean);
-  }
-  TF_AXIOM(dirty->IsDirty());
-  TF_AXIOM(!clean->IsDirty());
 }
 
 // Edits a layer again from a notice about an edit of this layer.
@@ -357,12 +333,16 @@ void TestEditsInNotices() {
       if (!before) {
         registerListener();
       }
-      // Not a layer of the stage: OpenUSD refuses an edit of one in a notice of
-      // the layers.
+      // OpenUSD refuses an edit of a layer of the stage in a notice of the
+      // layers. This one leaves the stage during the record, so it keeps its
+      // recorder until the end.
       const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous();
-      fixture.tracker.Track(layer);
-      listener.layer = layer;
-      TF_AXIOM(!fixture.Misses([&] { Comment(layer, "comment"); }));
+      TF_AXIOM(!fixture.Misses([&] {
+        fixture.root->InsertSubLayerPath(layer->GetIdentifier());
+        fixture.root->RemoveSubLayerPath(0);
+        listener.layer = layer;
+        Comment(layer, "comment");
+      }));
       TF_AXIOM(!layer->GetDocumentation().empty());
     }
   }
@@ -408,7 +388,7 @@ void TestMissed(const std::string &dir) {
   TF_AXIOM(fixture.Misses([&] { Comment(layer, "missed"); }));
   Comment(layer, "outside");
   TF_AXIOM(!fixture.Misses([] {}));
-  fixture.tracker.Track(layer);
+  fixture.root->InsertSubLayerPath(layer->GetIdentifier());
   TF_AXIOM(!fixture.Misses([&] { Comment(layer, "recorded"); }));
 
   // A new name and a reload of the same content are not edits.
@@ -421,21 +401,31 @@ void TestMissed(const std::string &dir) {
   TF_AXIOM(NewLayer(dir + "/binary.usdc"));
   const SdfLayerRefPtr binary = SdfLayer::FindOrOpen(dir + "/binary.usdc");
   TF_AXIOM(binary && binary->StreamsData());
-  fixture.tracker.Track(binary);
+  fixture.root->InsertSubLayerPath(binary->GetIdentifier());
   TF_AXIOM(fixture.Misses([&] { binary->Clear(); }));
 
   // An other delegate replaces the recorder, during a record, then before one.
+  // An other layer: the renamed one left the stage.
+  const SdfLayerRefPtr replaced = NewLayer(dir + "/replaced.usda");
+  fixture.root->InsertSubLayerPath(replaced->GetIdentifier());
+  TF_AXIOM(HasRecorder(replaced));
   TF_AXIOM(fixture.Misses([&] {
-    layer->SetStateDelegate(SdfSimpleLayerStateDelegate::New());
-    Comment(layer, "other delegate");
+    replaced->SetStateDelegate(SdfSimpleLayerStateDelegate::New());
+    Comment(replaced, "other delegate");
   }));
-  TF_AXIOM(fixture.Misses([&] { Comment(layer, "still"); }));
-  TF_AXIOM(!HasRecorder(layer));
+  TF_AXIOM(fixture.Misses([&] { Comment(replaced, "still"); }));
+  TF_AXIOM(!HasRecorder(replaced));
 
-  // A tracked layer that is destroyed is forgotten.
+  // A layer that leaves the stage and is destroyed is forgotten.
   SdfLayerRefPtr gone = SdfLayer::CreateAnonymous("gone");
-  fixture.tracker.Track(gone);
+  fixture.root->InsertSubLayerPath(gone->GetIdentifier(), 0);
+  // Find() and not a weak pointer: clang-analyzer takes its test after the
+  // last strong one for a use of freed memory.
+  const std::string identifier = gone->GetIdentifier();
   gone = nullptr;
+  TF_AXIOM(SdfLayer::Find(identifier));
+  fixture.root->RemoveSubLayerPath(0);
+  TF_AXIOM(!SdfLayer::Find(identifier));
   TF_AXIOM(!fixture.Misses([] {}));
 }
 
@@ -447,7 +437,6 @@ int main() {
   TF_AXIOM(!dir.empty());
   TestJoinAndLeave(dir);
   TestManyLayers();
-  TestDirtyFlags(dir);
   TestValueClips(dir);
   TestMissed(dir);
   TestEditsInNotices();
