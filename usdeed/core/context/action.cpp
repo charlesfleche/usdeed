@@ -87,6 +87,16 @@ private:
         parameter.value.GetTypeName().c_str(), value.GetTypeName().c_str());
     return false;
   }
+  // Only a NaN is not equal to itself, also in a vector. This does not find one
+  // in a VtArray, which is equal to its copy without a look at its values. An
+  // undo cannot check a NaN, so it would be refused.
+  // cppcheck-suppress duplicateExpression
+  // NOLINTNEXTLINE(misc-redundant-expression)
+  if (value != value) {
+    TF_RUNTIME_ERROR("%s: %s is not a number", label.c_str(),
+                     parameter.name.GetText());
+    return false;
+  }
   if (!IsWithin(value, parameter.hard)) {
     TF_RUNTIME_ERROR("%s: %s is out of range", label.c_str(),
                      parameter.name.GetText());

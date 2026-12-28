@@ -1,6 +1,11 @@
 // Running the actions: their results, the entries of the undo stack, and Undo
 // and Redo.
 
+// cppcheck does not see that a run or an update changes what a reference gives:
+// it takes the checks of the values from before for always true.
+// cppcheck-suppress-file [knownConditionTrueFalse,knownArgument]
+
+#include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/ed.h"
@@ -10,6 +15,7 @@
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 
+#include <pxr/base/gf/vec3d.h>
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/token.h>
@@ -33,6 +39,7 @@
 #include <pxr/usd/usdGeom/sphere.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -68,6 +75,9 @@ public:
 };
 
 REGISTER_ACTION(TestAction)
+
+// The numbers are the values of the tests.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 namespace {
 
@@ -606,6 +616,8 @@ enum class Way : std::uint8_t { InPlace, ExecuteAgain };
 // A run of ParameterAction: it writes its size in the comment of the root
 // layer, which is the whole result of the run, and defines /S when the size is
 // more than zero.
+// The members are what the tests use.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 struct Sized final {
   const Fixture &fixture;
   Script &script = TheScript();
@@ -662,6 +674,7 @@ struct Sized final {
     return fixture.stack.GetCommands().size();
   }
 };
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 
 void TestUpdate(Way way) {
   const bool inPlace = way == Way::InPlace;
@@ -949,6 +962,86 @@ void TestUpdateLocked() {
   TF_AXIOM(!fixture.Has("/S"));
 }
 
+// The update of Add Sphere edits in place: it must give the text of a new run
+// with the same values.
+void TestSphereUpdate() {
+  const Fixture fixture;
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(root->ExportToString(&result));
+    return result;
+  };
+  const TfType add = ActionType("AddSphereAction");
+  const ED_NS::ParameterValues values{
+      {ED_NS::SphereTokens->radius, VtValue(2.0)},
+      {ED_NS::SphereTokens->position, VtValue(GfVec3d(1, 2, 3))}};
+  const std::string before = text();
+  TF_AXIOM(fixture.actions.Run(add) == ActionResult::Success);
+  const std::string random = text();
+  TF_AXIOM(fixture.actions.Update(values) == ActionResult::Success);
+  const std::string updated = text();
+  TF_AXIOM(updated != random && fixture.stack.GetCommands().size() == 1);
+  fixture.Undo();
+  TF_AXIOM(text() == before);
+  TF_AXIOM(fixture.actions.Run(add, values) == ActionResult::Success);
+  TF_AXIOM(text() == updated);
+
+  // A NaN is refused: an undo could not check it.
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const TfErrorMark mark;
+  TF_AXIOM(fixture.actions.Run(add, {{ED_NS::SphereTokens->position,
+                                      VtValue(GfVec3d(0.0, nan, 0.0))}}) ==
+           ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+}
+
+// A new number keeps the spheres that stay, and the random draw is one time.
+void TestManySpheresUpdate() {
+  const Fixture fixture;
+  const auto position = [&](const char *path) {
+    GfVec3d result(0.0);
+    TF_AXIOM(fixture.stage->GetPrimAtPath(SdfPath(path))
+                 .GetAttribute(TfToken("xformOp:translate"))
+                 .Get(&result));
+    return result;
+  };
+  const auto number = [&](int count) {
+    return fixture.actions.Update(
+        {{ED_NS::SphereTokens->number, VtValue(count)}});
+  };
+  const TfType add = ActionType("AddManySpheresAction");
+  // From none: the entry comes with the first sphere.
+  TF_AXIOM(fixture.actions.Run(add, {{ED_NS::SphereTokens->number,
+                                      VtValue(0)}}) == ActionResult::Success);
+  TF_AXIOM(fixture.stack.GetCommands().empty());
+  TF_AXIOM(number(5) == ActionResult::Success);
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.Has("/Sphere5") &&
+           !fixture.Has("/Sphere6"));
+  const GfVec3d first = position("/Sphere1");
+  const GfVec3d fifth = position("/Sphere5");
+  TF_AXIOM(first != fifth);
+  TF_AXIOM(number(8) == ActionResult::Success);
+  TF_AXIOM(fixture.Has("/Sphere8") && position("/Sphere1") == first &&
+           position("/Sphere5") == fifth);
+  TF_AXIOM(number(1) == ActionResult::Success);
+  TF_AXIOM(position("/Sphere1") == first && !fixture.Has("/Sphere2"));
+
+  // An other seed moves them. The same seed gives the same positions.
+  const auto seed = [&](int value) {
+    TF_AXIOM(
+        fixture.actions.Update({{ED_NS::SphereTokens->seed, VtValue(value)}}) ==
+        ActionResult::Success);
+    return position("/Sphere1");
+  };
+  const GfVec3d seeded = seed(1);
+  TF_AXIOM(seed(2) != seeded);
+  TF_AXIOM(seed(1) == seeded);
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
 } // namespace
 
 int main() {
@@ -961,6 +1054,8 @@ int main() {
   TestObsolete();
   TestSpheres();
   TestManySpheres();
+  TestSphereUpdate();
+  TestManySpheresUpdate();
   TestLockedLayer();
   TestParameters();
   for (const Way way : {Way::InPlace, Way::ExecuteAgain}) {
