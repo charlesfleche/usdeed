@@ -24,6 +24,7 @@
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
 #include "usdeed/core/context/action.h"
+#include "usdeed/core/context/dialog.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_internal.h>
@@ -222,9 +223,18 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     }
     ctx->Yield(2);
     IM_CHECK(IsDisabled(ctx, "//Actions/Undo"));
+    IM_CHECK(IsDisabled(ctx, "//Demo/Undo"));
     IM_CHECK(!IsDisabled(ctx, "//Actions/Redo"));
     ctx->ItemClick("//Actions/Redo");
     IM_CHECK(!IsDisabled(ctx, "//Actions/Undo"));
+
+    // Without its button, an action that cannot run does nothing, and the run
+    // of the dialog goes on.
+    ctx->ItemClick("//Actions/Add Sphere");
+    CurrentContext().Get<DialogState>().Run(
+        TfType::FindByName("ed::RedoAction"));
+    IM_CHECK(DialogShown(ctx));
+    ctx->ItemClick("//Actions/Undo");
   };
 
   test = IM_REGISTER_TEST(engine, "dialog", "updates_radius");
@@ -285,6 +295,25 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(RootLayerText() == before);
   };
 
+  test = IM_REGISTER_TEST(engine, "demo", "creates_spheres");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const auto before = RootLayerText();
+    const int twos = Spheres(2.0);
+    ctx->ItemClick("//Demo/Create Sphere");
+    IM_CHECK(DialogShown(ctx));
+    // An other action: the dialog closes, and this one opens none.
+    ctx->ItemClick("//Demo/Create Sphere (2m)");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK_EQ(Spheres(2.0), twos + 1);
+    ctx->ItemClick("//Demo/Undo");
+    IM_CHECK_EQ(Spheres(2.0), twos);
+    ctx->ItemClick("//Demo/Redo");
+    IM_CHECK_EQ(Spheres(2.0), twos + 1);
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+  };
+
   test = IM_REGISTER_TEST(engine, "dialog", "asks_for_required_values");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     SkipViewport(ctx);
@@ -334,6 +363,14 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(DialogShown(ctx));
     IM_CHECK(RootLayerText() == before);
     ctx->ItemClick("//###Parameters/Cancel");
+
+    // No dialog after a run that failed.
+    CurrentContext().Get<DialogState>().Run(
+        TfType::Find<UiTestAction>(),
+        {{TfToken("name"), VtValue(std::string())},
+         {TfToken("fail"), VtValue(true)}});
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(RootLayerText() == before);
 
     // No dialog after a run whose parameters have no widget.
     CurrentContext().Get<DialogState>().Run(

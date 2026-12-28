@@ -52,6 +52,7 @@ add_library(usdeedCore
 
   panel/action.cpp
   panel/button.h
+  panel/demo.cpp
   panel/diagnostic.cpp
   panel/dialog.cpp
   panel/hierarchy.cpp
