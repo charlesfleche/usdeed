@@ -9,6 +9,7 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/sdf/types.h>
 
+#include <cstdint>
 #include <map>
 #include <vector>
 
@@ -36,6 +37,8 @@ public:
 private:
   friend class Recorder;
   friend class LayersDiff;
+
+  enum class Direction : std::uint8_t { Undo, Redo };
 
   template <typename T> struct Change {
     T before{};
@@ -76,10 +79,9 @@ private:
   WithSamples(const PXR_NS::VtValue &field, const Samples &samples,
               PXR_NS::VtValue Change<PXR_NS::VtValue>::*side);
 
-  // `forward` is the redo.
-  [[nodiscard]] bool CanApply(bool forward) const;
+  [[nodiscard]] bool CanApply(Direction direction) const;
   // Without a check: CanApply() must be true.
-  void Apply(bool forward);
+  void Apply(Direction direction);
 
   PXR_NS::SdfLayerRefPtr _layer;
   // Sorted: a path comes before all the paths below it.
@@ -104,7 +106,7 @@ public:
 
 private:
   // Checks all the layers before the first change.
-  bool Apply(bool forward);
+  bool Apply(Diff::Direction direction);
 
   std::vector<Diff> _diffs;
 };

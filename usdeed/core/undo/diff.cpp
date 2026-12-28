@@ -28,15 +28,15 @@ Diff::Diff(const SdfLayerHandle &layer) : _layer(layer) {}
 
 bool Diff::IsEmpty() const { return _specs.empty(); }
 
-bool Diff::CanUndo() const { return CanApply(false); }
+bool Diff::CanUndo() const { return CanApply(Direction::Undo); }
 
-bool Diff::CanRedo() const { return CanApply(true); }
+bool Diff::CanRedo() const { return CanApply(Direction::Redo); }
 
 bool Diff::Undo() {
   if (!CanUndo()) {
     return false;
   }
-  Apply(false);
+  Apply(Direction::Undo);
   return true;
 }
 
@@ -44,7 +44,7 @@ bool Diff::Redo() {
   if (!CanRedo()) {
     return false;
   }
-  Apply(true);
+  Apply(Direction::Redo);
   return true;
 }
 
@@ -173,17 +173,19 @@ bool LayersDiff::CanRedo() const {
   return std::ranges::all_of(_diffs, &Diff::CanRedo);
 }
 
-bool LayersDiff::Undo() { return Apply(false); }
+bool LayersDiff::Undo() { return Apply(Diff::Direction::Undo); }
 
-bool LayersDiff::Redo() { return Apply(true); }
+bool LayersDiff::Redo() { return Apply(Diff::Direction::Redo); }
 
-bool LayersDiff::Apply(bool forward) {
-  if (!(forward ? CanRedo() : CanUndo())) {
+bool LayersDiff::Apply(Diff::Direction direction) {
+  if (!std::ranges::all_of(_diffs, [direction](const Diff &diff) {
+        return diff.CanApply(direction);
+      })) {
     return false;
   }
   const SdfChangeBlock block;
   for (Diff &diff : _diffs) {
-    diff.Apply(forward);
+    diff.Apply(direction);
   }
   return true;
 }
@@ -217,9 +219,9 @@ VtValue Diff::WithSamples(const VtValue &field, const Samples &samples,
 // shortcut: a NaN is not equal to itself, so a diff with a single NaN value
 // cannot be undone, and the run that made it cannot be rolled back. Compare the
 // bits if a scene needs it.
-bool Diff::CanApply(bool forward) const {
-  const auto from =
-      forward ? &Change<VtValue>::before : &Change<VtValue>::after;
+bool Diff::CanApply(Direction direction) const {
+  const bool redo = direction == Direction::Redo;
+  const auto from = redo ? &Change<VtValue>::before : &Change<VtValue>::after;
   // A crate layer computes the specs of the targets and the connections, and
   // their lists of children, from targetPaths and connectionPaths. They are not
   // as recorded, and checking these two fields is enough.
@@ -233,7 +235,7 @@ bool Diff::CanApply(bool forward) const {
            if (path.IsTargetPath()) {
              return true;
            }
-           const auto type = forward ? spec.type.before : spec.type.after;
+           const auto type = redo ? spec.type.before : spec.type.after;
            if (_layer->GetSpecType(path) != type) {
              return false;
            }
@@ -258,13 +260,13 @@ bool Diff::CanApply(bool forward) const {
          });
 }
 
-void Diff::Apply(bool forward) {
-  const auto target =
-      forward ? &Change<VtValue>::after : &Change<VtValue>::before;
+void Diff::Apply(Direction direction) {
+  const bool redo = direction == Direction::Redo;
+  const auto target = redo ? &Change<VtValue>::after : &Change<VtValue>::before;
   const auto fromType =
-      forward ? &Change<SdfSpecType>::before : &Change<SdfSpecType>::after;
+      redo ? &Change<SdfSpecType>::before : &Change<SdfSpecType>::after;
   const auto toType =
-      forward ? &Change<SdfSpecType>::after : &Change<SdfSpecType>::before;
+      redo ? &Change<SdfSpecType>::after : &Change<SdfSpecType>::before;
   const SdfChangeBlock block;
   const auto delegate = _layer->GetStateDelegate();
 
