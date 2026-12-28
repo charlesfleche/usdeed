@@ -3,6 +3,7 @@
 #include "usdeed/core/undo/diff.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
+#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/state.h>
 
@@ -25,10 +26,16 @@ public:
   // Runs a new action of `type`. Its edits are one entry of the undo stack, or
   // none when nothing changed, or when an edit was not recorded.
   //
+  // `values` are some of the parameters of the action: it gets the others from
+  // their defaults and from Prepare(). A wrong name, type, or value outside of
+  // the hard limits, also from Prepare(), or a required value that is missing,
+  // is Failed, with an error, and nothing changes.
+  //
   // In another action, the edits are a part of the run of the outer one, which
   // gets the result and decides: after a Failed or Cancelled inner action, its
   // edits stay unless the outer one does not return Success either.
-  ActionResult Run(const PXR_NS::TfType &type);
+  ActionResult Run(const PXR_NS::TfType &type,
+                   const ParameterValues &values = {});
 
   // Undoes or redoes one entry of the stack, with Success, also when there is
   // none, or when the layers changed and the entry was removed with a warning.

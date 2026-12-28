@@ -1,4 +1,5 @@
 #include "usdeed/base/action/base.h"
+#include "usdeed/base/action/parameter.h"
 #include "usdeed/base/action/registry.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/ed.h"
@@ -16,7 +17,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 // Not in a namespace: its TfType name is then the class name.
 class TestAction final : public ED_NS::ActionBase {
 public:
-  ED_NS::ActionResult Execute(ED_NS::Context &ctx) override {
+  ED_NS::ActionResult Execute(ED_NS::Context &ctx,
+                              const ED_NS::Parameters & /*params*/) override {
     _executedOn = ctx.GetId();
     return ED_NS::ActionResult::Success;
   }
@@ -48,8 +50,13 @@ int main() {
   TF_AXIOM(&ED_NS::ActionRegistry::GetInstance() ==
            &ED_NS::ActionRegistry::GetInstance());
 
+  // No parameter by default.
+  TF_AXIOM(action->GetParameters().empty());
+
   ED_NS::Context ctx;
-  TF_AXIOM(action->Execute(ctx) == ED_NS::ActionResult::Success);
+  ED_NS::Parameters params;
+  action->Prepare(ctx, params);
+  TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
   TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;
 }

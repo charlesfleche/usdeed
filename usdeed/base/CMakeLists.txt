@@ -7,6 +7,7 @@ add_library(${target}
 
   action/base.cpp
   action/base.h
+  action/parameter.h
   action/registry.cpp
   action/registry.h
 
@@ -49,6 +50,7 @@ target_link_libraries(${target}
   PUBLIC
     tf
     plug
+    vt
 )
 
 ed_check_exports(${target})

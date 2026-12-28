@@ -1,6 +1,7 @@
 #include "usdeed/ed.h"
 #include <pxr/base/tf/token.h>
 #include <usdeed/base/action/base.h>
+#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
@@ -22,7 +23,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 class CylinderAction final : public ActionBase {
 public:
-  ActionResult Execute(Context &ctx) override;
+  ActionResult Execute(Context &ctx, const Parameters &params) override;
 };
 
 namespace {
@@ -62,7 +63,8 @@ namespace {
 
 } // namespace
 
-ActionResult CylinderAction::Execute(Context &ctx) {
+ActionResult CylinderAction::Execute(Context &ctx,
+                                     const Parameters & /*params*/) {
   thread_local static std::mt19937 rng(std::random_device{}());
   constexpr unsigned int minCylinders = 3;
   constexpr unsigned int maxCylinders = 7;

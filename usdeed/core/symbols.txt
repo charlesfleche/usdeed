@@ -1,4 +1,3 @@
-typeinfo for ed::ActionBase
 typeinfo for ed::ActionFactoryBase
 typeinfo for ed::CommandBase
 typeinfo for ed::ContextStateBase
@@ -6,7 +5,6 @@ typeinfo for ed::ContextStateFactoryBase
 typeinfo for ed::PanelBase
 typeinfo for ed::PanelFactoryBase
 typeinfo for ed::System
-typeinfo name for ed::ActionBase
 typeinfo name for ed::ActionFactoryBase
 typeinfo name for ed::CommandBase
 typeinfo name for ed::ContextStateBase
@@ -14,7 +12,6 @@ typeinfo name for ed::ContextStateFactoryBase
 typeinfo name for ed::PanelBase
 typeinfo name for ed::PanelFactoryBase
 typeinfo name for ed::System
-vtable for ed::ActionBase
 vtable for ed::ActionFactoryBase
 vtable for ed::CommandBase
 vtable for ed::ContextStateBase

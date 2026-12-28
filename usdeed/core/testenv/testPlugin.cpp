@@ -3,6 +3,7 @@
 // libstdc++ compares type names when the addresses differ, so this test cannot.
 
 #include "usdeed/base/action/base.h"
+#include "usdeed/base/action/parameter.h"
 #include "usdeed/base/action/registry.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/base/context/state.h"
@@ -101,8 +102,13 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
-    TF_AXIOM(ED_NS::ActionRegistry::CreateAction(type)->Execute(ctx) ==
-             ED_NS::ActionResult::Success);
+    const auto action = ED_NS::ActionRegistry::CreateAction(type);
+    ED_NS::Parameters params;
+    for (const auto &parameter : action->GetParameters()) {
+      params.Set(parameter.name, parameter.value);
+    }
+    action->Prepare(ctx, params);
+    TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
   }
 
   TF_AXIOM(mark.IsClean());

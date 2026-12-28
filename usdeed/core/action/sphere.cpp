@@ -76,10 +76,11 @@ void DefineSphere(const SdfLayerHandle &layer, const SdfPath &path) {
 
 class AddSphereAction final : public ActionBase {
 public:
-  ActionResult Execute(Context &ctx) override;
+  ActionResult Execute(Context &ctx, const Parameters &params) override;
 };
 
-ActionResult AddSphereAction::Execute(Context &ctx) {
+ActionResult AddSphereAction::Execute(Context &ctx,
+                                      const Parameters & /*params*/) {
   const auto stage = GetValidStage(ctx);
   int index = 1;
   auto sphere = UsdGeomSphere::Define(stage, FreeSpherePath(stage, index));
@@ -94,10 +95,11 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
 
 class AddManySpheresAction final : public ActionBase {
 public:
-  ActionResult Execute(Context &ctx) override;
+  ActionResult Execute(Context &ctx, const Parameters &params) override;
 };
 
-ActionResult AddManySpheresAction::Execute(Context &ctx) {
+ActionResult AddManySpheresAction::Execute(Context &ctx,
+                                           const Parameters & /*params*/) {
   constexpr int count = 100;
   const auto stage = GetValidStage(ctx);
   const UsdEditTarget &target = stage->GetEditTarget();

@@ -2,8 +2,11 @@
 
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
+#include "usdeed/base/action/parameter.h"
 #include "usdeed/ed.h"
 #include <pxr/pxr.h>
+
+#include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
 TF_REGISTRY_FUNCTION(TfType) { TfType::Define<ED_NS::ActionBase>(); }
@@ -12,5 +15,9 @@ PXR_NAMESPACE_CLOSE_SCOPE
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
+
+std::vector<Parameter> ActionBase::GetParameters() const { return {}; }
+
+void ActionBase::Prepare(Context & /*ctx*/, Parameters & /*params*/) {}
 
 ED_NAMESPACE_CLOSE_SCOPE

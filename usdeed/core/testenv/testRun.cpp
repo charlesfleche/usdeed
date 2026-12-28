@@ -5,13 +5,16 @@
 #include "usdeed/core/context/stage.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
+#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/pcp/node.h>
 #include <pxr/usd/pcp/primIndex.h>
@@ -27,9 +30,11 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -49,13 +54,84 @@ std::function<ActionResult(Context &)> &Next() {
 // Not in a namespace: its TfType name is then the class name.
 class TestAction final : public ED_NS::ActionBase {
 public:
-  ActionResult Execute(Context &ctx) override {
+  ActionResult Execute(Context &ctx,
+                       const ED_NS::Parameters & /*params*/) override {
     // A copy: the edit can set the one of an inner action.
     return std::exchange(Next(), {})(ctx);
   }
 };
 
 REGISTER_ACTION(TestAction)
+
+namespace {
+
+// What the runs of ParameterAction do, and what they got.
+struct Script final {
+  std::function<void(ED_NS::Parameters &)> prepare = [](ED_NS::Parameters &) {};
+  std::function<ActionResult(Context &, const ED_NS::Parameters &)> execute =
+      [](Context &, const ED_NS::Parameters &) {
+        return ActionResult::Success;
+      };
+  // Of the text parameter: no text can be within them.
+  ED_NS::Limits nameLimits;
+  ED_NS::Parameters got;
+  int prepared = 0;
+  int executed = 0;
+};
+
+Script &TheScript() {
+  static Script script;
+  return script;
+}
+
+const TfToken &Size() {
+  static const TfToken token("size");
+  return token;
+}
+const TfToken &Name() {
+  static const TfToken token("name");
+  return token;
+}
+const TfToken &Path() {
+  static const TfToken token("path");
+  return token;
+}
+
+} // namespace
+
+// An optional number with limits, an optional text with a limit that no text
+// can be in, and a required text.
+class ParameterAction final : public ED_NS::ActionBase {
+public:
+  [[nodiscard]] std::vector<ED_NS::Parameter> GetParameters() const override {
+    return {{.name = Size(),
+             .text = "Size",
+             .value = VtValue(1.0),
+             .soft = {.min = 1.0, .max = 2.0},
+             .hard = {.min = 0.0, .max = 10.0}},
+            {.name = Name(),
+             .text = "Name",
+             .value = VtValue(std::string("a")),
+             .hard = TheScript().nameLimits},
+            {.name = Path(),
+             .text = "Path",
+             .value = VtValue(std::string()),
+             .requirement = ED_NS::Requirement::Required}};
+  }
+
+  void Prepare(Context & /*ctx*/, ED_NS::Parameters &params) override {
+    ++TheScript().prepared;
+    TheScript().prepare(params);
+  }
+
+  ActionResult Execute(Context &ctx, const ED_NS::Parameters &params) override {
+    ++TheScript().executed;
+    TheScript().got = params;
+    return TheScript().execute(ctx, params);
+  }
+};
+
+REGISTER_ACTION(ParameterAction)
 
 namespace {
 
@@ -435,6 +511,78 @@ void TestManySpheres() {
   TF_AXIOM(text() == after);
 }
 
+void TestParameters() {
+  const Fixture fixture;
+  const TfType type = TfType::Find<ParameterAction>();
+  Script &script = TheScript();
+  script = Script();
+  const auto run = [&](const ED_NS::ParameterValues &values) {
+    return fixture.actions.Run(type, values);
+  };
+  const auto size = [&] { return script.got.Get<double>(Size()); };
+
+  // The default, and the value of the caller.
+  TF_AXIOM(run({{Path(), VtValue(std::string("/A"))}}) ==
+           ActionResult::Success);
+  TF_AXIOM(size() == 1.0 && script.got.Get<std::string>(Name()) == "a" &&
+           script.got.Get<std::string>(Path()) == "/A");
+
+  // Prepare() sets over the defaults, and the caller over Prepare(). A soft
+  // limit does not stop a value.
+  script.prepare = [](ED_NS::Parameters &params) {
+    params.Set(Size(), VtValue(3.0));
+    params.Set(Path(), VtValue(std::string("/Prepared")));
+  };
+  TF_AXIOM(run({}) == ActionResult::Success);
+  TF_AXIOM(size() == 3.0 && script.got.Get<std::string>(Path()) == "/Prepared");
+  TF_AXIOM(run({{Size(), VtValue(10.0)}}) == ActionResult::Success);
+  TF_AXIOM(size() == 10.0);
+  TF_AXIOM(run({{Size(), VtValue(0.0)}}) == ActionResult::Success);
+  TF_AXIOM(size() == 0.0);
+
+  // Wrong values: no code of the action runs.
+  script.nameLimits = {.max = 1.0};
+  const int prepared = script.prepared;
+  const int executed = script.executed;
+  for (const ED_NS::ParameterValues &wrong :
+       {ED_NS::ParameterValues{{TfToken("unknown"), VtValue(1.0)}},
+        ED_NS::ParameterValues{{Size(), VtValue(2)}},
+        ED_NS::ParameterValues{{Size(), VtValue()}},
+        ED_NS::ParameterValues{{Size(), VtValue(-1.0)}},
+        ED_NS::ParameterValues{{Size(), VtValue(11.0)}},
+        ED_NS::ParameterValues{
+            {Size(), VtValue(std::numeric_limits<double>::quiet_NaN())}},
+        ED_NS::ParameterValues{{Name(), VtValue(std::string("b"))}}}) {
+    const TfErrorMark mark;
+    TF_AXIOM(run(wrong) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  TF_AXIOM(script.prepared == prepared && script.executed == executed);
+  script.nameLimits = {};
+
+  // Prepare() sets a wrong value: Execute() does not run.
+  for (const VtValue &wrong : {VtValue(2), VtValue(11.0)}) {
+    script.prepare = [&](ED_NS::Parameters &params) {
+      params.Set(Size(), wrong);
+      params.Set(Path(), VtValue(std::string("/Prepared")));
+    };
+    const TfErrorMark mark;
+    TF_AXIOM(run({}) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  TF_AXIOM(script.executed == executed);
+
+  // A required value that no one gives: Prepare() runs, but not Execute().
+  script.prepare = [](ED_NS::Parameters &) {};
+  const TfErrorMark mark;
+  TF_AXIOM(run({}) == ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(script.executed == executed);
+}
+
 } // namespace
 
 int main() {
@@ -448,5 +596,6 @@ int main() {
   TestSpheres();
   TestManySpheres();
   TestLockedLayer();
+  TestParameters();
   TF_AXIOM(mark.IsClean());
 }

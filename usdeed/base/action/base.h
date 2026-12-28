@@ -1,9 +1,11 @@
 #pragma once
 
+#include "usdeed/base/action/parameter.h"
 #include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
 #include <cstdint>
+#include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
@@ -26,7 +28,16 @@ public:
   ActionBase() = default;
   virtual ~ActionBase() = default;
 
-  virtual ActionResult Execute(Context &) = 0;
+  // None by default.
+  [[nodiscard]] virtual std::vector<Parameter> GetParameters() const;
+
+  // Sets the first values, once, before the first Execute(), over the defaults.
+  // The values of the caller are set over these. A random draw goes here: each
+  // later Execute() then gives the same result. It must not edit. Its values
+  // are checked as the ones of the caller.
+  virtual void Prepare(Context &ctx, Parameters &params);
+
+  virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionBase);
