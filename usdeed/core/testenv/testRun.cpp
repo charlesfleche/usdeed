@@ -8,9 +8,11 @@
 // cppcheck-suppress-file knownArgument
 // cppcheck-suppress-file nullPointerRedundantCheck
 
+#include "usdeed/core/action/select.h"
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/dialog.h"
+#include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
@@ -1096,6 +1098,95 @@ void TestLastRun() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 // The UI asks an action if it can run, without the load of its plugin.
+void TestSelect() {
+  using ED_NS::SelectOperation;
+  Fixture fixture;
+  auto &selection = fixture.ctx.Get<ED_NS::SelectionState>();
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const SdfPath first("/First");
+  const SdfPath second("/Second");
+  TF_AXIOM(fixture.stage->DefinePrim(first));
+  TF_AXIOM(fixture.stage->DefinePrim(second));
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(root->ExportToString(&result));
+    return result;
+  };
+  const std::string rootBefore = text();
+  const TfType type = TfType::FindByName("ed::SelectAction");
+  const auto select = [&](const SdfPathVector &paths,
+                          SelectOperation operation) {
+    TF_AXIOM(fixture.actions.Run(
+                 type, {{ED_NS::SelectTokens->paths, VtValue(paths)},
+                        {ED_NS::SelectTokens->operation,
+                         VtValue(operation)}}) == ActionResult::Success);
+    // Never in the file of the user, and the edit target does not change.
+    TF_AXIOM(text() == rootBefore);
+    TF_AXIOM(fixture.stage->GetEditTarget().GetLayer() == root);
+  };
+  const auto selected = [&] { return selection.GetIncludedPathSet(); };
+
+  // Nothing to clear: no edit, and no entry.
+  TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
+  TF_AXIOM(fixture.actions.Run(type) == ActionResult::Success);
+  select({first}, SelectOperation::Clear);
+  select({first}, SelectOperation::Remove);
+  TF_AXIOM(
+      !fixture.stage->GetPrimAtPath(ED_NS::StageState::GetSelectionPrimPath()));
+  TF_AXIOM(fixture.stack.GetCommands().empty());
+
+  select({first}, SelectOperation::Replace);
+  TF_AXIOM(selected() == SdfPathSet{first});
+  select({second}, SelectOperation::Add);
+  TF_AXIOM(selected() == (SdfPathSet{first, second}));
+  select({first}, SelectOperation::Remove);
+  TF_AXIOM(selected() == SdfPathSet{second});
+  select({first, second, first}, SelectOperation::Replace);
+  TF_AXIOM(selected() == (SdfPathSet{first, second}));
+  select({second}, SelectOperation::Clear);
+  TF_AXIOM(selected().empty());
+  TF_AXIOM(fixture.stack.GetCommands().size() == 5);
+
+  // The selection that is there: the redo stays.
+  fixture.Undo();
+  TF_AXIOM(selected() == (SdfPathSet{first, second}));
+  select({second, first}, SelectOperation::Replace);
+  select({first}, SelectOperation::Add);
+  TF_AXIOM(fixture.stack.CanRedo());
+  fixture.Redo();
+  TF_AXIOM(selected().empty());
+
+  // Back to before the first selection: the prim of the selection goes too.
+  while (fixture.stack.CanUndo()) {
+    fixture.Undo();
+  }
+  TF_AXIOM(selected().empty());
+  TF_AXIOM(
+      !fixture.stage->GetPrimAtPath(ED_NS::StageState::GetSelectionPrimPath()));
+  fixture.Redo();
+  TF_AXIOM(selected() == SdfPathSet{first});
+
+  // A selected prim that is removed is not included anymore.
+  TF_AXIOM(fixture.stage->RemovePrim(first));
+  TF_AXIOM(selected().empty());
+
+  // A path that a relationship cannot hold.
+  const TfErrorMark mark;
+  TF_AXIOM(fixture.actions.Run(type, {{ED_NS::SelectTokens->paths,
+                                       VtValue(SdfPathVector{SdfPath()})}}) ==
+           ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+
+  // A locked session layer: a failure, not a crash.
+  fixture.stage->GetSessionLayer()->SetPermissionToEdit(false);
+  TF_AXIOM(fixture.actions.Run(type, {{ED_NS::SelectTokens->paths,
+                                       VtValue(SdfPathVector{second})}}) ==
+           ActionResult::Failed);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+}
+
 void TestCanExecute() {
   Fixture fixture;
   Context &ctx = fixture.ctx;
@@ -1232,5 +1323,6 @@ int main() {
   TestCanExecute();
   TestDialog();
   TestLazyPlugin();
+  TestSelect();
   TF_AXIOM(mark.IsClean());
 }

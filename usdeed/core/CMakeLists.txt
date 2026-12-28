@@ -3,6 +3,8 @@
 add_library(usdeedCoreObjects
   OBJECT
 
+  action/select.cpp
+  action/select.h
   action/sphere.cpp
   action/sphere.h
   action/undo.cpp
