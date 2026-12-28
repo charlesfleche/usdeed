@@ -46,7 +46,8 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
   - Rejected: replay of reverse operations. OpenUSD removes the last child of a prim, whatever its name: the replay crashed when another prim was added after the action.
   - The cost: the undo of a rename is a delete and a create.
 - **Undo never crashes and is never partial.** It first checks that all the current values are the new values of the diff. If one is not, it changes nothing, the command becomes obsolete, and the editor prints a warning. `CommandStack` then removes it, and the commands after it. Redo does the same with the old values. The check is strict: another child in the same parent is enough to fail. Collaboration can need a softer check later.
-- **Undo does not record itself.** The recorder reads only during a record, and Undo and Redo are refused inside one. So the recorder needs no replay mode.
+- **One context state, `ActionState`**, runs the actions, and holds the undo stack. Outside, the stack is read only: with parameters, a call to `Undo()` on the stack could let the dialog update an action that is already undone.
+- **Undo does not record itself.** `Undo` and `Redo` are actions, which call `ActionState`. During a run without an edit yet, `ActionState` stops the record, undoes or redoes, and starts a new one. After an edit, or a missed edit, it refuses. So the recorder needs no replay mode.
 - **The undo entry holds the layer.** The recorder never has a strong reference to its layer: it is a cycle, and the layer would never be destroyed.
 
 ### Actions
@@ -64,6 +65,9 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 
 ### Parameters
 
+- **The names are `TfToken`**, declared by the action with `TF_DECLARE_PUBLIC_TOKENS` in a small header, so that a wrong name does not compile.
+- **The values are given to `Run()` and `Update()` by name**, in a map from `TfToken` to `VtValue`. The caller gives only some of them. The author always gets all of them, checked.
+  - Rejected: `VtDictionary`, whose keys are text.
 - **A parameter is a small description in C++**: a name, a text, a default `VtValue`, and optional soft and hard limits. The type is the type of the default value.
   - Rejected: `UsdAttribute`, which needs a stage. `plugInfo.json`: the name of an action never loads its plugin, but its parameters can.
 - **`usdeed_base` links `vt`**, for `VtValue`. Measure the start before and after. `usdeedCore` already loads `vt` at the start.

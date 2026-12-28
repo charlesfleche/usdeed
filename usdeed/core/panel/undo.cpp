@@ -1,7 +1,8 @@
-#include "usdeed/core/context/command.h"
+#include "usdeed/core/context/action.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
+#include <usdeed/base/command/base.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
@@ -34,7 +35,7 @@ void UndoPanel::Draw(Context &ctx) {
 
       ImGui::TableHeadersRow();
 
-      const auto &stack = ctx.Get<CommandState>().GetCommandStack();
+      const auto &stack = ctx.Get<ActionState>().GetCommandStack();
 
       // No command is current when all of them are undone.
       const CommandBase *current =

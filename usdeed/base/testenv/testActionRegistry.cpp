@@ -45,7 +45,6 @@ int main() {
   const auto action = ED_NS::ActionRegistry::CreateAction(type);
   const auto other = ED_NS::ActionRegistry::CreateAction(type);
   TF_AXIOM(action && other && action != other);
-  TF_AXIOM(action->IsRecorded());
   TF_AXIOM(&ED_NS::ActionRegistry::GetInstance() ==
            &ED_NS::ActionRegistry::GetInstance());
 

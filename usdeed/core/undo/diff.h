@@ -15,6 +15,9 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
+// The way of a step in the history.
+enum class Direction : std::uint8_t { Undo, Redo };
+
 // What changed in one layer between Recorder::Start() and Recorder::Stop(): for
 // each path and field, the value before and the value after. It holds its
 // layer.
@@ -37,8 +40,6 @@ public:
 private:
   friend class Recorder;
   friend class LayersDiff;
-
-  enum class Direction : std::uint8_t { Undo, Redo };
 
   template <typename T> struct Change {
     T before{};
@@ -106,7 +107,7 @@ public:
 
 private:
   // Checks all the layers before the first change.
-  bool Apply(Diff::Direction direction);
+  bool Apply(Direction direction);
 
   std::vector<Diff> _diffs;
 };

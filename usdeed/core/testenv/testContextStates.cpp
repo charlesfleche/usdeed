@@ -1,7 +1,6 @@
 // The context states of usdeed/core/context.
 
 #include "usdeed/base/context/context.h"
-#include "usdeed/core/context/command.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
@@ -156,12 +155,6 @@ void TestSelectionInstancedCollection() {
   TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{added, target}));
 }
 
-void TestCommandStack() {
-  ED_NS::Context ctx;
-  auto &state = ctx.Get<ED_NS::CommandState>();
-  TF_AXIOM(&std::as_const(state).GetCommandStack() == &state.GetCommandStack());
-}
-
 void TestUi() {
   ED_NS::Context ctx;
   auto &state = ctx.Get<ED_NS::UiState>();
@@ -182,7 +175,6 @@ int main() {
   TestSelectionEdit();
   TestSelectionIncludedCollection();
   TestSelectionInstancedCollection();
-  TestCommandStack();
   TestUi();
   return 0;
 }

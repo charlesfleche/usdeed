@@ -60,13 +60,9 @@
 
                     # States
 
-                    "ed::CommandState": {
+                    "ed::ActionState": {
                         "bases": ["ed::ContextStateBase"],
-                        "displayName": "CommandState"
-                    },
-                    "ed::RunState": {
-                        "bases": ["ed::ContextStateBase"],
-                        "displayName": "RunState"
+                        "displayName": "ActionState"
                     },
                     "ed::SelectionState": {
                       "bases": ["ed::ContextStateBase"],

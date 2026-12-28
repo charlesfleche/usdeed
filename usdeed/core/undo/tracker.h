@@ -35,6 +35,9 @@ public:
   // notices of the block come at its end.
   [[nodiscard]] Record Stop();
 
+  // True if no layer was edited since Start(), also without a record of it.
+  [[nodiscard]] bool IsUntouched() const;
+
 private:
   ED_DISABLE_COPY_AND_ASSIGN(LayerTracker);
 

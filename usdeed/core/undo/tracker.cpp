@@ -138,6 +138,12 @@ LayerTracker::Record LayerTracker::Stop() {
   return record;
 }
 
+bool LayerTracker::IsUntouched() const {
+  return !_missed && std::ranges::none_of(_recorders, [](const auto &item) {
+    return item.second->IsRecording() && item.second->WasEdited();
+  });
+}
+
 void LayerTracker::OnObjectsChanged(const UsdNotice::ObjectsChanged &notice) {
   if (notice.GetStage() == _stage && ChangesLayers(notice)) {
     Sync();

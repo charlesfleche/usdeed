@@ -173,11 +173,11 @@ bool LayersDiff::CanRedo() const {
   return std::ranges::all_of(_diffs, &Diff::CanRedo);
 }
 
-bool LayersDiff::Undo() { return Apply(Diff::Direction::Undo); }
+bool LayersDiff::Undo() { return Apply(Direction::Undo); }
 
-bool LayersDiff::Redo() { return Apply(Diff::Direction::Redo); }
+bool LayersDiff::Redo() { return Apply(Direction::Redo); }
 
-bool LayersDiff::Apply(Diff::Direction direction) {
+bool LayersDiff::Apply(Direction direction) {
   if (!std::ranges::all_of(_diffs, [direction](const Diff &diff) {
         return diff.CanApply(direction);
       })) {

@@ -3,13 +3,10 @@
 // file. It does nothing unless the environment variable USDEED_UI_TESTS is
 // true.
 
-#include "usdeed/core/context/command.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
 
 #include "usdeed/ed.h"
-#include <usdeed/base/command/base.h>
-#include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/manager.h>
 #include <usdeed/base/system/registry.h>
@@ -109,15 +106,6 @@ void BeforePanels(ImGuiTestContext *test) {
   return text;
 }
 
-// A command that does nothing, for the Undo panel.
-class TestCommand final : public CommandBase {
-public:
-  TestCommand() = default;
-  explicit TestCommand(std::string text) { SetText(std::move(text)); }
-  void Redo() override {}
-  void Undo() override {}
-};
-
 // The checks of the Test Engine are macros that return from the test.
 // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
 void RegisterTests(ImGuiTestEngine *engine) {
@@ -185,20 +173,25 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "undo", "shows_commands");
   test->TestFunc = [](ImGuiTestContext *ctx) {
-    auto &stack = CurrentContext().Get<CommandState>().GetCommandStack();
-    stack.PushCommand(std::make_shared<TestCommand>("first command"));
-    stack.PushCommand(std::make_shared<TestCommand>("second command"));
-
+    ctx->ItemClick("//Actions/Add cylinders");
+    ctx->ItemClick("//Actions/Add Sphere");
+    // Each FrameText draws 2 frames: read the text one time for each state.
     auto text = FrameText(ctx);
-    IM_CHECK(!LineWith(text, "first command").empty());
-    IM_CHECK(LineWith(text, "first command").find('*') == std::string::npos);
-    IM_CHECK(LineWith(text, "second command").find('*') != std::string::npos);
+    // The row of an entry, the newest first. The buttons of the Actions panel
+    // have no "|".
+    const auto row = [&](const char *label) {
+      return LineWith(text, std::string("| ") + label + " |");
+    };
+    IM_CHECK(row("Add Sphere").find('*') != std::string::npos);
+    IM_CHECK(!row("Add cylinders").empty());
+    IM_CHECK(row("Add cylinders").find('*') == std::string::npos);
 
-    stack.Undo();
+    ctx->ItemClick("//Actions/Undo");
     text = FrameText(ctx);
-    IM_CHECK(LineWith(text, "first command").find('*') != std::string::npos);
-    IM_CHECK(!LineWith(text, "second command").empty());
-    IM_CHECK(LineWith(text, "second command").find('*') == std::string::npos);
+    IM_CHECK(row("Add cylinders").find('*') != std::string::npos);
+    // The undone entry stays, without the star.
+    IM_CHECK(!row("Add Sphere").empty());
+    IM_CHECK(row("Add Sphere").find('*') == std::string::npos);
   };
 
   test = IM_REGISTER_TEST(engine, "plugins", "opens");

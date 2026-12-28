@@ -28,10 +28,6 @@ public:
 
   virtual ActionResult Execute(Context &) = 0;
 
-  // False for an action that changes the history itself, such as Undo: its
-  // edits are not recorded, and it cannot run in a recorded action.
-  [[nodiscard]] virtual bool IsRecorded() const { return true; }
-
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionBase);
 };

@@ -6,10 +6,8 @@ add_library(usdeedCoreObjects
   action/sphere.cpp
   action/undo.cpp
 
-  context/command.cpp
-  context/command.h
-  context/run.cpp
-  context/run.h
+  context/action.cpp
+  context/action.h
   context/selection.cpp
   context/selection.h
   context/stage.cpp
