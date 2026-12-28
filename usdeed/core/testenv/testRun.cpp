@@ -15,9 +15,12 @@
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
 
+#include <pxr/base/arch/fileSystem.h>
 #include <pxr/base/gf/vec3d.h>
+#include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/fileUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
@@ -41,6 +44,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -1042,6 +1046,34 @@ void TestManySpheresUpdate() {
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+// The UI asks an action if it can run, without the load of its plugin.
+void TestCanExecute() {
+  Fixture fixture;
+  Context &ctx = fixture.ctx;
+  const TfType undo = ActionType("UndoAction");
+  const TfType redo = ActionType("RedoAction");
+  TF_AXIOM(!ED_NS::CanExecute(ctx, undo) && !ED_NS::CanExecute(ctx, redo));
+  TF_AXIOM(fixture.Add("/A") == ActionResult::Success);
+  TF_AXIOM(ED_NS::CanExecute(ctx, undo) && !ED_NS::CanExecute(ctx, redo));
+  fixture.Undo();
+  TF_AXIOM(!ED_NS::CanExecute(ctx, undo) && ED_NS::CanExecute(ctx, redo));
+  TF_AXIOM(ED_NS::CanExecute(ctx, TfType::Find<TestAction>()));
+
+  // A plugin whose library does not exist: a load would be an error.
+  const std::string dir = ArchMakeTmpSubdir(ArchGetTmpDir(), "testRun");
+  TF_AXIOM(!dir.empty());
+  std::ofstream(dir + "/plugInfo.json")
+      << R"({"Plugins": [{"Type": "library", "Name": "missing",
+             "Root": ".", "LibraryPath": "missing.so",
+             "Info": {"Types": {"MissingAction":
+                                {"bases": ["ed::ActionBase"]}}}}]})";
+  TF_AXIOM(!PlugRegistry::GetInstance().RegisterPlugins(dir).empty());
+  const TfErrorMark mark;
+  TF_AXIOM(ED_NS::CanExecute(ctx, TfType::FindByName("MissingAction")));
+  TF_AXIOM(mark.IsClean());
+  TfRmTree(dir);
+}
+
 } // namespace
 
 int main() {
@@ -1068,5 +1100,6 @@ int main() {
   TestUpdateGivesUp();
   TestUpdateRemovedLayer();
   TestUpdateLocked();
+  TestCanExecute();
   TF_AXIOM(mark.IsClean());
 }

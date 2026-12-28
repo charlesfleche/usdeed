@@ -15,6 +15,10 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
+// ActionBase::CanExecute() of an action of `type`, for the UI. It does not load
+// a plugin: true when the one of the action is not loaded yet.
+[[nodiscard]] bool CanExecute(Context &ctx, const PXR_NS::TfType &type);
+
 // Runs the actions of a context, and holds its history. Only this class pushes,
 // undoes, and redoes: outside, the stack is const.
 class ActionState final : public ContextStateBase {

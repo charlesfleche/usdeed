@@ -31,10 +31,12 @@ void ActionPanel::Draw(Context &ctx) {
   std::set<TfType> types;
   ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
+    ImGui::BeginDisabled(!CanExecute(ctx, type));
     if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
       // Run() reports a failure itself.
       static_cast<void>(ctx.Get<ActionState>().Run(type));
     }
+    ImGui::EndDisabled();
   }
 
   ImGui::End();

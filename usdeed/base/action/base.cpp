@@ -21,6 +21,8 @@ std::vector<Parameter> ActionBase::GetParameters() const { return {}; }
 
 void ActionBase::Prepare(Context & /*ctx*/, Parameters & /*params*/) {}
 
+bool ActionBase::CanExecute(Context & /*ctx*/) const { return true; }
+
 std::optional<ActionResult>
 ActionBase::Update(Context & /*ctx*/, const Parameters & /*params*/) const {
   return std::nullopt;

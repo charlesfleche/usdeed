@@ -16,6 +16,8 @@
 #include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
 
+#include <pxr/base/plug/plugin.h>
+#include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
@@ -178,6 +180,15 @@ struct ActionState::LastRun final {
   // The entry of the run. Null while the run has not edited.
   std::shared_ptr<DiffCommand> command;
 };
+
+bool CanExecute(Context &ctx, const TfType &type) {
+  // Null for a type that no plugin declares.
+  const auto plugin = PlugRegistry::GetInstance().GetPluginForType(type);
+  if (static_cast<bool>(plugin) && !plugin->IsLoaded()) {
+    return true;
+  }
+  return ActionRegistry::CreateAction(type)->CanExecute(ctx);
+}
 
 ActionState::ActionState(Context &ctx) : ContextStateBase(ctx) {}
 

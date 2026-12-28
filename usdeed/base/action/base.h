@@ -39,6 +39,10 @@ public:
   // are checked as the ones of the caller.
   virtual void Prepare(Context &ctx, Parameters &params);
 
+  // False when the action has nothing to do now: the UI then disables it. True
+  // by default. The UI calls it at each frame: it must be fast, and not edit.
+  [[nodiscard]] virtual bool CanExecute(Context &ctx) const;
+
   virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
 
   // Applies new values in place, to what the last Execute() or Update() made.
