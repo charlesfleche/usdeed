@@ -59,7 +59,7 @@ bool Recorder::IsAttached() const { return static_cast<bool>(_GetLayer()); }
 bool Recorder::WasEdited() const { return _edited; }
 
 void Recorder::Edited() {
-  _dirty = true;
+  _MarkCurrentStateAsDirty();
   _edited = true;
 }
 
