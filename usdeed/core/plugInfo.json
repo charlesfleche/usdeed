@@ -76,10 +76,6 @@
                       "bases": ["ed::ContextStateBase"],
                       "displayName": "StageState"
                     },
-                    "ed::TrackerState": {
-                        "bases": ["ed::ContextStateBase"],
-                        "displayName": "TrackerState"
-                    },
                     "ed::UiState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "UiState"

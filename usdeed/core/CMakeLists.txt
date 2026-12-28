@@ -14,8 +14,6 @@ add_library(usdeedCoreObjects
   context/selection.h
   context/stage.cpp
   context/stage.h
-  context/tracker.cpp
-  context/tracker.h
   context/ui.cpp
   context/ui.h
 
@@ -23,6 +21,8 @@ add_library(usdeedCoreObjects
   undo/diff.h
   undo/recorder.cpp
   undo/recorder.h
+  undo/tracker.cpp
+  undo/tracker.h
 )
 
 target_include_directories(usdeedCoreObjects

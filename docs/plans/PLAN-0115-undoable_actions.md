@@ -37,6 +37,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
   - The cost is about 0.8 µs for each layer, on each structural change. An `SdfChangeBlock` sends one notice for all its edits. Do not optimize more for now.
   - Rejected: `SdfLayer::GetLoadedLayers()` before each action. It costs about 1 s for a million layers.
 - **Only the layers that the stage uses are tracked.** An action has no way to add another one: none needs it. An edit of another layer is found as missed.
+- **The tracker is a plain class**, `LayerTracker`, made at the first run: it attaches to each layer of the stage, which the start of the app must not pay for.
 - **`LayersDidChange` finds the edits that were missed.** If a run edits a layer without a recorder, or if the content of a streamed layer is replaced, the changes stay, the editor prints a warning, and the run adds no undo entry. A partial undo is worse than none.
 
 ### Undo and redo

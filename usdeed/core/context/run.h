@@ -27,11 +27,13 @@ private:
   LayersDiff _diff;
 };
 
+class LayerTracker;
+
 // Runs the actions of a context, and holds the last run.
 class RunState final : public ContextStateBase {
 public:
   explicit RunState(Context &ctx);
-  ~RunState() override = default;
+  ~RunState() override;
 
   // Runs a new action of `type`. Its edits are one entry of the undo stack, or
   // none when nothing changed, or when an edit was not recorded.
@@ -49,6 +51,9 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(RunState);
 
+  // Made at the first run: it attaches to each layer of the stage, which the
+  // start of the app must not pay for.
+  std::unique_ptr<LayerTracker> _tracker;
   std::unique_ptr<ActionBase> _action;
   // Also in the CommandStack.
   std::shared_ptr<DiffCommand> _command;

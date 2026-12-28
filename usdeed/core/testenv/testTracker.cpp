@@ -2,9 +2,9 @@
 // without a recorder are found.
 
 #include "usdeed/core/context/stage.h"
-#include "usdeed/core/context/tracker.h"
 #include "usdeed/core/undo/diff.h"
 #include "usdeed/core/undo/recorder.h"
+#include "usdeed/core/undo/tracker.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
 
@@ -43,6 +43,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,8 +53,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace {
 
 using ED_NS::LayersDiff;
+using ED_NS::LayerTracker;
 using ED_NS::Recorder;
-using ED_NS::TrackerState;
 using Edit = std::function<void()>;
 
 [[nodiscard]] std::string Text(const SdfLayerHandle &layer) {
@@ -95,18 +96,13 @@ SdfLayerRefPtr NewLayer(const std::string &path) {
 struct Fixture final {
   ED_NS::Context ctx;
   UsdStageWeakPtr stage = ED_NS::GetValidStage(ctx);
-  TrackerState &tracker = ctx.Get<TrackerState>();
+  std::unique_ptr<LayerTracker> tracker = std::make_unique<LayerTracker>(stage);
   SdfLayerHandle root = stage->GetRootLayer();
 
-  [[nodiscard]] TrackerState::Record Record(const Edit &edit) const {
-    // cppcheck takes Context::Get() for a temporary: it returns a reference to
-    // a state that the context keeps.
-    // cppcheck-suppress danglingTempReference
-    tracker.Start();
+  [[nodiscard]] LayerTracker::Record Record(const Edit &edit) const {
+    tracker->Start();
     edit();
-    // As above.
-    // cppcheck-suppress danglingTempReference
-    return tracker.Stop();
+    return tracker->Stop();
   }
 
   [[nodiscard]] bool Misses(const Edit &edit) const {

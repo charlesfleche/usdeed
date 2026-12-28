@@ -1,12 +1,8 @@
-#include "usdeed/core/context/tracker.h"
+#include "usdeed/core/undo/tracker.h"
 
-#include "usdeed/core/context/stage.h"
 #include "usdeed/core/undo/diff.h"
 #include "usdeed/core/undo/recorder.h"
 #include "usdeed/ed.h"
-#include <usdeed/base/context/context.h>
-#include <usdeed/base/context/state.h>
-#include <usdeed/base/context/stateregistry.h>
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/diagnosticLite.h>
@@ -17,12 +13,14 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/notice.h>
 #include <pxr/usd/sdf/schema.h>
+#include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/notice.h>
 #include <pxr/usd/usd/schemaRegistry.h>
 #include <pxr/usd/usd/stage.h>
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -69,20 +67,19 @@ namespace {
 
 } // namespace
 
-TrackerState::TrackerState(Context &ctx)
-    : ContextStateBase(ctx), _stage(GetValidStage(ctx)) {
+LayerTracker::LayerTracker(UsdStageWeakPtr stage) : _stage(std::move(stage)) {
   // The registry edits layers of its own when it is made, on its first use. In
   // a record, they would be missed edits: make it now.
   static_cast<void>(UsdSchemaRegistry::GetInstance());
   const auto self = TfCreateWeakPtr(this);
   // Without the stage as the sender: clang-analyzer then reports a leak in
   // OpenUSD. OnObjectsChanged() checks the stage instead.
-  TfNotice::Register(self, &TrackerState::OnLayersDidChange);
-  TfNotice::Register(self, &TrackerState::OnObjectsChanged);
+  TfNotice::Register(self, &LayerTracker::OnLayersDidChange);
+  TfNotice::Register(self, &LayerTracker::OnObjectsChanged);
   Sync();
 }
 
-void TrackerState::Add(const SdfLayerHandle &layer) {
+void LayerTracker::Add(const SdfLayerHandle &layer) {
   if (_recorders.contains(layer)) {
     return;
   }
@@ -93,7 +90,7 @@ void TrackerState::Add(const SdfLayerHandle &layer) {
   _recorders.emplace(layer, recorder);
 }
 
-void TrackerState::Sync() {
+void LayerTracker::Sync() {
   const SdfLayerHandleVector used = _stage->GetUsedLayers();
   const std::set<SdfLayerHandle> layers(used.begin(), used.end());
   for (const SdfLayerHandle &layer : layers) {
@@ -108,7 +105,7 @@ void TrackerState::Sync() {
   }
 }
 
-void TrackerState::Start() {
+void LayerTracker::Start() {
   TF_AXIOM(!_recording);
   // The notices keep the recorders up to date, except for two changes without
   // one: a layer left during the last record, and the stage opens a layer of
@@ -127,9 +124,9 @@ void TrackerState::Start() {
   }
 }
 
-bool TrackerState::IsRecording() const { return _recording; }
+bool LayerTracker::IsRecording() const { return _recording; }
 
-TrackerState::Record TrackerState::Stop() {
+LayerTracker::Record LayerTracker::Stop() {
   TF_AXIOM(_recording);
   _recording = false;
   Record record{.diff = {}, .missed = _missed};
@@ -141,7 +138,7 @@ TrackerState::Record TrackerState::Stop() {
   return record;
 }
 
-void TrackerState::OnObjectsChanged(const UsdNotice::ObjectsChanged &notice) {
+void LayerTracker::OnObjectsChanged(const UsdNotice::ObjectsChanged &notice) {
   if (notice.GetStage() == _stage && ChangesLayers(notice)) {
     Sync();
   }
@@ -151,7 +148,7 @@ void TrackerState::OnObjectsChanged(const UsdNotice::ObjectsChanged &notice) {
 // stage changes its layers: a layer that the edits of the notice add to the
 // stage has no recorder yet. A recorder can get the edits of the other
 // listeners before this notice, so nothing here clears it.
-void TrackerState::OnLayersDidChange(const SdfNotice::LayersDidChange &notice) {
+void LayerTracker::OnLayersDidChange(const SdfNotice::LayersDidChange &notice) {
   if (!_recording) {
     return;
   }
@@ -167,5 +164,3 @@ void TrackerState::OnLayersDidChange(const SdfNotice::LayersDidChange &notice) {
 }
 
 ED_NAMESPACE_CLOSE_SCOPE
-
-REGISTER_CONTEXT_STATE(ED_NS::TrackerState)

@@ -1,8 +1,9 @@
 #include "usdeed/core/context/run.h"
 
 #include "usdeed/core/context/command.h"
-#include "usdeed/core/context/tracker.h"
+#include "usdeed/core/context/stage.h"
 #include "usdeed/core/undo/diff.h"
+#include "usdeed/core/undo/tracker.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
@@ -44,6 +45,8 @@ void DiffCommand::Undo() {
 
 RunState::RunState(Context &ctx) : ContextStateBase(ctx) {}
 
+RunState::~RunState() = default;
+
 const ActionBase *RunState::GetAction() const { return _action.get(); }
 
 const DiffCommand *RunState::GetCommand() const { return _command.get(); }
@@ -52,9 +55,11 @@ ActionResult RunState::Run(const TfType &type) {
   Context &ctx = GetContext();
   auto action = ActionRegistry::CreateAction(type);
   std::string label = ActionRegistry::GetActionLabel(type);
-  auto &tracker = ctx.Get<TrackerState>();
+  if (!_tracker) {
+    _tracker = std::make_unique<LayerTracker>(GetValidStage(ctx));
+  }
 
-  if (tracker.IsRecording()) {
+  if (_tracker->IsRecording()) {
     if (!action->IsRecorded()) {
       TF_RUNTIME_ERROR("%s cannot run in another action", label.c_str());
       return ActionResult::Failed;
@@ -69,9 +74,9 @@ ActionResult RunState::Run(const TfType &type) {
     return action->Execute(ctx);
   }
 
-  tracker.Start();
+  _tracker->Start();
   const ActionResult result = action->Execute(ctx);
-  auto [diff, missed] = tracker.Stop();
+  auto [diff, missed] = _tracker->Stop();
   _action = std::move(action);
 
   if (result != ActionResult::Success) {
