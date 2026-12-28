@@ -9,6 +9,8 @@ add_library(usdeedCoreObjects
 
   context/action.cpp
   context/action.h
+  context/dialog.cpp
+  context/dialog.h
   context/selection.cpp
   context/selection.h
   context/stage.cpp
@@ -49,7 +51,9 @@ add_library(usdeedCore
   action/cylinder.cpp
 
   panel/action.cpp
+  panel/button.h
   panel/diagnostic.cpp
+  panel/dialog.cpp
   panel/hierarchy.cpp
   panel/hydra.cpp
   panel/layout.h
@@ -114,3 +118,22 @@ ed_add_test(testTracker usdeedCoreObjects)
 
 # The runs of the actions.
 ed_add_test(testRun usdeedCoreObjects)
+
+# A plugin that testRun loads, in a folder of its own for its plugInfo.json.
+add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)
+set_target_properties(testLazyPlugin
+  PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/lazyPlugin
+)
+target_include_directories(testLazyPlugin SYSTEM PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(testLazyPlugin PRIVATE usdeed_base)
+file(GENERATE
+  OUTPUT $<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json
+  INPUT ${CMAKE_CURRENT_SOURCE_DIR}/testenv/lazyPlugInfo.json
+)
+add_dependencies(testRun testLazyPlugin)
+target_compile_definitions(testRun
+  PRIVATE
+    ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
+)

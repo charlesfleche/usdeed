@@ -11,7 +11,10 @@
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
@@ -69,6 +72,26 @@ public:
 
   [[nodiscard]] const CommandStack &GetCommandStack() const;
 
+  // The last run, which Update() changes.
+  struct RunInfo final {
+    // Each run has its own, from 1.
+    std::uint64_t number;
+    PXR_NS::TfType type;
+    std::string label;
+    std::vector<Parameter> parameters;
+    Parameters values;
+  };
+  // Null when there is no run to update.
+  [[nodiscard]] const RunInfo *GetLastRun() const;
+  // Ends the last run: Update() is then refused. Nothing in an action.
+  void EndRun();
+
+  // The required parameters that neither Prepare() nor `values` give a value:
+  // Run() would fail.
+  [[nodiscard]] std::vector<Parameter>
+  GetMissingParameters(const PXR_NS::TfType &type,
+                       const ParameterValues &values);
+
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionState);
 
@@ -90,6 +113,8 @@ private:
   std::unique_ptr<LastRun> _last;
   // The current run called Undo() or Redo().
   bool _stepped = false;
+  // The runs that could be updated.
+  std::uint64_t _runs = 0;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

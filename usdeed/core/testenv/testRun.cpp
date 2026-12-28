@@ -2,11 +2,15 @@
 // and Redo.
 
 // cppcheck does not see that a run or an update changes what a reference gives:
-// it takes the checks of the values from before for always true.
-// cppcheck-suppress-file [knownConditionTrueFalse,knownArgument]
+// it takes the checks of the values from before for always true. Nor does it
+// see that TF_AXIOM stops the test on a null pointer.
+// cppcheck-suppress-file knownConditionTrueFalse
+// cppcheck-suppress-file knownArgument
+// cppcheck-suppress-file nullPointerRedundantCheck
 
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/action.h"
+#include "usdeed/core/context/dialog.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
@@ -163,6 +167,8 @@ public:
 };
 
 REGISTER_ACTION(ParameterAction)
+
+// Its only parameter has a type without a widget.
 
 namespace {
 
@@ -1046,6 +1052,49 @@ void TestManySpheresUpdate() {
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+// What the dialog reads of the last run.
+// The numbers are the values of the test.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+void TestLastRun() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
+  fixture.actions.EndRun();
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  const ED_NS::ActionState::RunInfo *run = fixture.actions.GetLastRun();
+  TF_AXIOM(run != nullptr && run->type == TfType::Find<ParameterAction>());
+  TF_AXIOM(run->parameters.size() == 3 &&
+           run->values.GetValue(Size()) == VtValue(1.0));
+  const auto number = run->number;
+  TF_AXIOM(sized.Update(2.0) == ActionResult::Success);
+  TF_AXIOM(run->number == number &&
+           run->values.GetValue(Size()) == VtValue(2.0));
+
+  // Not in an action: the update uses the run.
+  sized.script.update = [&](Context &, const ED_NS::Parameters &) {
+    fixture.actions.EndRun();
+    return std::optional<ActionResult>();
+  };
+  TF_AXIOM(sized.Update(3.0) == ActionResult::Success);
+  TF_AXIOM(fixture.actions.GetLastRun() != nullptr);
+  fixture.actions.EndRun();
+  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
+  TF_AXIOM(sized.Run() == ActionResult::Success);
+  TF_AXIOM(fixture.actions.GetLastRun()->number != number);
+
+  // Prepare() gives the path, so nothing is missing.
+  const TfType type = TfType::Find<ParameterAction>();
+  TF_AXIOM(fixture.actions.GetMissingParameters(type, {}).empty());
+  sized.script.prepare = [](ED_NS::Parameters &) {};
+  const auto missing = fixture.actions.GetMissingParameters(type, {});
+  TF_AXIOM(missing.size() == 1 && missing.front().name == Path());
+  TF_AXIOM(
+      fixture.actions
+          .GetMissingParameters(type, {{Path(), VtValue(std::string("/S"))}})
+          .empty());
+}
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
 // The UI asks an action if it can run, without the load of its plugin.
 void TestCanExecute() {
   Fixture fixture;
@@ -1074,6 +1123,85 @@ void TestCanExecute() {
   TfRmTree(dir);
 }
 
+// The button of an action: what stays open when a run is refused or fails.
+void TestDialog() {
+  Fixture fixture;
+  auto &dialog = fixture.ctx.Get<ED_NS::DialogState>();
+  const TfType type = TfType::Find<ParameterAction>();
+  Script &script = TheScript();
+  script = Script();
+  const ED_NS::ParameterValues path{{Path(), VtValue(std::string("/A"))}};
+
+  // All the required values are there: Prepare() runs one time.
+  dialog.Run(type, path);
+  TF_AXIOM(script.prepared == 1 && script.executed == 1);
+  TF_AXIOM(dialog.GetRun() != nullptr);
+
+  // A wrong value: the last run and its dialog stay.
+  {
+    const TfErrorMark mark;
+    dialog.Run(type,
+               {{Size(), VtValue(-1.0)}, {Path(), VtValue(std::string("/A"))}});
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  TF_AXIOM(dialog.GetRun() != nullptr && script.executed == 1);
+
+  // A run of a request that fails: the request stays, with its values.
+  dialog.Run(type);
+  ED_NS::DialogState::Request *request = dialog.GetRequest();
+  TF_AXIOM(request != nullptr && dialog.GetRun() == nullptr);
+  request->values[Path()] = VtValue(std::string("/Typed"));
+  script.execute = [](Context &, const ED_NS::Parameters &) {
+    return ActionResult::Failed;
+  };
+  {
+    const TfErrorMark mark;
+    dialog.Accept();
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  request = dialog.GetRequest();
+  TF_AXIOM(request != nullptr);
+  TF_AXIOM(request->values.at(Path()) == VtValue(std::string("/Typed")));
+  // A cancelled one closes it.
+  script.execute = [](Context &, const ED_NS::Parameters &) {
+    return ActionResult::Cancelled;
+  };
+  dialog.Accept();
+  TF_AXIOM(dialog.GetRequest() == nullptr && dialog.GetRun() == nullptr);
+  dialog.Accept();
+  TF_AXIOM(script.executed == 3);
+
+  // A value without a widget: Accept() does not ask again, the run fails.
+  dialog.Run(type);
+  {
+    const TfErrorMark mark;
+    dialog.Accept();
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  TF_AXIOM(dialog.GetRequest() != nullptr);
+  dialog.Close();
+
+  script = Script();
+}
+
+// A click asks an action of a plugin that is not loaded whether it can run.
+void TestLazyPlugin() {
+  Fixture fixture;
+  auto &dialog = fixture.ctx.Get<ED_NS::DialogState>();
+  TF_AXIOM(
+      !PlugRegistry::GetInstance().RegisterPlugins(ED_LAZY_PLUGINFO).empty());
+  const TfType type = TfType::FindByName("LazyAction");
+  // The UI draws its button enabled: it does not load the plugin for that.
+  TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
+  dialog.Run(type);
+  TF_AXIOM(!ED_NS::CanExecute(fixture.ctx, type));
+  TF_AXIOM(fixture.stack.GetCommands().empty());
+  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -1100,6 +1228,9 @@ int main() {
   TestUpdateGivesUp();
   TestUpdateRemovedLayer();
   TestUpdateLocked();
+  TestLastRun();
   TestCanExecute();
+  TestDialog();
+  TestLazyPlugin();
   TF_AXIOM(mark.IsClean());
 }

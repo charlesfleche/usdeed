@@ -23,12 +23,23 @@
 #include <pxr/usd/usd/primRange.h> // IWYU pragma: keep
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
+#include "usdeed/core/context/action.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_internal.h>
 #include <imgui_te_context.h>
 #include <imgui_te_engine.h>
 #include <imgui_te_exporters.h>
+#include <pxr/base/gf/vec3d.h>
+#include <pxr/base/tf/stringUtils.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/tf/type.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/usd/usdGeom/sphere.h>
+#include <usdeed/base/action/base.h>
+#include <usdeed/base/action/parameter.h>
+#include <usdeed/base/action/registry.h>
+#include <usdeed/base/command/stack.h>
 
 #include <GLFW/glfw3.h>
 
@@ -43,6 +54,55 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
+// What no action of the app has: a required value, and one parameter of each
+// type. Only the UI tests declare its type. It writes its values in the comment
+// of the root layer, and fails when "Fail" is checked.
+class UiTestAction final : public ActionBase {
+public:
+  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
+    return {
+        {.name = TfToken("name"),
+         .text = "Name",
+         .value = VtValue(std::string()),
+         .requirement = Requirement::Required},
+        {.name = TfToken("fail"), .text = "Fail", .value = VtValue(false)},
+        {.name = TfToken("count"),
+         .text = "Count",
+         .value = VtValue(1),
+         // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+         .hard = {.min = 0, .max = 10}},
+        {.name = TfToken("offset"),
+         .text = "Offset",
+         .value = VtValue(GfVec3d(0.0))},
+        {.name = TfToken("other"), .text = "Other", .value = VtValue(1.0F)}};
+  }
+
+  ActionResult Execute(Context &ctx, const Parameters &params) override {
+    GetValidStage(ctx)->GetRootLayer()->SetComment(
+        params.Get<std::string>(TfToken("name")) + " " +
+        std::to_string(params.Get<int>(TfToken("count"))) + " " +
+        TfStringify(params.Get<GfVec3d>(TfToken("offset"))));
+    return params.Get<bool>(TfToken("fail")) ? ActionResult::Failed
+                                             : ActionResult::Success;
+  }
+};
+
+// A required value of a type without a widget.
+class UiNoWidgetAction final : public ActionBase {
+public:
+  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
+    return {{.name = TfToken("other"),
+             .text = "Other",
+             .value = VtValue(1.0F),
+             .requirement = Requirement::Required}};
+  }
+
+  ActionResult Execute(Context &ctx, const Parameters & /*params*/) override {
+    GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
+    return ActionResult::Success;
+  }
+};
+
 namespace {
 
 [[nodiscard]] Context &CurrentContext() {
@@ -50,8 +110,8 @@ namespace {
 }
 
 // The GuiFunc of each test. It runs before the panels draw. FrameText sets
-// Bool1, and a test of an empty framebuffer sets Bool2. The engine clears them
-// for each test.
+// Bool1. SkipViewport, and the test of an empty framebuffer, set Bool2. The
+// engine clears them for each test.
 void BeforePanels(ImGuiTestContext *test) {
   if (test->GenericVars.Bool2) {
     CurrentContext().Get<UiState>().GetFramebufferSize() = GfVec2i(0, 0);
@@ -106,8 +166,184 @@ void BeforePanels(ImGuiTestContext *test) {
   return text;
 }
 
-// The checks of the Test Engine are macros that return from the test.
-// NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
+[[nodiscard]] ActionState &Actions() {
+  return CurrentContext().Get<ActionState>();
+}
+
+// The number of spheres of the stage with this radius.
+[[nodiscard]] int Spheres(double radius) {
+  int count = 0;
+  for (const auto &prim : GetValidStage(CurrentContext())->TraverseAll()) {
+    double value = 0;
+    if (prim.IsA<UsdGeomSphere>() &&
+        UsdGeomSphere(prim).GetRadiusAttr().Get(&value) && value == radius) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// Undoes until the root layer is `text` again, so that a test leaves nothing on
+// the stage.
+void UndoTo(const std::string &text) {
+  while (RootLayerText() != text && Actions().GetCommandStack().CanUndo()) {
+    static_cast<void>(Actions().Undo());
+  }
+}
+
+[[nodiscard]] bool IsDisabled(ImGuiTestContext *test, const char *ref) {
+  return (test->ItemInfo(ref).ItemFlags & ImGuiItemFlags_Disabled) != 0;
+}
+
+// Not ItemExists(): the engine keeps an item for some frames after its last
+// one.
+[[nodiscard]] bool DialogShown(ImGuiTestContext *test) {
+  test->Yield(2);
+  const ImGuiWindow *window = ImGui::FindWindowByName("###Parameters");
+  return window != nullptr && window->WasActive;
+}
+
+// The checks of the Test Engine are macros that return from the test, and the
+// numbers are the values of the tests.
+// NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+// The viewport draws nothing in the rest of this test: it is most of the time
+// of a frame with ASan. For the tests that check only the state: the others
+// draw what the actions make.
+void SkipViewport(ImGuiTestContext *test) { test->GenericVars.Bool2 = true; }
+
+void RegisterDialogTests(ImGuiTestEngine *engine) {
+  // First: it empties the stage, so that the frames of the next tests are
+  // cheap.
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "dialog", "disabled_actions");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    while (Actions().GetCommandStack().CanUndo()) {
+      static_cast<void>(Actions().Undo());
+    }
+    ctx->Yield(2);
+    IM_CHECK(IsDisabled(ctx, "//Actions/Undo"));
+    IM_CHECK(!IsDisabled(ctx, "//Actions/Redo"));
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(!IsDisabled(ctx, "//Actions/Undo"));
+  };
+
+  test = IM_REGISTER_TEST(engine, "dialog", "updates_radius");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    ctx->ItemClick("//Actions/Add Sphere");
+    // A typed value, then a drag: the release of the mouse does not end the
+    // run.
+    ctx->ItemInputValue("//###Parameters/Radius", 1.5F);
+    IM_CHECK_EQ(Spheres(1.5), 1);
+    const auto typed = RootLayerText();
+    ctx->ItemDragWithDelta("//###Parameters/Radius", ImVec2(40.0F, 0.0F));
+    IM_CHECK(RootLayerText() != typed);
+    ctx->ItemInputValue("//###Parameters/Radius", 2.5F);
+    IM_CHECK_EQ(Spheres(2.5), 1);
+    // One entry holds all of them.
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(RootLayerText() == before);
+  };
+
+  test = IM_REGISTER_TEST(engine, "dialog", "ends_with_its_run");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const auto before = RootLayerText();
+    const char *radius = "//###Parameters/Radius";
+
+    // Close.
+    ctx->ItemClick("//Actions/Add Sphere");
+    IM_CHECK(ctx->ItemExists(radius));
+    ctx->WindowClose("//###Parameters");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(Actions().GetLastRun() == nullptr);
+
+    // Undo removes all, and Redo restores the last version, without the
+    // dialog.
+    ctx->ItemClick("//Actions/Add Sphere");
+    const auto added = RootLayerText();
+    ctx->ItemInputValue(radius, 1.5F);
+    const auto updated = RootLayerText();
+    IM_CHECK(updated != added);
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(!DialogShown(ctx));
+    ctx->ItemClick("//Actions/Redo");
+    IM_CHECK(RootLayerText() == updated);
+    IM_CHECK(!DialogShown(ctx));
+
+    // An other action.
+    ctx->ItemClick("//Actions/Add Sphere");
+    ctx->ItemClick("//Actions/Add cylinders");
+    IM_CHECK(!DialogShown(ctx));
+
+    // Also without a button.
+    ctx->ItemClick("//Actions/Add Sphere");
+    IM_CHECK(Actions().Undo() == ActionResult::Success);
+    IM_CHECK(!DialogShown(ctx));
+
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+  };
+
+  test = IM_REGISTER_TEST(engine, "dialog", "asks_for_required_values");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const auto before = RootLayerText();
+    const auto comment = [] {
+      return GetValidStage(CurrentContext())->GetRootLayer()->GetComment();
+    };
+    const char *action = "//Actions/ed::UiTestAction";
+
+    // Nothing runs before the values, and only the missing ones are asked.
+    ctx->ItemClick(action);
+    IM_CHECK(ctx->ItemExists("//###Parameters/Name"));
+    IM_CHECK(!ctx->ItemExists("//###Parameters/Count"));
+    ctx->ItemClick("//###Parameters/Cancel");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(RootLayerText() == before);
+
+    ctx->ItemClick(action);
+    ctx->ItemInputValue("//###Parameters/Name", "n");
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK_STR_EQ(comment().c_str(), "n 1 (0, 0, 0)");
+
+    // The dialog of the run, with a widget for each type. A typed value goes to
+    // the hard limits.
+    ctx->ItemInputValue("//###Parameters/Count", 100);
+    IM_CHECK_STR_EQ(comment().c_str(), "n 10 (0, 0, 0)");
+    ctx->ItemInputValue("//###Parameters/Offset/$$0", 2);
+    IM_CHECK_STR_EQ(comment().c_str(), "n 10 (2, 0, 0)");
+    ctx->ItemInputValue("//###Parameters/Name", "m");
+    IM_CHECK_STR_EQ(comment().c_str(), "m 10 (2, 0, 0)");
+    IM_CHECK(!LineWith(FrameText(ctx), "Other: no widget").empty());
+
+    // A failed update: the widget shows the value of the run again.
+    ctx->ItemClick("//###Parameters/Fail");
+    IM_CHECK_STR_EQ(comment().c_str(), "m 10 (2, 0, 0)");
+    IM_CHECK((ctx->ItemInfo("//###Parameters/Fail").StatusFlags &
+              ImGuiItemStatusFlags_Checked) == 0);
+
+    ctx->WindowClose("//###Parameters");
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+
+    // Without a widget, a required value gets no default: the run fails, and
+    // the dialog stays.
+    ctx->ItemClick("//Actions/ed::UiNoWidgetAction");
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK(DialogShown(ctx));
+    IM_CHECK(RootLayerText() == before);
+    ctx->ItemClick("//###Parameters/Cancel");
+
+    // No dialog after a run whose parameters have no widget.
+    CurrentContext().Get<DialogState>().Run(
+        TfType::Find<UiNoWidgetAction>(), {{TfToken("other"), VtValue(2.0F)}});
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(RootLayerText() != before);
+    UndoTo(before);
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -148,6 +384,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
 
   test = IM_REGISTER_TEST(engine, "actions", "add_many_spheres");
   test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
     const auto before = RootLayerText();
     ctx->ItemClick("//Actions/Add Many Spheres");
     const auto added = RootLayerText();
@@ -255,6 +492,8 @@ void RegisterTests(ImGuiTestEngine *engine) {
     IM_CHECK_EQ(window->Scroll.y, window->ScrollMax.y);
   };
 
+  RegisterDialogTests(engine);
+
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs
   // this test.
@@ -319,7 +558,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   };
 }
 
-// NOLINTEND(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity)
+// NOLINTEND(cppcoreguidelines-pro-type-vararg,readability-function-cognitive-complexity,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 // Runs the tests, then makes the app exit, with an error if one failed.
 class UITestSystem final : public System {
@@ -402,6 +641,16 @@ void UITestSystem::Finish() {
 ED_NAMESPACE_CLOSE_SCOPE
 
 PXR_NAMESPACE_OPEN_SCOPE
+
+TF_REGISTRY_FUNCTION(TfType) {
+  // Not in a build with the UI tests that does not run them.
+  if (TfGetenvBool("USDEED_UI_TESTS", false)) {
+    TfType::Define<ED_NS::UiTestAction, TfType::Bases<ED_NS::ActionBase>>()
+        .SetFactory<ED_NS::ActionFactory<ED_NS::UiTestAction>>();
+    TfType::Define<ED_NS::UiNoWidgetAction, TfType::Bases<ED_NS::ActionBase>>()
+        .SetFactory<ED_NS::ActionFactory<ED_NS::UiNoWidgetAction>>();
+  }
+}
 
 TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry) {
   if (TfGetenvBool("USDEED_UI_TESTS", false)) {

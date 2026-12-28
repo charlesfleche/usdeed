@@ -1,4 +1,4 @@
-#include "usdeed/core/context/action.h"
+#include "usdeed/core/panel/button.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
@@ -31,12 +31,7 @@ void ActionPanel::Draw(Context &ctx) {
   std::set<TfType> types;
   ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
-    ImGui::BeginDisabled(!CanExecute(ctx, type));
-    if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
-      // Run() reports a failure itself.
-      static_cast<void>(ctx.Get<ActionState>().Run(type));
-    }
-    ImGui::EndDisabled();
+    ActionButton(ctx, ActionRegistry::GetActionLabel(type).c_str(), type);
   }
 
   ImGui::End();

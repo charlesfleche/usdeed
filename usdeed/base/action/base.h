@@ -36,7 +36,8 @@ public:
   // Sets the first values, once, before the first Execute(), over the defaults.
   // The values of the caller are set over these. A random draw goes here: each
   // later Execute() then gives the same result. It must not edit. Its values
-  // are checked as the ones of the caller.
+  // are checked as the ones of the caller. For a required value that the caller
+  // does not give, it can run one more time, to see if it sets it.
   virtual void Prepare(Context &ctx, Parameters &params);
 
   // False when the action has nothing to do now: the UI then disables it. True

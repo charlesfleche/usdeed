@@ -18,6 +18,10 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Diagnostic"
                     },
+                    "ed::DialogPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Dialog"
+                    },
                     "ed::HierarchyPanel": {
                         "bases": ["ed::PanelBase"],
                         "displayName": "Hierarchy"
@@ -63,6 +67,10 @@
                     "ed::ActionState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "ActionState"
+                    },
+                    "ed::DialogState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "DialogState"
                     },
                     "ed::SelectionState": {
                       "bases": ["ed::ContextStateBase"],
