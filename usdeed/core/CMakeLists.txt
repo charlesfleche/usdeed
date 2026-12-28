@@ -10,6 +10,7 @@ add_library(usdeedCoreObjects
   action/sphere.cpp
   action/sphere.h
   action/stage.cpp
+  action/stage.h
   action/undo.cpp
 
   context/action.cpp

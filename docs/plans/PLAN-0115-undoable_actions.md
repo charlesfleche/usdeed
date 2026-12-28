@@ -56,6 +56,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 - **Each run has its own action object.** `ActionRegistry::GetAction()`, which shares one object, becomes `CreateAction()`. The action can then keep in its members what `Execute` made, for `Update`.
 - **`Prepare` is optional.** It sets the first parameter values, once, before the first `Execute`. A random position is drawn there: a later run with the same parameters gives the same result.
 - **`GetQuestion` is optional.** It gives the question that the UI asks before the run, or nothing. The action does not draw. New Stage uses it.
+- **`CanUpdate` is optional.** False when the values must not change after the run: no dialog then stays open. Save Stage uses it.
 - **`Update` is optional.** It applies new parameter values after `Execute`. By default, the editor rolls the run back and calls `Execute` again. An action can override it to edit in place, which is faster.
   - The rule: `Update` gives the same result as a roll back and a new `Execute` with the same values. A test checks it for each action that overrides it.
   - If the new values fail, the editor restores the previous result.
@@ -96,7 +97,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 ### Stages
 
 - **New Stage** makes a new context, so the undo history is lost. It asks for a confirmation only if a layer other than a session layer has unsaved changes.
-- **Save Stage** never asks for a confirmation. It asks for a path only if the root layer has none, in a text field, and overwrites an existing file. It gives the path to the layer in memory with `SetIdentifier`, then saves it: the stage and the undo history stay. It saves only the root layer.
+- **Save Stage** never asks for a confirmation. It asks for a path only if the root layer has none, in a text field, and overwrites an existing file. For a layer in memory, it checks the path, writes the file with `Export`, gives the path to the layer with `SetIdentifier`, then saves it: the stage and the undo history stay. Only `.usda` works: `SetIdentifier` refuses the other formats for a layer in memory. It saves only the root layer.
 
 ## Out of scope
 
@@ -132,7 +133,7 @@ In the order of implementation.
 
 Tested with small programs outside the repository, with OpenUSD 26.11.1.
 
-- With a state delegate that keeps reverse operations, undo, redo, and undo again gave the same text of the layer for: USD edits, 1000 spheres in an `SdfChangeBlock`, an activation, a rename, a removed subtree, a cleared time sample, `ImportFromString`, and `Clear`. The same is true for edits in two sublayers, the session layer, and a layer outside the stage. **The diff itself is not tested yet**: Task 2 must do it with the same cases.
+- With a state delegate that keeps reverse operations, undo, redo, and undo again gave the same text of the layer for: USD edits, 1000 spheres in an `SdfChangeBlock`, an activation, a rename, a removed subtree, a cleared time sample, `ImportFromString`, and `Clear`. The same is true for edits in two sublayers, the session layer, and a layer outside the stage.
 - The "remove child" operation of the delegate removes the last child, whatever its name.
 - A replay after another edit gave errors, and a segmentation fault in one case.
 - `SetStateDelegate` keeps the dirty flag, except in an `SdfChangeBlock` after an edit: the layer is then clean, but should be dirty.

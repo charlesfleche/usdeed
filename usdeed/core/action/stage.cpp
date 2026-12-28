@@ -1,3 +1,4 @@
+#include "usdeed/core/action/stage.h"
 #include "usdeed/core/context/stage.h"
 
 #include "usdeed/ed.h"
@@ -7,14 +8,153 @@
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/manager.h>
 
+#include <pxr/base/tf/diagnostic.h>
+#include <pxr/base/tf/pathUtils.h>
+#include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/declareHandles.h>
+#include <pxr/usd/sdf/fileFormat.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/stage.h>
 
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
+
+// The macro of OpenUSD declares it so.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+TF_DEFINE_PUBLIC_TOKENS(StageTokens, (path));
+
+namespace {
+
+// The absolute path of `path`, without "..", or nothing when its folder does
+// not exist. Export() lets the system follow a link before "..", but
+// SetIdentifier() removes "link/.." as text: they would name two files.
+[[nodiscard]] std::string AbsolutePath(const std::string &path) {
+  const std::filesystem::path named(path);
+  std::error_code error;
+  const auto folder = std::filesystem::canonical(
+      named.has_parent_path() ? named.parent_path()
+                              : std::filesystem::path("."),
+      error);
+  if (error || !std::filesystem::is_directory(folder, error)) {
+    return {};
+  }
+  return (folder / named.filename()).string();
+}
+
+// Why `path` is not the name of a file for a layer in memory, or nothing.
+[[nodiscard]] std::string WhyNotName(const SdfLayerHandle &layer,
+                                     const std::string &path) {
+  // Save() writes the format of the layer, whatever the name says.
+  const std::string extension =
+      layer->GetFileFormat()->GetPrimaryFileExtension();
+  if (TfGetExtension(path) != extension) {
+    return "the name must end with ." + extension;
+  }
+  std::string file;
+  SdfLayer::FileFormatArguments arguments;
+  if (SdfLayer::IsAnonymousLayerIdentifier(path) ||
+      !SdfLayer::SplitIdentifier(path, &file, &arguments) ||
+      !arguments.empty()) {
+    return "this is not the name of a file";
+  }
+  return {};
+}
+
+// Why a layer in memory cannot get the file AbsolutePath() gave, or nothing. A
+// folder that cannot be written is not here: the write says it.
+[[nodiscard]] std::string WhyNotFile(const std::string &absolute) {
+  // Save() would make the folder.
+  if (absolute.empty()) {
+    return "there is no such folder";
+  }
+  if (static_cast<bool>(SdfLayer::Find(absolute))) {
+    return "a layer of this file is open";
+  }
+  return {};
+}
+
+// Gives a file to a layer in memory, and saves it there. False, with an error,
+// when it cannot. After a failed check or Export(), the layer is as it was.
+// When Save() fails after SetIdentifier(), the layer keeps its new file.
+[[nodiscard]] bool SaveAs(const SdfLayerHandle &layer,
+                          const std::string &path) {
+  const std::string absolute = AbsolutePath(path);
+  std::string why = WhyNotName(layer, path);
+  if (why.empty()) {
+    why = WhyNotFile(absolute);
+  }
+  if (!why.empty()) {
+    TF_RUNTIME_ERROR("Cannot save to \"%s\": %s", path.c_str(), why.c_str());
+    return false;
+  }
+  // The file first, without a change of the layer: a layer cannot get back the
+  // identifier of a layer in memory.
+  if (!layer->Export(absolute)) {
+    return false;
+  }
+  layer->SetIdentifier(absolute);
+  return layer->Save();
+}
+
+} // namespace
+
+// Saves the root layer of the stage to its file, and asks nothing before. The
+// stage keeps the same layer, so the undo stack stays valid. A save is not an
+// edit: it adds no entry.
+class SaveStageAction final : public ActionBase {
+public:
+  // The path is required: Prepare() gives it when the layer has a file, so the
+  // dialog asks for it only for the first save.
+  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
+    return {{.name = StageTokens->path,
+             .text = "Path (.usda)",
+             .value = VtValue(std::string()),
+             .requirement = Requirement::Required}};
+  }
+  // A change of the path in a dialog would save to each part of the name.
+  [[nodiscard]] bool CanUpdate() const override { return false; }
+  void Prepare(Context &ctx, Parameters &params) override;
+  ActionResult Execute(Context &ctx, const Parameters &params) override;
+};
+
+void SaveStageAction::Prepare(Context &ctx, Parameters &params) {
+  const SdfLayerHandle root = GetValidStage(ctx)->GetRootLayer();
+  if (!root->IsAnonymous()) {
+    params.Set(StageTokens->path, VtValue(root->GetIdentifier()));
+  }
+}
+
+ActionResult SaveStageAction::Execute(Context &ctx, const Parameters &params) {
+  const auto stage = GetValidStage(ctx);
+  const SdfLayerHandle root = stage->GetRootLayer();
+  const auto &path = params.Get<std::string>(StageTokens->path);
+  if (root->IsAnonymous()) {
+    if (!SaveAs(root, path)) {
+      return ActionResult::Failed;
+    }
+  } else if (path != root->GetIdentifier()) {
+    // There is no "Save as": do not save to an other file without a word.
+    TF_RUNTIME_ERROR("The stage is saved to \"%s\", not to \"%s\"",
+                     root->GetIdentifier().c_str(), path.c_str());
+    return ActionResult::Failed;
+  } else if (!root->Save()) {
+    return ActionResult::Failed;
+  }
+  for (const SdfLayerHandle &layer : StageState::GetUnsavedLayers(stage)) {
+    TF_WARN("@%s@ is not saved: Save Stage saves the root layer only",
+            layer->GetIdentifier().c_str());
+  }
+  return ActionResult::Success;
+}
 
 // Starts again with an empty stage in memory. A context keeps its stage, so the
 // new stage needs a new context: the undo history and the selection are lost
@@ -39,3 +179,4 @@ public:
 ED_NAMESPACE_CLOSE_SCOPE
 
 REGISTER_ACTION(ED_NS::NewStageAction)
+REGISTER_ACTION(ED_NS::SaveStageAction)

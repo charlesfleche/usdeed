@@ -50,6 +50,10 @@ public:
   // question. Like CanExecute(), it must not edit.
   [[nodiscard]] virtual std::string GetQuestion(Context &ctx) const;
 
+  // False for an action whose run cannot be changed: its dialog does not show
+  // after it, and Update() is refused. True by default.
+  [[nodiscard]] virtual bool CanUpdate() const;
+
   virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
 
   // Applies new values in place, to what the last Execute() or Update() made.

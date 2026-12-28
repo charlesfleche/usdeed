@@ -69,6 +69,10 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Activate"
                     },
+                    "ed::SaveStageAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Save Stage"
+                    },
                     "ed::SelectAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Select"

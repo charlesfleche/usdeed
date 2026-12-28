@@ -273,7 +273,7 @@ ActionResult ActionState::Run(const TfType &type,
                 .command = nullptr});
     Keep(*run, std::move(record.diff));
     // A new Execute() would undo or redo once more.
-    if (!_stepped) {
+    if (!_stepped && run->action->CanUpdate()) {
       _last = std::move(run);
     }
   }

@@ -11,6 +11,7 @@
 #include "usdeed/core/action/activate.h"
 #include "usdeed/core/action/select.h"
 #include "usdeed/core/action/sphere.h"
+#include "usdeed/core/action/stage.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/dialog.h"
 #include "usdeed/core/context/selection.h"
@@ -54,6 +55,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <limits>
@@ -1456,6 +1458,154 @@ void TestNewStage() {
   TF_AXIOM(next() != freshId);
 }
 
+// Save Stage: the first save gives a file to the layer, the next ones use it.
+void TestSaveStage() {
+  Fixture fixture;
+  const TfType type = TfType::FindByName("ed::SaveStageAction");
+  const std::string dir = ArchMakeTmpSubdir(ArchGetTmpDir(), "testRun");
+  TF_AXIOM(!dir.empty());
+  const std::string file = dir + "/stage.usda";
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  const std::string anonymous = root->GetIdentifier();
+  const auto save = [&](const std::string &path) {
+    return fixture.actions.Run(type,
+                               {{ED_NS::StageTokens->path, VtValue(path)}});
+  };
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(root->ExportToString(&result));
+    return result;
+  };
+  const auto add = [&] {
+    TF_AXIOM(fixture.actions.Run(ActionType("AddSphereAction")) ==
+             ActionResult::Success);
+  };
+  add();
+  add();
+  fixture.Undo();
+  TF_AXIOM(
+      fixture.actions.Run(TfType::FindByName("ed::SelectAction"),
+                          {{ED_NS::SelectTokens->paths,
+                            VtValue(SdfPathVector{SdfPath("/Sphere1")})}}) ==
+      ActionResult::Success);
+  fixture.Undo();
+
+  // Each failure leaves the layer in memory, with its content and its changes.
+  TF_AXIOM(TfMakeDir(dir + "/folder.usda"));
+  TF_AXIOM(TfMakeDir(dir + "/locked"));
+  TF_AXIOM(ArchChmod((dir + "/locked").c_str(), 0500) == 0);
+  const SdfLayerRefPtr open = SdfLayer::CreateNew(dir + "/open.usda");
+  const std::string before = text();
+  for (const std::string &path :
+       {std::string(), dir + "/stage.txt", dir + "/stage.usdc",
+        dir + "/missing/stage.usda", dir + "/folder.usda",
+        dir + "/locked/stage.usda", dir + "/open.usda",
+        std::string("anon:0x1:stage.usda"),
+        dir + "/stage.usda:SDF_FORMAT_ARGS:a=b"}) {
+    const TfErrorMark mark;
+    TF_AXIOM(save(path) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+    TF_AXIOM(root->GetIdentifier() == anonymous);
+    TF_AXIOM(text() == before);
+    TF_AXIOM(root->IsDirty());
+  }
+  TF_AXIOM(!TfPathExists(file) && !TfPathExists(dir + "/missing"));
+
+  // The first save. No entry, and the redo stays.
+  const auto commands = fixture.stack.GetCommands().size();
+  TF_AXIOM(save(file) == ActionResult::Success);
+  TF_AXIOM(root->GetIdentifier() == file);
+  TF_AXIOM(fixture.stage->GetRootLayer() == root);
+  TF_AXIOM(!root->IsDirty());
+  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
+  TF_AXIOM(fixture.stack.GetCommands().size() == commands);
+  TF_AXIOM(fixture.stack.CanRedo());
+  std::string written;
+  TF_AXIOM(SdfLayer::OpenAsAnonymous(file)->ExportToString(&written));
+  TF_AXIOM(written.find("Sphere1") != std::string::npos);
+  TF_AXIOM(written.find("Selection") == std::string::npos);
+
+  // Undo and redo still work, and the layer is then dirty.
+  fixture.Redo();
+  fixture.Undo();
+  fixture.Undo();
+  TF_AXIOM(root->IsDirty());
+  TF_AXIOM(!fixture.stage->GetPrimAtPath(SdfPath("/Sphere1")));
+
+  // The next save needs no path. An other one is not "Save as".
+  TF_AXIOM(fixture.actions.Run(type) == ActionResult::Success);
+  TF_AXIOM(!root->IsDirty());
+  TF_AXIOM(SdfLayer::OpenAsAnonymous(file)->ExportToString(&written));
+  TF_AXIOM(written.find("Sphere1") == std::string::npos);
+  {
+    const TfErrorMark mark;
+    TF_AXIOM(save(dir + "/other.usda") == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  add();
+  root->SetPermissionToSave(false);
+  {
+    const TfErrorMark mark;
+    TF_AXIOM(fixture.actions.Run(type) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  root->SetPermissionToSave(true);
+
+  // Only the root layer: an other one with changes stays so.
+  root->InsertSubLayerPath(open->GetIdentifier());
+  SdfCreatePrimInLayer(open, SdfPath("/InSublayer"));
+  TF_AXIOM(fixture.actions.Run(type) == ActionResult::Success);
+  TF_AXIOM(open->IsDirty());
+  TF_AXIOM(ED_NS::StageState::GetUnsavedLayers(fixture.stage) ==
+           SdfLayerHandleVector{open});
+
+  // The first save of a new stage: the identifier that its layer gets.
+  const auto saveNew = [&](const std::string &path) {
+    const Fixture other;
+    TF_AXIOM(
+        other.actions.Run(type, {{ED_NS::StageTokens->path, VtValue(path)}}) ==
+        ActionResult::Success);
+    return other.stage->GetRootLayer()->GetIdentifier();
+  };
+  const std::string real = std::filesystem::canonical(dir).string();
+  const auto write = [](const std::string &path) {
+    std::ofstream(path) << "#usda 1.0\n(\n doc = \"mine\"\n)\n";
+  };
+  const auto doc = [](const std::string &path) {
+    return SdfLayer::OpenAsAnonymous(path)->GetDocumentation();
+  };
+
+  // "link/.." is the folder above the target of the link: only this file is
+  // written, and it is the one of the layer.
+  TF_AXIOM(TfMakeDir(dir + "/proj") && TfMakeDir(dir + "/ext") &&
+           TfMakeDir(dir + "/ext/deep"));
+  TF_AXIOM(TfSymlink(dir + "/ext/deep", dir + "/proj/link"));
+  write(dir + "/proj/x.usda");
+  write(dir + "/ext/x.usda");
+  TF_AXIOM(saveNew(dir + "/proj/link/../x.usda") == real + "/ext/x.usda");
+  TF_AXIOM(doc(dir + "/ext/x.usda").empty());
+  TF_AXIOM(doc(dir + "/proj/x.usda") == "mine");
+
+  // A relative path, a link to a file, and a broken link.
+  const auto cwd = std::filesystem::current_path();
+  std::filesystem::current_path(dir);
+  TF_AXIOM(saveNew("relative.usda") == real + "/relative.usda");
+  std::filesystem::current_path(cwd);
+  write(dir + "/target.usda");
+  TF_AXIOM(TfSymlink(dir + "/target.usda", dir + "/file.usda"));
+  TF_AXIOM(saveNew(dir + "/file.usda") == real + "/file.usda");
+  TF_AXIOM(doc(dir + "/file.usda").empty());
+  TF_AXIOM(TfSymlink(dir + "/nowhere.usda", dir + "/broken.usda"));
+  TF_AXIOM(saveNew(dir + "/broken.usda") == real + "/broken.usda");
+  TF_AXIOM(doc(dir + "/broken.usda").empty());
+
+  TF_AXIOM(ArchChmod((dir + "/locked").c_str(), 0700) == 0);
+  TfRmTree(dir);
+}
+
 // A click asks an action of a plugin that is not loaded whether it can run.
 void TestLazyPlugin() {
   Fixture fixture;
@@ -1502,6 +1652,7 @@ int main() {
   TestDialog();
   TestLazyPlugin();
   TestNewStage();
+  TestSaveStage();
   TestSelect();
   TestActivate();
   TF_AXIOM(mark.IsClean());

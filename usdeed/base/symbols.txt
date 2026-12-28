@@ -1,4 +1,5 @@
 ed::ActionBase::CanExecute(ed::Context&) const
+ed::ActionBase::CanUpdate() const
 ed::ActionBase::GetParameters() const
 ed::ActionBase::GetQuestion[abi:cxx11](ed::Context&) const
 ed::ActionBase::Prepare(ed::Context&, ed::Parameters&)

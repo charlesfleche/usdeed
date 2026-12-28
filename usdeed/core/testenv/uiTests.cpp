@@ -38,8 +38,10 @@
 #include <imgui_te_engine.h>
 #include <imgui_te_exporters.h>
 #include <imgui_te_internal.h>
+#include <pxr/base/arch/fileSystem.h>
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/gf/vec3f.h>
+#include <pxr/base/tf/fileUtils.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
@@ -627,6 +629,43 @@ void RegisterStageTests(ImGuiTestEngine *engine) {
     IM_CHECK(!Actions().GetCommandStack().CanUndo());
     IM_CHECK(IsDisabled(ctx, "//Actions/Undo"));
     IM_CHECK(LineWith(FrameText(ctx), "/Sphere1").empty());
+  };
+
+  test = IM_REGISTER_TEST(engine, "stage", "save");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const std::string dir = ArchMakeTmpSubdir(ArchGetTmpDir(), "uiTests");
+    IM_CHECK(!dir.empty());
+    const std::string file = dir + "/stage.usda";
+    const auto root = [] {
+      return GetValidStage(CurrentContext())->GetRootLayer();
+    };
+    ctx->ItemClick("//Actions/Add Sphere");
+
+    // The first save asks for the path, and keeps it after a failure.
+    ctx->ItemClick("//Actions/Save Stage");
+    ctx->ItemInputValue("//###Parameters/Path (.usda)",
+                        (file + ".txt").c_str());
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK(DialogShown(ctx));
+    IM_CHECK(root()->IsAnonymous());
+    ctx->ItemInputValue("//###Parameters/Path (.usda)", file.c_str());
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(TfPathExists(file));
+    IM_CHECK(!root()->IsDirty());
+
+    // The next one asks nothing, nor does New Stage after it.
+    ctx->ItemClick("//Actions/Undo");
+    IM_CHECK(root()->IsDirty());
+    ctx->ItemClick("//Actions/Save Stage");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(!root()->IsDirty());
+    const auto saved = CurrentContext().GetId();
+    ctx->ItemClick("//Actions/New Stage");
+    ctx->Yield(2);
+    IM_CHECK(CurrentContext().GetId() != saved);
+    TfRmTree(dir);
   };
 }
 

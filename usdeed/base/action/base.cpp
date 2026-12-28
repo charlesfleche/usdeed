@@ -26,6 +26,8 @@ bool ActionBase::CanExecute(Context & /*ctx*/) const { return true; }
 
 std::string ActionBase::GetQuestion(Context & /*ctx*/) const { return {}; }
 
+bool ActionBase::CanUpdate() const { return true; }
+
 std::optional<ActionResult>
 ActionBase::Update(Context & /*ctx*/, const Parameters & /*params*/) const {
   return std::nullopt;

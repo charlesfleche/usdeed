@@ -24,6 +24,7 @@
 #include <pxr/base/tf/warning.h>
 #include <pxr/pxr.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -104,11 +105,19 @@ int main() {
   for (const auto &type : actions) {
     const auto action = ED_NS::ActionRegistry::CreateAction(type);
     ED_NS::Parameters params;
-    for (const auto &parameter : action->GetParameters()) {
-      params.Set(parameter.name, parameter.value);
+    const auto parameters = action->GetParameters();
+    for (const auto &parameter : parameters) {
+      if (parameter.requirement == ED_NS::Requirement::Optional) {
+        params.Set(parameter.name, parameter.value);
+      }
     }
     action->Prepare(ctx, params);
-    TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
+    // An action whose required value only the user has cannot run here.
+    if (std::ranges::all_of(parameters, [&](const auto &parameter) {
+          return params.Has(parameter.name);
+        })) {
+      TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
+    }
   }
 
   TF_AXIOM(mark.IsClean());
