@@ -17,6 +17,9 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
 
+#include <algorithm>
+#include <vector>
+
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -46,6 +49,20 @@ StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   static const SdfPath collection_path =
       GetSelectionPrimPath().AppendProperty(TfToken("collection:selection"));
   return UsdCollectionAPI::Get(stage, collection_path);
+}
+
+std::vector<SdfLayerHandle>
+StageState::GetUnsavedLayers(const UsdStageWeakPtr &stage) {
+  // The layer stack of the stage, with and without its session layers.
+  const SdfLayerHandleVector all = stage->GetLayerStack(true);
+  const SdfLayerHandleVector own = stage->GetLayerStack(false);
+  SdfLayerHandleVector unsaved = stage->GetUsedLayers();
+  std::erase_if(unsaved, [&](const SdfLayerHandle &layer) {
+    const bool session = std::ranges::find(all, layer) != all.end() &&
+                         std::ranges::find(own, layer) == own.end();
+    return session || !layer->IsDirty();
+  });
+  return unsaved;
 }
 
 SdfPathSet StageState::GetSelectedPaths(const UsdStageWeakPtr &stage) {

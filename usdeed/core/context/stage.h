@@ -5,9 +5,13 @@
 #include <usdeed/base/context/state.h>
 
 #include <pxr/usd/sdf/declareHandles.h>
+// Declares SdfLayerHandle, as many headers of Sdf do.
+#include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
+
+#include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
@@ -32,6 +36,11 @@ public:
   // does not have it.
   [[nodiscard]] static PXR_NS::UsdCollectionAPI
   MakeSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
+
+  // The layers of the stage with unsaved changes, without the session layers,
+  // which are never saved.
+  [[nodiscard]] static std::vector<PXR_NS::SdfLayerHandle>
+  GetUnsavedLayers(const PXR_NS::UsdStageWeakPtr &stage);
 
   // The targets of this collection: also the inactive prims, which the
   // collection does not include.

@@ -26,7 +26,8 @@ void DialogState::Run(const TfType &type, const ParameterValues &values,
                       DialogMode mode) {
   Context &ctx = GetContext();
   // Not the free function: a click may load the plugin of the action.
-  if (!ActionRegistry::CreateAction(type)->CanExecute(ctx)) {
+  const auto asked = ActionRegistry::CreateAction(type);
+  if (!asked->CanExecute(ctx)) {
     return;
   }
   // Copies: the caller can give the ones of the request.
@@ -34,10 +35,12 @@ void DialogState::Run(const TfType &type, const ParameterValues &values,
   ParameterValues given = values;
   auto &actions = ctx.Get<ActionState>();
   std::vector<Parameter> missing = actions.GetMissingParameters(action, given);
-  if (!missing.empty()) {
+  std::string question = asked->GetQuestion(ctx);
+  if (!missing.empty() || !question.empty()) {
     Close();
     _request = Request{.type = action,
                        .label = ActionRegistry::GetActionLabel(action),
+                       .question = std::move(question),
                        .missing = std::move(missing),
                        .values = std::move(given),
                        .mode = mode};

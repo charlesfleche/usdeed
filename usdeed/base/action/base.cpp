@@ -7,6 +7,7 @@
 #include <pxr/pxr.h>
 
 #include <optional>
+#include <string>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -22,6 +23,8 @@ std::vector<Parameter> ActionBase::GetParameters() const { return {}; }
 void ActionBase::Prepare(Context & /*ctx*/, Parameters & /*params*/) {}
 
 bool ActionBase::CanExecute(Context & /*ctx*/) const { return true; }
+
+std::string ActionBase::GetQuestion(Context & /*ctx*/) const { return {}; }
 
 std::optional<ActionResult>
 ActionBase::Update(Context & /*ctx*/, const Parameters & /*params*/) const {

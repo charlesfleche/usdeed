@@ -102,8 +102,13 @@ template <typename T>
   return std::nullopt;
 }
 
-// The values that an action needs before its run.
+// What an action asks before its run: its question, and its required values.
 void DrawRequest(DialogState &dialog, DialogState::Request &request) {
+  if (!request.question.empty()) {
+    ImGui::PushTextWrapPos();
+    ImGui::TextUnformatted(request.question.c_str());
+    ImGui::PopTextWrapPos();
+  }
   for (const Parameter &parameter : request.missing) {
     // The typed value, or at first the default.
     const auto found = request.values.find(parameter.name);

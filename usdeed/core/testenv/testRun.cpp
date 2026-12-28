@@ -21,6 +21,7 @@
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/context.h>
+#include <usdeed/base/context/manager.h>
 
 #include <pxr/base/arch/fileSystem.h>
 #include <pxr/base/gf/vec3d.h>
@@ -1405,6 +1406,56 @@ void TestDialog() {
   script = Script();
 }
 
+// New Stage asks before it loses changes, and makes a new context.
+void TestNewStage() {
+  auto &manager = ED_NS::ContextManager::GetInstance();
+  const TfType type = TfType::FindByName("ed::NewStageAction");
+  Context &ctx = manager.GetCurrentContext();
+  auto &dialog = ctx.Get<ED_NS::DialogState>();
+  auto &actions = ctx.Get<ED_NS::ActionState>();
+  const auto stage = ED_NS::GetValidStage(ctx);
+  const auto next = [&] {
+    manager.UpdateCurrentContextIfNeeded();
+    return manager.GetCurrentContext().GetId();
+  };
+  const auto first = ctx.GetId();
+
+  // A selection is not a change to save.
+  TF_AXIOM(actions.Run(TfType::FindByName("ed::SelectAction"),
+                       {{ED_NS::SelectTokens->paths,
+                         VtValue(SdfPathVector{SdfPath("/Prim")})}}) ==
+           ActionResult::Success);
+  TF_AXIOM(ED_NS::StageState::GetUnsavedLayers(stage).empty());
+
+  TF_AXIOM(stage->DefinePrim(SdfPath("/Prim")));
+  dialog.Run(type);
+  TF_AXIOM(dialog.GetRequest() != nullptr);
+  TF_AXIOM(!dialog.GetRequest()->question.empty());
+  // A cancel changes nothing.
+  dialog.Close();
+  TF_AXIOM(next() == first);
+  TF_AXIOM(stage->GetPrimAtPath(SdfPath("/Prim")));
+  TF_AXIOM(actions.GetCommandStack().CanUndo());
+
+  dialog.Run(type);
+  dialog.Accept();
+  // Not before the end of the iteration of the main loop.
+  TF_AXIOM(manager.GetCurrentContext().GetId() == first);
+  TF_AXIOM(next() != first);
+  // The old context, and its stage, are gone.
+  TF_AXIOM(!stage);
+
+  Context &fresh = manager.GetCurrentContext();
+  auto &newActions = fresh.Get<ED_NS::ActionState>();
+  TF_AXIOM(!ED_NS::GetValidStage(fresh)->GetPrimAtPath(SdfPath("/Prim")));
+  TF_AXIOM(!newActions.GetCommandStack().CanUndo());
+  TF_AXIOM(newActions.Undo() == ActionResult::Success);
+  // No change to lose: no question.
+  const auto freshId = fresh.GetId();
+  fresh.Get<ED_NS::DialogState>().Run(type);
+  TF_AXIOM(next() != freshId);
+}
+
 // A click asks an action of a plugin that is not loaded whether it can run.
 void TestLazyPlugin() {
   Fixture fixture;
@@ -1450,6 +1501,7 @@ int main() {
   TestCanExecute();
   TestDialog();
   TestLazyPlugin();
+  TestNewStage();
   TestSelect();
   TestActivate();
   TF_AXIOM(mark.IsClean());

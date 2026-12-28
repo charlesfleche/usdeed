@@ -26,6 +26,8 @@ public:
   struct Request final {
     PXR_NS::TfType type;
     std::string label;
+    // What the action asks, or nothing.
+    std::string question;
     // The parameters to ask for.
     std::vector<Parameter> missing;
     // The values of the caller, and the ones of `missing` that the user edits.
@@ -37,7 +39,9 @@ public:
   ~DialogState() override = default;
 
   // What a button of the UI does. Nothing if the action cannot run. Else the
-  // last run ends, and the action runs, or first waits for its required values.
+  // last run ends, and the action runs, or first waits for the answer to its
+  // question and for its required values. The question is about what is there
+  // now.
   // With DialogMode::Open, GetRun() then gives the run. The panel draws it if
   // it has a widget for one of its parameters.
   void Run(const PXR_NS::TfType &type, const ParameterValues &values = {},

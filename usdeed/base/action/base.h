@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -43,6 +44,11 @@ public:
   // False when the action has nothing to do now: the UI then disables it. True
   // by default. The UI calls it at each frame: it must be fast, and not edit.
   [[nodiscard]] virtual bool CanExecute(Context &ctx) const;
+
+  // What the UI asks before it runs the action, or nothing, which is the
+  // default. The action does not draw, and a script can run it without the
+  // question. Like CanExecute(), it must not edit.
+  [[nodiscard]] virtual std::string GetQuestion(Context &ctx) const;
 
   virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
 

@@ -57,6 +57,10 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Add cylinders"
                     },
+                    "ed::NewStageAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "New Stage"
+                    },
                     "ed::RedoAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Redo"

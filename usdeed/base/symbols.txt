@@ -1,5 +1,6 @@
 ed::ActionBase::CanExecute(ed::Context&) const
 ed::ActionBase::GetParameters() const
+ed::ActionBase::GetQuestion[abi:cxx11](ed::Context&) const
 ed::ActionBase::Prepare(ed::Context&, ed::Parameters&)
 ed::ActionBase::Update(ed::Context&, ed::Parameters const&) const
 ed::ActionRegistry::CreateAction(pxr::TfType const&)

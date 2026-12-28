@@ -55,6 +55,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 - **`Execute` returns an enum**: `Success`, `Failed` (roll back, and report), or `Cancelled` (roll back silently). A USD error alone does not roll back.
 - **Each run has its own action object.** `ActionRegistry::GetAction()`, which shares one object, becomes `CreateAction()`. The action can then keep in its members what `Execute` made, for `Update`.
 - **`Prepare` is optional.** It sets the first parameter values, once, before the first `Execute`. A random position is drawn there: a later run with the same parameters gives the same result.
+- **`GetQuestion` is optional.** It gives the question that the UI asks before the run, or nothing. The action does not draw. New Stage uses it.
 - **`Update` is optional.** It applies new parameter values after `Execute`. By default, the editor rolls the run back and calls `Execute` again. An action can override it to edit in place, which is faster.
   - The rule: `Update` gives the same result as a roll back and a new `Execute` with the same values. A test checks it for each action that overrides it.
   - If the new values fail, the editor restores the previous result.

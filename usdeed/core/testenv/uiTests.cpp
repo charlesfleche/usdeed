@@ -601,6 +601,35 @@ void RegisterViewportTests(ImGuiTestEngine *engine) {
   };
 }
 
+void RegisterStageTests(ImGuiTestEngine *engine) {
+  // With the viewport: its engine holds the old stage until its next draw.
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "stage", "new");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto current = [] { return CurrentContext().GetId(); };
+    ctx->ItemClick("//Actions/Add Sphere");
+    const auto old = current();
+    const auto before = RootLayerText();
+
+    ctx->ItemClick("//Actions/New Stage");
+    IM_CHECK(!LineWith(FrameText(ctx), "unsaved changes").empty());
+    ctx->ItemClick("//###Parameters/Cancel");
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK_EQ(current(), old);
+    IM_CHECK(RootLayerText() == before);
+
+    ctx->ItemClick("//Actions/New Stage");
+    ctx->ItemClick("//###Parameters/Run");
+    ctx->Yield(2);
+    IM_CHECK(current() != old);
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(CylinderPaths().empty());
+    IM_CHECK_EQ(Spheres(0.5), 0);
+    IM_CHECK(!Actions().GetCommandStack().CanUndo());
+    IM_CHECK(IsDisabled(ctx, "//Actions/Undo"));
+    IM_CHECK(LineWith(FrameText(ctx), "/Sphere1").empty());
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -765,6 +794,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterSelectionTests(engine);
   RegisterActivateTests(engine);
   RegisterViewportTests(engine);
+  RegisterStageTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs
