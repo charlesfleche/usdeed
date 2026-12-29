@@ -136,7 +136,8 @@ merged = sorted(n for n, p in pulls.items() if p["state"] == "MERGED")
 with open(os.environ["CALLS"], "a") as calls:
     print(json.dumps({"number": number, "args": sys.argv[1:], "cwd": os.getcwd(),
         "head": head, "merged": merged, "background": os.environ.get("USDEED_BACKGROUND"),
-        "secret": "USDEED_HOOK_SECRET" in os.environ}), file=calls)
+        "secret": "USDEED_HOOK_SECRET" in os.environ,
+        "ceiling": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")}), file=calls)
 once = Path(os.environ["CALLS"] + ".once")
 if number == "3" and not once.exists():
     once.touch()
@@ -414,6 +415,7 @@ def check_sessions(tmp, env):
     assert calls[0]["cwd"] == str(tmp / "ok" / "clone"), calls[0]
     assert calls[0]["head"] == head, "the clone is not up to date"
     assert calls[0]["background"] == "1" and not calls[0]["secret"], calls[0]
+    assert calls[0]["ceiling"] == "0", calls[0]
     assert len(list((tmp / "ok" / "queue.rejected").iterdir())) == 3, output
 
 
