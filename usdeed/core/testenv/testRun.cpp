@@ -1554,13 +1554,30 @@ void TestSaveStage() {
   }
   root->SetPermissionToSave(true);
 
-  // Only the root layer: an other one with changes stays so.
+  // The other layers with changes too.
   root->InsertSubLayerPath(open->GetIdentifier());
   SdfCreatePrimInLayer(open, SdfPath("/InSublayer"));
   TF_AXIOM(fixture.actions.Run(type) == ActionResult::Success);
-  TF_AXIOM(open->IsDirty());
+  TF_AXIOM(!open->IsDirty());
+  TF_AXIOM(SdfLayer::OpenAsAnonymous(open->GetIdentifier())
+               ->GetPrimAtPath(SdfPath("/InSublayer")));
+
+  // A sublayer in memory has no file: the save fails, but the layers with a
+  // file are saved.
+  const SdfLayerRefPtr memory = SdfLayer::CreateAnonymous();
+  root->InsertSubLayerPath(memory->GetIdentifier());
+  SdfCreatePrimInLayer(memory, SdfPath("/InMemory"));
+  SdfCreatePrimInLayer(open, SdfPath("/InSublayer2"));
+  {
+    const TfErrorMark mark;
+    TF_AXIOM(fixture.actions.Run(type) == ActionResult::Failed);
+    TF_AXIOM(!mark.IsClean());
+    mark.Clear();
+  }
+  TF_AXIOM(!root->IsDirty() && !open->IsDirty());
+  TF_AXIOM(memory->GetPrimAtPath(SdfPath("/InMemory")));
   TF_AXIOM(ED_NS::StageState::GetUnsavedLayers(fixture.stage) ==
-           SdfLayerHandleVector{open});
+           SdfLayerHandleVector{memory});
 
   // The first save of a new stage: the identifier that its layer gets.
   const auto saveNew = [&](const std::string &path) {

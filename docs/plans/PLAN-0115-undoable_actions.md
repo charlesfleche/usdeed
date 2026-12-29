@@ -97,7 +97,7 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 ### Stages
 
 - **New Stage** makes a new context, so the undo history is lost. It asks for a confirmation only if a layer other than a session layer has unsaved changes.
-- **Save Stage** never asks for a confirmation. It asks for a path only if the root layer has none, in a text field, and overwrites an existing file. For a layer in memory, it checks the path, writes the file with `Export`, gives the path to the layer with `SetIdentifier`, then saves it: the stage and the undo history stay. Only `.usda` works: `SetIdentifier` refuses the other formats for a layer in memory. It saves only the root layer.
+- **Save Stage** never asks for a confirmation. It asks for a path only if the root layer has none, in a text field, and overwrites an existing file. For a layer in memory, it checks the path, writes the file with `Export`, gives the path to the layer with `SetIdentifier`, then saves it: the stage and the undo history stay. Only `.usda` works: `SetIdentifier` refuses the other formats for a layer in memory. Then `UsdStage::Save` saves the other layers with unsaved changes, also the referenced ones, but not the session layers. The action fails if a layer still has unsaved changes, for example a sublayer in memory: it has no file.
 
 ## Out of scope
 

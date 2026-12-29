@@ -107,9 +107,9 @@ namespace {
 
 } // namespace
 
-// Saves the root layer of the stage to its file, and asks nothing before. The
-// stage keeps the same layer, so the undo stack stays valid. A save is not an
-// edit: it adds no entry.
+// Saves the layers of the stage to their files, and asks nothing before. The
+// session layers are not saved. The stage keeps the same layers, so the undo
+// stack stays valid. A save is not an edit: it adds no entry.
 class SaveStageAction final : public ActionBase {
 public:
   // The path is required: Prepare() gives it when the layer has a file, so the
@@ -149,11 +149,11 @@ ActionResult SaveStageAction::Execute(Context &ctx, const Parameters &params) {
   } else if (!root->Save()) {
     return ActionResult::Failed;
   }
-  for (const SdfLayerHandle &layer : StageState::GetUnsavedLayers(stage)) {
-    TF_WARN("@%s@ is not saved: Save Stage saves the root layer only",
-            layer->GetIdentifier().c_str());
-  }
-  return ActionResult::Success;
+  // The other layers. Save() returns nothing, and only warns about a layer in
+  // memory, which has no file: the layers that still have changes tell.
+  stage->Save();
+  return StageState::GetUnsavedLayers(stage).empty() ? ActionResult::Success
+                                                     : ActionResult::Failed;
 }
 
 // Starts again with an empty stage in memory. A context keeps its stage, so the
