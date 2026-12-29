@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
 # Run all the checks, in parallel. When they pass, record the tested commit.
+# With the argument `static`, run only clang-tidy and cppcheck, and do not
+# record the commit.
 
 # To add a check: write a check_<name> function, and add <name> to the list.
 checks=(gcc clang asan format tidy cppcheck)
+mode=${1-}
+case $mode in
+'') ;;
+static) checks=(tidy cppcheck) ;;
+*)
+  echo "usage: check.sh [static]" >&2
+  exit 2
+  ;;
+esac
 
 set -o pipefail
 
@@ -239,7 +250,8 @@ exec 9>build/check.lock
 flock 9 || exit 1
 
 stamp=build/checked-commit
-rm -f "$stamp"
+# `static` keeps it: its commit passed all the checks.
+[[ $mode == static ]] || rm -f "$stamp"
 commit=$(clean_head)
 
 logs=$(mktemp -d) || exit 1
@@ -274,6 +286,7 @@ if ((${#failed[@]})); then
   echo "check.sh: failed checks: ${failed[*]}" >&2
   exit 1
 fi
+[[ $mode != static ]] || exit 0
 
 if [[ -n $commit && $commit == "$(clean_head)" ]]; then
   echo "$commit" >"$stamp"

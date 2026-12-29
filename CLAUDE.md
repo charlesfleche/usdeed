@@ -128,6 +128,8 @@ The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines giv
 
 `tools/check.sh` runs all the checks in parallel: the GCC build with its tests and their runs in valgrind, the Clang build and its tests with their coverage (see "Coverage"), the ASan and UBSan build with its tests and 30 s of fuzzing, the format check, clang-tidy, and cppcheck. It finds the most recent OpenUSD install if `USD_ROOT` is not set. When all the checks pass, and all changes are committed, it writes the tested commit in `build/checked-commit`.
 
+`tools/check.sh static` runs only clang-tidy and cppcheck, also on changes that are not committed. It does not change `build/checked-commit`. The files that clang-tidy passes go to its cache, so the run at the push skips them if their inputs did not change.
+
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
 
 clang-tidy is slow. `tools/check.sh` skips a file that passed before with the same inputs: its content, the content of all the files that it includes (also those of OpenUSD, ImGui, and the system), its compile commands, `.clang-tidy`, `tools/check.sh`, and clang-tidy itself. So the first run after a new clang-tidy, a new OpenUSD install, or a change of `.clang-tidy` or `tools/check.sh` checks all the files. A file with a finding is checked at each run until it passes. New files start first, the largest one before the others. Then come the files that took the longest in their last run.
@@ -157,7 +159,7 @@ The path is relative to the worktree: a branch without `tools/githooks` has no h
 
 The hook skips a push that changes only `docs/`, `*.md`, or `.claude`. It refuses changes that are not committed, and a pushed commit that is not `HEAD`. It does not run the checks again for the commit in `build/checked-commit`. So you can run `tools/check.sh` first, and then push.
 
-Agents do not: the checks are long, so only the hook runs them, at the push. Before the push, an agent builds and runs the tests of what it changes.
+Agents do not: the checks are long, so only the hook runs them, at the push. The one exception is `tools/check.sh static`, which the implementer of `/do` runs when the code of a round is complete, before the reviews, and again after the fixes of the reviews. Before the push, an agent builds and runs the tests of what it changes.
 
 Do not use `git push --no-verify`. Only `/do` uses it, after 3 pushes that the checks refused (see "Failed checks" in `.claude/skills/do/SKILL.md`).
 
