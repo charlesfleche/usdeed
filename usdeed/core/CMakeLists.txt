@@ -65,6 +65,7 @@ add_library(usdeedCore
   panel/hydra.cpp
   panel/layout.h
   panel/plugin.cpp
+  panel/select.cpp
   panel/select.h
   panel/undo.cpp
 
