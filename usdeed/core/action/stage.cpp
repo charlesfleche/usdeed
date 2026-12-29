@@ -8,7 +8,6 @@
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/context/manager.h>
 
-#include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/pathUtils.h>
 #include <pxr/base/tf/staticTokens.h>
 #include <pxr/base/vt/value.h>
@@ -82,27 +81,31 @@ namespace {
   return {};
 }
 
-// Gives a file to a layer in memory, and saves it there. False, with an error,
-// when it cannot. After a failed check or Export(), the layer is as it was.
-// When Save() fails after SetIdentifier(), the layer keeps its new file.
-[[nodiscard]] bool SaveAs(const SdfLayerHandle &layer,
-                          const std::string &path) {
+[[nodiscard]] ActionResult Save(const SdfLayerHandle &layer) {
+  return layer->Save() ? ActionResult::Success()
+                       : ActionResult::Failed("cannot save \"" +
+                                              layer->GetIdentifier() + "\"");
+}
+
+// Gives a file to a layer in memory, and saves it there. After a failed check
+// or Export(), the layer is as it was. When Save() fails after SetIdentifier(),
+// the layer keeps its new file.
+ActionResult SaveAs(const SdfLayerHandle &layer, const std::string &path) {
   const std::string absolute = AbsolutePath(path);
   std::string why = WhyNotName(layer, path);
   if (why.empty()) {
     why = WhyNotFile(absolute);
   }
   if (!why.empty()) {
-    TF_RUNTIME_ERROR("Cannot save to \"%s\": %s", path.c_str(), why.c_str());
-    return false;
+    return ActionResult::Failed("cannot save to \"" + path + "\": " + why);
   }
   // The file first, without a change of the layer: a layer cannot get back the
   // identifier of a layer in memory.
   if (!layer->Export(absolute)) {
-    return false;
+    return ActionResult::Failed("cannot write \"" + absolute + "\"");
   }
   layer->SetIdentifier(absolute);
-  return layer->Save();
+  return Save(layer);
 }
 
 } // namespace
@@ -137,23 +140,26 @@ ActionResult SaveStageAction::Execute(Context &ctx, const Parameters &params) {
   const auto stage = GetValidStage(ctx);
   const SdfLayerHandle root = stage->GetRootLayer();
   const auto &path = params.Get<std::string>(StageTokens->path);
-  if (root->IsAnonymous()) {
-    if (!SaveAs(root, path)) {
-      return ActionResult::Failed;
-    }
-  } else if (path != root->GetIdentifier()) {
-    // There is no "Save as": do not save to an other file without a word.
-    TF_RUNTIME_ERROR("The stage is saved to \"%s\", not to \"%s\"",
-                     root->GetIdentifier().c_str(), path.c_str());
-    return ActionResult::Failed;
-  } else if (!root->Save()) {
-    return ActionResult::Failed;
+  // There is no "Save as": do not save to an other file without a word.
+  if (!root->IsAnonymous() && path != root->GetIdentifier()) {
+    return ActionResult::Failed("the stage is saved to \"" +
+                                root->GetIdentifier() + "\", not to \"" + path +
+                                "\"");
+  }
+  ActionResult saved = root->IsAnonymous() ? SaveAs(root, path) : Save(root);
+  if (saved != ActionStatus::Success) {
+    return saved;
   }
   // The other layers. Save() returns nothing, and only warns about a layer in
   // memory, which has no file: the layers that still have changes tell.
   stage->Save();
-  return StageState::GetUnsavedLayers(stage).empty() ? ActionResult::Success
-                                                     : ActionResult::Failed;
+  std::string unsaved;
+  for (const SdfLayerHandle &layer : StageState::GetUnsavedLayers(stage)) {
+    unsaved += " " + layer->GetIdentifier();
+  }
+  return unsaved.empty()
+             ? ActionResult::Success()
+             : ActionResult::Failed("these layers are not saved:" + unsaved);
 }
 
 // Starts again with an empty stage in memory. A context keeps its stage, so the
@@ -172,7 +178,7 @@ public:
   ActionResult Execute(Context & /*ctx*/,
                        const Parameters & /*params*/) override {
     ContextManager::GetInstance().SetNextContext(std::make_unique<Context>());
-    return ActionResult::Success;
+    return ActionResult::Success();
   }
 };
 

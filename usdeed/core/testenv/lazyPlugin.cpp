@@ -19,7 +19,7 @@ public:
   }
   ED_NS::ActionResult Execute(ED_NS::Context & /*ctx*/,
                               const ED_NS::Parameters & /*params*/) override {
-    return ED_NS::ActionResult::Success;
+    return ED_NS::ActionResult::Success();
   }
 };
 

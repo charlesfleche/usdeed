@@ -7,20 +7,46 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
 class Context;
 
-// What Execute() or Update() did.
-enum class [[nodiscard]] ActionResult : std::uint8_t {
+enum class ActionStatus : std::uint8_t {
   Success,
-  // The edits of the run are rolled back, and an error says so.
+  // The edits of the run are rolled back, and an error says why.
   Failed,
   // The edits of the run are rolled back, without a message.
   Cancelled,
 };
+
+// What Execute() or Update() did. Make it with the three functions: a failure
+// then always has a reason.
+// The private constructor is what makes clang-tidy want private data. The
+// caller reads the two members, and only the functions below can set them both.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct [[nodiscard]] ActionResult final {
+  ActionStatus status;
+  // For the user: why it failed. Empty for the other statuses.
+  std::string message;
+
+  static ActionResult Success() { return {ActionStatus::Success, {}}; }
+  static ActionResult Failed(std::string reason) {
+    return {ActionStatus::Failed, std::move(reason)};
+  }
+  static ActionResult Cancelled() { return {ActionStatus::Cancelled, {}}; }
+
+  friend bool operator==(const ActionResult &result, ActionStatus other) {
+    return result.status == other;
+  }
+
+private:
+  ActionResult(ActionStatus what, std::string why)
+      : status(what), message(std::move(why)) {}
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 // What the user starts. It edits the stage with normal USD and Sdf calls, and
 // has no code for undo: the editor records the edits. Each run has its own

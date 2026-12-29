@@ -128,11 +128,12 @@ ActionResult AddSphereAction::Execute(Context &ctx, const Parameters &params) {
   auto sphere = UsdGeomSphere::Define(stage, _path);
   // The edit target can be unable to hold this path.
   if (!sphere) {
-    return ActionResult::Failed;
+    return ActionResult::Failed("cannot define " + _path.GetString() +
+                                " at the edit target");
   }
   sphere.CreateRadiusAttr(params.GetValue(SphereTokens->radius));
   sphere.AddTranslateOp().Set(params.GetValue(SphereTokens->position));
-  return ActionResult::Success;
+  return ActionResult::Success();
 }
 
 // The same sphere, with the two attributes set again.
@@ -144,7 +145,8 @@ AddSphereAction::Update(Context &ctx, const Parameters &params) const {
                    prim.GetAttribute(UsdGeomXformOp::GetOpName(
                                          UsdGeomXformOp::TypeTranslate))
                        .Set(params.GetValue(SphereTokens->position));
-  return set ? ActionResult::Success : ActionResult::Failed;
+  return set ? ActionResult::Success()
+             : ActionResult::Failed("cannot change " + _path.GetString());
 }
 
 class AddManySpheresAction final : public ActionBase {
@@ -175,7 +177,8 @@ ActionResult AddManySpheresAction::Execute(Context &ctx,
   const UsdEditTarget &target = stage->GetEditTarget();
   // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
   if (!target.GetLayer()->PermissionToEdit()) {
-    return ActionResult::Failed;
+    return ActionResult::Failed(
+        "the layer of the edit target cannot be edited");
   }
   // All the names before the block: the stage must be up to date.
   std::vector<SdfPath> paths;
@@ -185,7 +188,7 @@ ActionResult AddManySpheresAction::Execute(Context &ctx,
     paths.push_back(target.MapToSpecPath(FreeSpherePath(stage, index)));
     // The edit target can be unable to hold this path.
     if (paths.back().IsEmpty()) {
-      return ActionResult::Failed;
+      return ActionResult::Failed("the edit target cannot hold new root prims");
     }
   }
 
@@ -195,7 +198,7 @@ ActionResult AddManySpheresAction::Execute(Context &ctx,
   for (const SdfPath &path : paths) {
     DefineSphere(target.GetLayer(), path, radius, RandomPosition(rng));
   }
-  return ActionResult::Success;
+  return ActionResult::Success();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

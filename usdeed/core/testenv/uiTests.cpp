@@ -93,8 +93,9 @@ public:
         params.Get<std::string>(TfToken("name")) + " " +
         std::to_string(params.Get<int>(TfToken("count"))) + " " +
         TfStringify(params.Get<GfVec3d>(TfToken("offset"))));
-    return params.Get<bool>(TfToken("fail")) ? ActionResult::Failed
-                                             : ActionResult::Success;
+    return params.Get<bool>(TfToken("fail"))
+               ? ActionResult::Failed("the test fails")
+               : ActionResult::Success();
   }
 };
 
@@ -110,7 +111,7 @@ public:
 
   ActionResult Execute(Context &ctx, const Parameters & /*params*/) override {
     GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
-    return ActionResult::Success;
+    return ActionResult::Success();
   }
 };
 
@@ -307,7 +308,7 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
 
     // Also without a button.
     ctx->ItemClick("//Actions/Add Sphere");
-    IM_CHECK(Actions().Undo() == ActionResult::Success);
+    IM_CHECK(Actions().Undo() == ActionStatus::Success);
     IM_CHECK(!DialogShown(ctx));
 
     UndoTo(before);

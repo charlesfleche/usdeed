@@ -20,7 +20,7 @@ public:
   ED_NS::ActionResult Execute(ED_NS::Context &ctx,
                               const ED_NS::Parameters & /*params*/) override {
     _executedOn = ctx.GetId();
-    return ED_NS::ActionResult::Success;
+    return ED_NS::ActionResult::Success();
   }
 
   [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
@@ -56,7 +56,7 @@ int main() {
   ED_NS::Context ctx;
   ED_NS::Parameters params;
   action->Prepare(ctx, params);
-  TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
+  TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionStatus::Success);
   TF_AXIOM(!action->Update(ctx, params));
   TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;

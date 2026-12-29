@@ -65,17 +65,18 @@ ActionResult SelectAction::Execute(Context &ctx, const Parameters &params) {
   }
   // No edit, so no entry in the undo stack.
   if (wanted == selected) {
-    return ActionResult::Success;
+    return ActionResult::Success();
   }
 
   if (!stage->GetSessionLayer()->PermissionToEdit()) {
-    return ActionResult::Failed;
+    return ActionResult::Failed("the session layer cannot be edited");
   }
   const UsdEditContext session(stage, stage->GetSessionLayer());
   const bool set =
       StageState::MakeSelectionCollection(stage).GetIncludesRel().SetTargets(
           {wanted.begin(), wanted.end()});
-  return set ? ActionResult::Success : ActionResult::Failed;
+  return set ? ActionResult::Success()
+             : ActionResult::Failed("USD refused the paths to select");
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

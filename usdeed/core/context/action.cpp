@@ -80,14 +80,13 @@ private:
          (!limits.max || got <= *limits.max);
 }
 
-// The type and the hard limits of one value. An error says what is wrong.
-[[nodiscard]] bool IsValid(const VtValue &value, const Parameter &parameter,
-                           const std::string &label) {
+// What is wrong with the type or the hard limits of one value, or nothing.
+[[nodiscard]] std::string WhyNotValid(const VtValue &value,
+                                      const Parameter &parameter) {
+  const std::string &name = parameter.name.GetString();
   if (value.GetTypeid() != parameter.value.GetTypeid()) {
-    TF_RUNTIME_ERROR(
-        "%s: %s is a %s, not a %s", label.c_str(), parameter.name.GetText(),
-        parameter.value.GetTypeName().c_str(), value.GetTypeName().c_str());
-    return false;
+    return name + " is a " + parameter.value.GetTypeName() + ", not a " +
+           value.GetTypeName();
   }
   // Only a NaN is not equal to itself, also in a vector. This does not find one
   // in a VtArray, which is equal to its copy without a look at its values. An
@@ -95,31 +94,30 @@ private:
   // cppcheck-suppress duplicateExpression
   // NOLINTNEXTLINE(misc-redundant-expression)
   if (value != value) {
-    TF_RUNTIME_ERROR("%s: %s is not a number", label.c_str(),
-                     parameter.name.GetText());
-    return false;
+    return name + " is not a number";
   }
   if (!IsWithin(value, parameter.hard)) {
-    TF_RUNTIME_ERROR("%s: %s is out of range", label.c_str(),
-                     parameter.name.GetText());
-    return false;
+    return name + " is out of range";
   }
-  return true;
+  return {};
 }
 
-// The names, the types, and the hard limits of the values of a caller.
-[[nodiscard]] bool AreValid(const ParameterValues &values,
-                            const std::vector<Parameter> &parameters,
-                            const std::string &label) {
-  return std::ranges::all_of(values, [&](const auto &item) {
-    const auto &[name, value] = item;
+// What is wrong with the names, the types, or the hard limits of the values of
+// a caller, or nothing.
+[[nodiscard]] std::string
+WhyNotValid(const ParameterValues &values,
+            const std::vector<Parameter> &parameters) {
+  for (const auto &[name, value] : values) {
     const auto found = std::ranges::find(parameters, name, &Parameter::name);
     if (found == parameters.end()) {
-      TF_RUNTIME_ERROR("%s has no parameter %s", label.c_str(), name.GetText());
-      return false;
+      return "there is no parameter " + name.GetString();
     }
-    return IsValid(value, *found, label);
-  });
+    std::string why = WhyNotValid(value, *found);
+    if (!why.empty()) {
+      return why;
+    }
+  }
+  return {};
 }
 
 void Set(Parameters &params, const ParameterValues &values) {
@@ -144,19 +142,21 @@ FirstParameters(Context &ctx, ActionBase &action,
   return params;
 }
 
-// The values that Execute() gets: each parameter has one, also the required
-// ones, and it is valid, also when Prepare() set it.
-[[nodiscard]] bool AreComplete(const Parameters &params,
-                               const std::vector<Parameter> &parameters,
-                               const std::string &label) {
-  return std::ranges::all_of(parameters, [&](const Parameter &parameter) {
+// What is wrong with the values that Execute() gets, or nothing: each parameter
+// has one, also the required ones, and it is valid, also when Prepare() set it.
+[[nodiscard]] std::string
+WhyNotComplete(const Parameters &params,
+               const std::vector<Parameter> &parameters) {
+  for (const Parameter &parameter : parameters) {
     if (!params.Has(parameter.name)) {
-      TF_RUNTIME_ERROR("%s needs a value for %s", label.c_str(),
-                       parameter.name.GetText());
-      return false;
+      return "there is no value for " + parameter.name.GetString();
     }
-    return IsValid(params.GetValue(parameter.name), parameter, label);
-  });
+    std::string why = WhyNotValid(params.GetValue(parameter.name), parameter);
+    if (!why.empty()) {
+      return why;
+    }
+  }
+  return {};
 }
 
 // False, with a warning, when not all that changed could be undone.
@@ -167,6 +167,15 @@ bool RollBack(LayerTracker::Record &record, const std::string &label) {
     return false;
   }
   return true;
+}
+
+// The one error of a failure. Not for a call in an action: the outer one gets
+// the result, and its run reports what it returns.
+ActionResult Report(ActionResult result, const std::string &label) {
+  if (result == ActionStatus::Failed) {
+    TF_RUNTIME_ERROR("%s failed: %s", label.c_str(), result.message.c_str());
+  }
+  return result;
 }
 
 } // namespace
@@ -232,16 +241,22 @@ ActionResult ActionState::Run(const TfType &type,
   auto action = ActionRegistry::CreateAction(type);
   std::vector<Parameter> parameters = action->GetParameters();
   std::string label = ActionRegistry::GetActionLabel(type);
-  if (!AreValid(values, parameters, label)) {
-    return ActionResult::Failed;
+  const auto failed = [&](std::string why) {
+    ActionResult result = ActionResult::Failed(std::move(why));
+    return nested ? result : Report(std::move(result), label);
+  };
+  std::string why = WhyNotValid(values, parameters);
+  if (!why.empty()) {
+    return failed(std::move(why));
   }
   if (!nested) {
     _last.reset();
     _stepped = false;
   }
   Parameters params = FirstParameters(ctx, *action, parameters, values);
-  if (!AreComplete(params, parameters, label)) {
-    return ActionResult::Failed;
+  why = WhyNotComplete(params, parameters);
+  if (!why.empty()) {
+    return failed(std::move(why));
   }
   if (!_tracker) {
     _tracker = std::make_unique<LayerTracker>(GetValidStage(ctx));
@@ -252,15 +267,14 @@ ActionResult ActionState::Run(const TfType &type,
   }
 
   _tracker->Start();
-  const ActionResult result = action->Execute(ctx, params);
+  ActionResult result = action->Execute(ctx, params);
   LayerTracker::Record record = _tracker->Stop();
 
-  if (result != ActionResult::Success) {
+  if (result != ActionStatus::Success) {
     RollBack(record, label);
-    if (result == ActionResult::Failed) {
-      TF_RUNTIME_ERROR("%s failed", label.c_str());
-    }
-  } else if (record.missed) {
+    return Report(std::move(result), label);
+  }
+  if (record.missed) {
     TF_WARN("%s cannot be undone: an edit was not recorded", label.c_str());
   } else {
     auto run = std::make_unique<LastRun>(
@@ -292,21 +306,22 @@ void ActionState::Keep(LastRun &run, LayersDiff diff) {
 
 ActionResult ActionState::Update(const ParameterValues &values) {
   if (_tracker && _tracker->IsRecording()) {
-    TF_RUNTIME_ERROR("An action cannot update a run");
-    return ActionResult::Failed;
+    return ActionResult::Failed("an action cannot update a run");
   }
   if (!_last) {
-    TF_RUNTIME_ERROR("There is no run to update");
-    return ActionResult::Failed;
+    return Report(ActionResult::Failed("there is no run to update"), "Update");
   }
   LastRun &run = *_last;
-  if (!AreValid(values, run.info.parameters, run.info.label)) {
-    return ActionResult::Failed;
+  const auto failed = [&](std::string why) {
+    return Report(ActionResult::Failed(std::move(why)), run.info.label);
+  };
+  std::string why = WhyNotValid(values, run.info.parameters);
+  if (!why.empty()) {
+    return failed(std::move(why));
   }
   // An edit from outside: the merge and the roll back would lose it.
   if (run.command && !run.command->GetDiff().CanUndo()) {
-    TF_WARN("Cannot update %s: the layers changed", run.info.label.c_str());
-    return ActionResult::Failed;
+    return failed("the layers changed since the last run");
   }
   Parameters params = run.info.values;
   Set(params, values);
@@ -318,8 +333,7 @@ ActionResult ActionState::Update(const ParameterValues &values) {
   if (!result) {
     // What Update() edited before it gave no result must go first.
     if (!RollBack(record, run.info.label)) {
-      TF_RUNTIME_ERROR("%s failed", run.info.label.c_str());
-      return ActionResult::Failed;
+      return failed("the update cannot be rolled back");
     }
     // A new object: a failed Execute() cannot leave a member of the last one
     // wrong.
@@ -339,21 +353,20 @@ ActionResult ActionState::Update(const ParameterValues &values) {
     record = _tracker->Stop();
   }
   // A missed edit: the entry would not hold all of the update.
-  if (result == ActionResult::Success && !record.missed) {
+  if (*result == ActionStatus::Success && !record.missed) {
     Keep(run, std::move(record.diff));
     run.info.values = std::move(params);
     if (again) {
       run.action = std::move(again);
     }
-    return ActionResult::Success;
+    return *result;
   }
   // Back to the previous result.
   RollBack(record, run.info.label);
-  if (result == ActionResult::Cancelled) {
-    return ActionResult::Cancelled;
+  if (*result == ActionStatus::Success) {
+    return failed("an edit was not recorded");
   }
-  TF_RUNTIME_ERROR("%s failed", run.info.label.c_str());
-  return ActionResult::Failed;
+  return Report(*std::move(result), run.info.label);
 }
 
 ActionResult ActionState::Undo() { return Step(Direction::Undo); }
@@ -367,9 +380,8 @@ ActionResult ActionState::Step(Direction direction) {
     // entry would then be wrong. A run with _last is an Update(), and the step
     // would undo or redo its own entry.
     if (_last || !_tracker->IsUntouched()) {
-      TF_RUNTIME_ERROR("An action cannot undo or redo after its edits, or in "
-                       "an update");
-      return ActionResult::Failed;
+      return ActionResult::Failed(
+          "an action cannot undo or redo after its edits, or in an update");
     }
     // The record is empty: drop it, and start a new one after the step. So what
     // the step edits is not a part of the run.
@@ -386,7 +398,7 @@ ActionResult ActionState::Step(Direction direction) {
   if (inRun) {
     _tracker->Start();
   }
-  return ActionResult::Success;
+  return ActionResult::Success();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

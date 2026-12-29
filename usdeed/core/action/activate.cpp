@@ -15,7 +15,6 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 
-#include <algorithm>
 #include <ranges>
 #include <vector>
 
@@ -56,7 +55,8 @@ ActionResult ActivateAction::Execute(Context &ctx, const Parameters &params) {
   const auto stage = GetValidStage(ctx);
   // SetActive() returns true there, and only reports the error.
   if (!stage->GetEditTarget().GetLayer()->PermissionToEdit()) {
-    return ActionResult::Failed;
+    return ActionResult::Failed(
+        "the layer of the edit target cannot be edited");
   }
   const auto operation =
       params.Get<ActivateOperation>(ActivateTokens->operation);
@@ -78,18 +78,21 @@ ActionResult ActivateAction::Execute(Context &ctx, const Parameters &params) {
     for (const SdfPath &path : paths) {
       const UsdPrim prim = stage->GetPrimAtPath(path);
       if (prim && !prim.IsActive() && !prim.SetActive(true)) {
-        return ActionResult::Failed;
+        return ActionResult::Failed("cannot activate " + path.GetString());
       }
     }
   }
   // Children first: a deactivation removes them from the stage.
-  const bool deactivated =
-      operation == ActivateOperation::Activate ||
-      std::ranges::all_of(std::views::reverse(active),
-                          [&](const SdfPath &path) {
-                            return stage->GetPrimAtPath(path).SetActive(false);
-                          });
-  return deactivated ? ActionResult::Success : ActionResult::Failed;
+  if (operation != ActivateOperation::Activate) {
+    for (const SdfPath &path : std::views::reverse(active)) {
+      // The predicate of an algorithm would edit the stage.
+      // cppcheck-suppress useStlAlgorithm
+      if (!stage->GetPrimAtPath(path).SetActive(false)) {
+        return ActionResult::Failed("cannot deactivate " + path.GetString());
+      }
+    }
+  }
+  return ActionResult::Success();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

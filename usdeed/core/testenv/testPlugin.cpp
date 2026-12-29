@@ -116,7 +116,7 @@ int main() {
     if (std::ranges::all_of(parameters, [&](const auto &parameter) {
           return params.Has(parameter.name);
         })) {
-      TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionResult::Success);
+      TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionStatus::Success);
     }
   }
 

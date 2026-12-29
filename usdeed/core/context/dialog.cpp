@@ -66,12 +66,12 @@ void DialogState::Start(const TfType &type, const ParameterValues &values,
   // A failure leaves the request, so that the user can correct its values. A
   // refused run also leaves the last run, and its dialog.
   const ActionResult result = actions.Run(type, values);
-  if (result == ActionResult::Failed) {
+  if (result == ActionStatus::Failed) {
     return;
   }
   _request.reset();
   _run = 0;
-  if (result != ActionResult::Success) {
+  if (result != ActionStatus::Success) {
     return;
   }
   const ActionState::RunInfo *run = actions.GetLastRun();

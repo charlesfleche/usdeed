@@ -29,13 +29,17 @@ public:
   explicit ActionState(Context &ctx);
   ~ActionState() override;
 
+  // Run(), Update(), Undo(), and Redo() return a failure with its reason. From
+  // outside an action, they also report it, as one error. In an action, they do
+  // not: the outer one gets the result and decides.
+
   // Runs a new action of `type`. Its edits are one entry of the undo stack, or
   // none when nothing changed, or when an edit was not recorded.
   //
   // `values` are some of the parameters of the action: it gets the others from
   // their defaults and from Prepare(). A wrong name, type, or value outside of
   // the hard limits, also from Prepare(), or a required value that is missing,
-  // is Failed, with an error, and nothing changes. With a wrong value of
+  // is Failed, and nothing changes. With a wrong value of
   // `values`, the last run goes on too: Update() can still change it.
   //
   // In another action, the edits are a part of the run of the outer one, which
@@ -49,10 +53,9 @@ public:
   // again. The values are checked as in Run().
   //
   // The last run ends when an other one starts, and on Undo() and Redo(). Then,
-  // and in an action, the result is Failed, with an error, and nothing changes.
-  // It is also the result, with a warning, when the layers changed since the
-  // run. A run that failed, was cancelled, missed an edit, or called Undo() or
-  // Redo() cannot be updated.
+  // and in an action, the result is Failed, and nothing changes. It is also the
+  // result when the layers changed since the run. A run that failed, was
+  // cancelled, missed an edit, or called Undo() or Redo() cannot be updated.
   //
   // After a Failed or Cancelled update, the result and the values are the ones
   // from before. An update after which the run changes nothing keeps its entry.
@@ -61,8 +64,8 @@ public:
   // Undoes or redoes one entry of the stack, with Success, also when there is
   // none, or when the layers changed and the entry was removed with a warning.
   //
-  // In an action, only before its first edit: else Failed, with an error, and
-  // nothing changes. What they edit is not a part of the run, and they stay
+  // In an action, only before its first edit: else Failed, and nothing
+  // changes. What they edit is not a part of the run, and they stay
   // when the run is rolled back.
   //
   // Do not call them in an SdfChangeBlock in an action: the result is then a
