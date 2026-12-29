@@ -4,7 +4,6 @@
 #include "usdeed/ed.h"
 #include <memory>
 #include <pxr/base/plug/registry.h>
-#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/instantiateSingleton.h>
 #include <pxr/base/tf/singleton.h>
 #include <pxr/base/tf/type.h>
@@ -30,10 +29,25 @@ ActionRegistry &ActionRegistry::GetInstance() {
   return TfSingleton<ActionRegistry>::GetInstance();
 }
 
+namespace {
+
+// Null when `type` is not an action. IsA() first: GetFactory() loads the plugin
+// of the type, and fails for an unknown type.
+[[nodiscard]] ActionFactoryBase *FactoryOf(const TfType &type) {
+  return type.IsA<ActionBase>() ? type.GetFactory<ActionFactoryBase>()
+                                : nullptr;
+}
+
+} // namespace
+
 std::unique_ptr<ActionBase> ActionRegistry::CreateAction(const TfType &type) {
-  auto *factory = type.GetFactory<ActionFactoryBase>();
-  TF_AXIOM(factory);
-  return factory->CreateNewAction();
+  const auto *factory = FactoryOf(type);
+  return factory != nullptr ? factory->CreateNewAction() : nullptr;
+}
+
+bool ActionRegistry::CanExecute(Context &ctx, const TfType &type) {
+  const auto *factory = FactoryOf(type);
+  return factory != nullptr && factory->CanExecute(ctx);
 }
 
 void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) {

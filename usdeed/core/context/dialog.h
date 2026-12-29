@@ -2,13 +2,16 @@
 
 #include "usdeed/core/context/action.h"
 #include "usdeed/ed.h"
+#include <usdeed/base/action/base.h>
 #include <usdeed/base/action/parameter.h>
 #include <usdeed/base/context/state.h>
 
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -28,10 +31,10 @@ public:
     std::string label;
     // What the action asks, or nothing.
     std::string question;
-    // The parameters to ask for.
-    std::vector<Parameter> missing;
-    // The values of the caller, and the ones of `missing` that the user edits.
-    ParameterValues values;
+    // The names of the parameters to ask for.
+    std::vector<PXR_NS::TfToken> missing;
+    // With the values of the caller, and the ones that the user edits.
+    std::unique_ptr<ActionBase> action;
     DialogMode mode;
   };
 
@@ -65,8 +68,7 @@ private:
   ED_DISABLE_COPY_AND_ASSIGN(DialogState);
 
   // Runs the action, and shows what stays of the request or of the run.
-  void Start(const PXR_NS::TfType &type, const ParameterValues &values,
-             DialogMode mode);
+  void Start(std::unique_ptr<ActionBase> action, DialogMode mode);
 
   std::optional<Request> _request;
   // The number of the run that the dialog was opened for. 0 is none.

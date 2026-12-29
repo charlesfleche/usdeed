@@ -7,7 +7,9 @@
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
+#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
@@ -25,28 +27,40 @@ ED_NAMESPACE_OPEN_SCOPE
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 TF_DEFINE_PUBLIC_TOKENS(SelectTokens, (paths)(operation));
 
+ED_NAMESPACE_CLOSE_SCOPE
+
+// A VtValue gives the TfType of what it holds only for a registered type.
+PXR_NAMESPACE_OPEN_SCOPE
+TF_REGISTRY_FUNCTION(TfType) { TfType::Define<ED_NS::SelectOperation>(); }
+PXR_NAMESPACE_CLOSE_SCOPE
+
+ED_NAMESPACE_OPEN_SCOPE
+
 // Changes the selection. The selection is in the session layer, so that a save
 // of the file does not have it.
 class SelectAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {{.name = SelectTokens->paths,
-             .text = "Prims",
-             .value = VtValue(SdfPathVector())},
-            {.name = SelectTokens->operation,
-             .text = "Operation",
-             .value = VtValue(SelectOperation::Replace)}};
+  SelectAction() {
+    AddParameter({.name = SelectTokens->paths,
+                  .text = "Prims",
+                  .value = VtValue(SdfPathVector()),
+                  .requirement = Requirement::Required});
+    AddParameter({.name = SelectTokens->operation,
+                  .text = "Operation",
+                  .value = VtValue(SelectOperation::Replace),
+                  .requirement = Requirement::Required});
   }
-  ActionResult Execute(Context &ctx, const Parameters &params) override;
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+  ActionResult Execute(Context &ctx) override;
 };
 
-ActionResult SelectAction::Execute(Context &ctx, const Parameters &params) {
+ActionResult SelectAction::Execute(Context &ctx) {
   const auto stage = GetValidStage(ctx);
   const SdfPathSet selected = StageState::GetSelectedPaths(stage);
 
   SdfPathSet wanted = selected;
-  const auto &paths = params.Get<SdfPathVector>(SelectTokens->paths);
-  switch (params.Get<SelectOperation>(SelectTokens->operation)) {
+  const auto &paths = Get<SdfPathVector>(SelectTokens->paths);
+  switch (Get<SelectOperation>(SelectTokens->operation)) {
   case SelectOperation::Replace:
     wanted = SdfPathSet(paths.begin(), paths.end());
     break;

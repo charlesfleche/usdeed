@@ -9,9 +9,11 @@
 #include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
 
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,46 +28,55 @@ void DialogState::Run(const TfType &type, const ParameterValues &values,
                       DialogMode mode) {
   Context &ctx = GetContext();
   // Not the free function: a click may load the plugin of the action.
-  const auto asked = ActionRegistry::CreateAction(type);
-  if (!asked->CanExecute(ctx)) {
+  if (!ActionRegistry::CanExecute(ctx, type)) {
     return;
   }
-  // Copies: the caller can give the ones of the request.
-  const TfType action = type;
-  ParameterValues given = values;
-  auto &actions = ctx.Get<ActionState>();
-  std::vector<Parameter> missing = actions.GetMissingParameters(action, given);
-  std::string question = asked->GetQuestion(ctx);
+  auto action = ActionRegistry::CreateAction(type);
+  for (const auto &[name, value] : values) {
+    // It reports a wrong one itself. The last run goes on.
+    if (!action->SetParameter(name, value)) {
+      return;
+    }
+  }
+  std::vector<TfToken> missing;
+  for (const Parameter &parameter : action->GetParameters()) {
+    if (action->NeedsValue(ctx, parameter)) {
+      missing.push_back(parameter.GetName());
+    }
+  }
+  std::string question = action->GetQuestion(ctx);
   if (!missing.empty() || !question.empty()) {
     Close();
-    _request = Request{.type = action,
-                       .label = ActionRegistry::GetActionLabel(action),
+    _request = Request{.type = type,
+                       .label = ActionRegistry::GetActionLabel(type),
                        .question = std::move(question),
                        .missing = std::move(missing),
-                       .values = std::move(given),
+                       .action = std::move(action),
                        .mode = mode};
     return;
   }
-  Start(action, given, mode);
+  Start(std::move(action), mode);
 }
 
 void DialogState::Accept() {
   if (!_request) {
     return;
   }
-  // A copy: Start() can reset the request.
-  const Request request = *_request;
+  // Run() takes the action: it gets a copy, and the request keeps its values
+  // for a next try.
+  auto action = ActionRegistry::CreateAction(_request->type);
+  for (const Parameter &parameter : _request->action->GetParameters()) {
+    action->SetParameter(parameter.GetName(), parameter.GetValue());
+  }
   // Not Run(), which asks again for a value that is still not there: the run
   // fails, and says so.
-  Start(request.type, request.values, request.mode);
+  Start(std::move(action), _request->mode);
 }
 
-void DialogState::Start(const TfType &type, const ParameterValues &values,
-                        DialogMode mode) {
+void DialogState::Start(std::unique_ptr<ActionBase> action, DialogMode mode) {
   auto &actions = GetContext().Get<ActionState>();
-  // A failure leaves the request, so that the user can correct its values. A
-  // refused run also leaves the last run, and its dialog.
-  const ActionResult result = actions.Run(type, values);
+  // A failure leaves the request, so that the user can correct its values.
+  const ActionResult result = actions.Run(std::move(action));
   if (result == ActionStatus::Failed) {
     return;
   }

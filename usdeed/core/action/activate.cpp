@@ -7,7 +7,9 @@
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
+#include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
@@ -26,41 +28,49 @@ ED_NAMESPACE_OPEN_SCOPE
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 TF_DEFINE_PUBLIC_TOKENS(ActivateTokens, (paths)(operation));
 
+ED_NAMESPACE_CLOSE_SCOPE
+
+// A VtValue gives the TfType of what it holds only for a registered type.
+PXR_NAMESPACE_OPEN_SCOPE
+TF_REGISTRY_FUNCTION(TfType) { TfType::Define<ED_NS::ActivateOperation>(); }
+PXR_NAMESPACE_CLOSE_SCOPE
+
+ED_NAMESPACE_OPEN_SCOPE
+
 // Activates or deactivates prims, in the layer of the edit target.
 class ActivateAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {{.name = ActivateTokens->paths,
-             .text = "Prims",
-             .value = VtValue(SdfPathVector())},
-            {.name = ActivateTokens->operation,
-             .text = "Operation",
-             .value = VtValue(ActivateOperation::Activate)}};
+  ActivateAction() {
+    AddParameter({.name = ActivateTokens->paths,
+                  .text = "Prims",
+                  .type = TfType::Find<SdfPathVector>()});
+    AddParameter({.name = ActivateTokens->operation,
+                  .text = "Operation",
+                  .value = VtValue(ActivateOperation::Activate),
+                  .requirement = Requirement::Required});
   }
   // For the selected prims: a caller that gives the prims does not need it.
-  [[nodiscard]] bool CanExecute(Context &ctx) const override {
+  [[nodiscard]] static bool CanExecute(Context &ctx) {
     return !StageState::GetSelectedPaths(GetValidStage(ctx)).empty();
   }
-  void Prepare(Context &ctx, Parameters &params) override;
-  ActionResult Execute(Context &ctx, const Parameters &params) override;
+  ActionResult Execute(Context &ctx) override;
 };
 
-void ActivateAction::Prepare(Context &ctx, Parameters &params) {
-  const SdfPathSet selected = StageState::GetSelectedPaths(GetValidStage(ctx));
-  params.Set(ActivateTokens->paths,
-             VtValue(SdfPathVector(selected.begin(), selected.end())));
-}
-
-ActionResult ActivateAction::Execute(Context &ctx, const Parameters &params) {
+ActionResult ActivateAction::Execute(Context &ctx) {
   const auto stage = GetValidStage(ctx);
   // SetActive() returns true there, and only reports the error.
   if (!stage->GetEditTarget().GetLayer()->PermissionToEdit()) {
     return ActionResult::Failed(
         "the layer of the edit target cannot be edited");
   }
-  const auto operation =
-      params.Get<ActivateOperation>(ActivateTokens->operation);
-  const auto &given = params.Get<SdfPathVector>(ActivateTokens->paths);
+  // The selected prims by default. They stay, also when the selection changes.
+  if (FindParameter(ActivateTokens->paths)->GetValue().IsEmpty()) {
+    const SdfPathSet selected = StageState::GetSelectedPaths(stage);
+    SetParameter(ActivateTokens->paths,
+                 VtValue(SdfPathVector(selected.begin(), selected.end())));
+  }
+  const auto operation = Get<ActivateOperation>(ActivateTokens->operation);
+  const auto &given = Get<SdfPathVector>(ActivateTokens->paths);
   // Each prim once, and each parent before its children.
   const SdfPathSet paths(given.begin(), given.end());
   // The prims that are active before any edit. An inactive parent has no

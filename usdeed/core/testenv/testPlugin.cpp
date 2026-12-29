@@ -103,20 +103,15 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
-    const auto action = ED_NS::ActionRegistry::CreateAction(type);
-    ED_NS::Parameters params;
-    const auto parameters = action->GetParameters();
-    for (const auto &parameter : parameters) {
-      if (parameter.requirement == ED_NS::Requirement::Optional) {
-        params.Set(parameter.name, parameter.value);
-      }
-    }
-    action->Prepare(ctx, params);
+    auto action = ED_NS::ActionRegistry::CreateAction(type);
+    TF_AXIOM(action);
+    static_cast<void>(ED_NS::ActionRegistry::CanExecute(ctx, type));
     // An action whose required value only the user has cannot run here.
-    if (std::ranges::all_of(parameters, [&](const auto &parameter) {
-          return params.Has(parameter.name);
-        })) {
-      TF_AXIOM(action->Execute(ctx, params) == ED_NS::ActionStatus::Success);
+    if (std::ranges::none_of(action->GetParameters(),
+                             [&](const auto &parameter) {
+                               return action->NeedsValue(ctx, parameter);
+                             })) {
+      TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Success);
     }
   }
 

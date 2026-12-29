@@ -10,6 +10,7 @@
 
 #include <pxr/base/tf/pathUtils.h>
 #include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/declareHandles.h>
@@ -115,31 +116,34 @@ ActionResult SaveAs(const SdfLayerHandle &layer, const std::string &path) {
 // stack stays valid. A save is not an edit: it adds no entry.
 class SaveStageAction final : public ActionBase {
 public:
-  // The path is required: Prepare() gives it when the layer has a file, so the
-  // dialog asks for it only for the first save.
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {{.name = StageTokens->path,
-             .text = "Path (.usda)",
-             .value = VtValue(std::string()),
-             .requirement = Requirement::Required}};
+  SaveStageAction() {
+    AddParameter({.name = StageTokens->path,
+                  .text = "Path (.usda)",
+                  .type = TfType::Find<std::string>(),
+                  .requirement = Requirement::Required});
+  }
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+  // A layer with a file needs no path: Execute() takes the one of the file, so
+  // the dialog asks for it only for the first save.
+  [[nodiscard]] bool NeedsValue(Context &ctx,
+                                const Parameter &parameter) const override {
+    return ActionBase::NeedsValue(ctx, parameter) &&
+           GetValidStage(ctx)->GetRootLayer()->IsAnonymous();
   }
   // A change of the path in a dialog would save to each part of the name.
   [[nodiscard]] bool CanUpdate() const override { return false; }
-  void Prepare(Context &ctx, Parameters &params) override;
-  ActionResult Execute(Context &ctx, const Parameters &params) override;
+  ActionResult Execute(Context &ctx) override;
 };
 
-void SaveStageAction::Prepare(Context &ctx, Parameters &params) {
-  const SdfLayerHandle root = GetValidStage(ctx)->GetRootLayer();
-  if (!root->IsAnonymous()) {
-    params.Set(StageTokens->path, VtValue(root->GetIdentifier()));
-  }
-}
-
-ActionResult SaveStageAction::Execute(Context &ctx, const Parameters &params) {
+ActionResult SaveStageAction::Execute(Context &ctx) {
   const auto stage = GetValidStage(ctx);
   const SdfLayerHandle root = stage->GetRootLayer();
-  const auto &path = params.Get<std::string>(StageTokens->path);
+  if (FindParameter(StageTokens->path)->GetValue().IsEmpty()) {
+    SetParameter(
+        StageTokens->path,
+        VtValue(root->IsAnonymous() ? std::string() : root->GetIdentifier()));
+  }
+  const auto &path = Get<std::string>(StageTokens->path);
   // There is no "Save as": do not save to an other file without a word.
   if (!root->IsAnonymous() && path != root->GetIdentifier()) {
     return ActionResult::Failed("the stage is saved to \"" +
@@ -167,6 +171,7 @@ ActionResult SaveStageAction::Execute(Context &ctx, const Parameters &params) {
 // with the old one.
 class NewStageAction final : public ActionBase {
 public:
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
   [[nodiscard]] std::string GetQuestion(Context &ctx) const override {
     return StageState::GetUnsavedLayers(GetValidStage(ctx)).empty()
                ? ""
@@ -175,8 +180,7 @@ public:
 
   // The same context as the one of the start of the app. The main loop takes it
   // between two iterations, and then destroys the old one.
-  ActionResult Execute(Context & /*ctx*/,
-                       const Parameters & /*params*/) override {
+  ActionResult Execute(Context & /*ctx*/) override {
     ContextManager::GetInstance().SetNextContext(std::make_unique<Context>());
     return ActionResult::Success();
   }

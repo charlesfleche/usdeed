@@ -70,47 +70,86 @@ ED_NAMESPACE_OPEN_SCOPE
 // of the root layer, and fails when "Fail" is checked.
 class UiTestAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {
-        {.name = TfToken("name"),
-         .text = "Name",
-         .value = VtValue(std::string()),
-         .requirement = Requirement::Required},
-        {.name = TfToken("fail"), .text = "Fail", .value = VtValue(false)},
+  UiTestAction() {
+    AddParameter({.name = TfToken("name"),
+                  .text = "Name",
+                  .type = TfType::Find<std::string>(),
+                  .requirement = Requirement::Required});
+    AddParameter(
+        {.name = TfToken("fail"), .text = "Fail", .value = VtValue(false)});
+    AddParameter(
         {.name = TfToken("count"),
          .text = "Count",
          .value = VtValue(1),
          // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-         .hard = {.min = 0, .max = 10}},
-        {.name = TfToken("offset"),
-         .text = "Offset",
-         .value = VtValue(GfVec3d(0.0))},
-        {.name = TfToken("other"), .text = "Other", .value = VtValue(1.0F)}};
+         .hard = {.min = 0, .max = 10}});
+    AddParameter({.name = TfToken("offset"),
+                  .text = "Offset",
+                  .value = VtValue(GfVec3d(0.0))});
+    AddParameter(
+        {.name = TfToken("other"), .text = "Other", .value = VtValue(1.0F)});
   }
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
-  ActionResult Execute(Context &ctx, const Parameters &params) override {
+  ActionResult Execute(Context &ctx) override {
     GetValidStage(ctx)->GetRootLayer()->SetComment(
-        params.Get<std::string>(TfToken("name")) + " " +
-        std::to_string(params.Get<int>(TfToken("count"))) + " " +
-        TfStringify(params.Get<GfVec3d>(TfToken("offset"))));
-    return params.Get<bool>(TfToken("fail"))
-               ? ActionResult::Failed("the test fails")
-               : ActionResult::Success();
+        Get<std::string>(TfToken("name")) + " " +
+        std::to_string(Get<int>(TfToken("count"))) + " " +
+        TfStringify(Get<GfVec3d>(TfToken("offset"))));
+    return Get<bool>(TfToken("fail")) ? ActionResult::Failed("the test fails")
+                                      : ActionResult::Success();
   }
 };
 
 // A required value of a type without a widget.
 class UiNoWidgetAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {{.name = TfToken("other"),
-             .text = "Other",
-             .value = VtValue(1.0F),
-             .requirement = Requirement::Required}};
+  UiNoWidgetAction() {
+    AddParameter({.name = TfToken("other"),
+                  .text = "Other",
+                  .type = TfType::Find<float>(),
+                  .requirement = Requirement::Required});
   }
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
-  ActionResult Execute(Context &ctx, const Parameters & /*params*/) override {
+  ActionResult Execute(Context &ctx) override {
     GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
+    return ActionResult::Success();
+  }
+};
+
+// A required value of each type with a widget, without a default: the request
+// shows the zero of the type, inside the hard limits.
+class UiUnsetAction final : public ActionBase {
+public:
+  UiUnsetAction() {
+    AddParameter({.name = TfToken("flag"),
+                  .text = "Flag",
+                  .type = TfType::Find<bool>(),
+                  .requirement = Requirement::Required});
+    AddParameter({.name = TfToken("least"),
+                  .text = "Least",
+                  .type = TfType::Find<int>(),
+                  .hard = {.min = 2},
+                  .requirement = Requirement::Required});
+    AddParameter({.name = TfToken("most"),
+                  .text = "Most",
+                  .type = TfType::Find<double>(),
+                  .hard = {.max = -1},
+                  .requirement = Requirement::Required});
+    AddParameter({.name = TfToken("point"),
+                  .text = "Point",
+                  .type = TfType::Find<GfVec3d>(),
+                  .requirement = Requirement::Required});
+  }
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+
+  ActionResult Execute(Context &ctx) override {
+    GetValidStage(ctx)->GetRootLayer()->SetComment(
+        TfStringify(Get<bool>(TfToken("flag"))) + " " +
+        std::to_string(Get<int>(TfToken("least"))) + " " +
+        TfStringify(Get<double>(TfToken("most"))) + " " +
+        TfStringify(Get<GfVec3d>(TfToken("point"))));
     return ActionResult::Success();
   }
 };
@@ -383,6 +422,13 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(DialogShown(ctx));
     IM_CHECK(RootLayerText() == before);
     ctx->ItemClick("//###Parameters/Cancel");
+
+    // "Run" gives the values as the panel shows them.
+    ctx->ItemClick("//Actions/ed::UiUnsetAction");
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK_STR_EQ(comment().c_str(), "false 2 -1 (0, 0, 0)");
+    ctx->WindowClose("//###Parameters");
+    UndoTo(before);
 
     // No dialog after a run that failed.
     CurrentContext().Get<DialogState>().Run(
@@ -991,6 +1037,8 @@ TF_REGISTRY_FUNCTION(TfType) {
         .SetFactory<ED_NS::ActionFactory<ED_NS::UiTestAction>>();
     TfType::Define<ED_NS::UiNoWidgetAction, TfType::Bases<ED_NS::ActionBase>>()
         .SetFactory<ED_NS::ActionFactory<ED_NS::UiNoWidgetAction>>();
+    TfType::Define<ED_NS::UiUnsetAction, TfType::Bases<ED_NS::ActionBase>>()
+        .SetFactory<ED_NS::ActionFactory<ED_NS::UiUnsetAction>>();
   }
 }
 

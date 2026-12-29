@@ -20,9 +20,14 @@ class ActionRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
 
-  // A new object for one run.
+  // A new object for one run, or null when `type` is not an action.
   [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
   CreateAction(const PXR_NS::TfType &type);
+
+  // CanExecute() of the action of `type`, without an object of it. False when
+  // `type` is not an action. It loads the plugin of the action.
+  [[nodiscard]] ED_BASE_API static bool CanExecute(Context &ctx,
+                                                   const PXR_NS::TfType &type);
 
   ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
   [[nodiscard]] ED_BASE_API static std::string
@@ -42,13 +47,25 @@ public:
   using ActionPtr = std::unique_ptr<ActionBase>;
 
   [[nodiscard]] virtual ActionPtr CreateNewAction() const = 0;
+  [[nodiscard]] virtual bool CanExecute(Context &ctx) const = 0;
 };
 
-template <std::derived_from<ActionBase> T>
-class ActionFactory final : public ActionFactoryBase {
+// What REGISTER_ACTION takes. CanExecute() says if the user can start the
+// action from a button, before any parameter is set. The UI calls it at each
+// frame: it must be fast, and not edit. It is static, so that no action is made
+// for it.
+template <typename T>
+concept Action = std::derived_from<T, ActionBase> && requires(Context &ctx) {
+  { T::CanExecute(ctx) } -> std::same_as<bool>;
+};
+
+template <Action T> class ActionFactory final : public ActionFactoryBase {
 public:
   [[nodiscard]] ActionPtr CreateNewAction() const override {
     return std::make_unique<T>();
+  }
+  [[nodiscard]] bool CanExecute(Context &ctx) const override {
+    return T::CanExecute(ctx);
   }
 };
 

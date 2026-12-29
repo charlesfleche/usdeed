@@ -7,6 +7,7 @@ add_library(${target}
 
   action/base.cpp
   action/base.h
+  action/parameter.cpp
   action/parameter.h
   action/registry.cpp
   action/registry.h
@@ -61,6 +62,7 @@ foreach (test
   testContext
   testContextManager
   testContextNotice
+  testParameter
   testPanelRegistry
   testSystemRegistry
   testSystemRegistryEmpty

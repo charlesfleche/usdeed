@@ -9,6 +9,7 @@
 
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
@@ -20,6 +21,7 @@
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/editTarget.h>
+#include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/sphere.h>
 #include <pxr/usd/usdGeom/tokens.h>
@@ -48,12 +50,13 @@ constexpr int DefaultNumber = 100;
 constexpr int LargeNumber = 1'000;
 constexpr int MaxNumber = 100'000;
 
-[[nodiscard]] Parameter RadiusParameter() {
+[[nodiscard]] ParameterDescription RadiusParameter() {
   return {.name = SphereTokens->radius,
           .text = "Radius",
           .value = VtValue(DefaultRadius),
           .soft = {.min = SmallRadius, .max = LargeRadius},
-          .hard = {.min = 0.0}};
+          .hard = {.min = 0.0},
+          .requirement = Requirement::Required};
 }
 
 [[nodiscard]] GfVec3d RandomPosition(std::mt19937 &rng) {
@@ -100,28 +103,27 @@ void DefineSphere(const SdfLayerHandle &layer, const SdfPath &path,
 
 class AddSphereAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {RadiusParameter(),
-            {.name = SphereTokens->position,
-             .text = "Position",
-             .value = VtValue(GfVec3d(0.0))}};
+  AddSphereAction() {
+    AddParameter(RadiusParameter());
+    // Random by default.
+    AddParameter({.name = SphereTokens->position,
+                  .text = "Position",
+                  .type = TfType::Find<GfVec3d>()});
   }
-  void Prepare(Context &ctx, Parameters &params) override;
-  ActionResult Execute(Context &ctx, const Parameters &params) override;
-  [[nodiscard]] std::optional<ActionResult>
-  Update(Context &ctx, const Parameters &params) const override;
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+  ActionResult Execute(Context &ctx) override;
+  [[nodiscard]] std::optional<ActionResult> Update(Context &ctx) const override;
 
 private:
   // The sphere that Execute() made.
   SdfPath _path;
 };
 
-void AddSphereAction::Prepare(Context & /*ctx*/, Parameters &params) {
-  std::mt19937 rng(std::random_device{}());
-  params.Set(SphereTokens->position, VtValue(RandomPosition(rng)));
-}
-
-ActionResult AddSphereAction::Execute(Context &ctx, const Parameters &params) {
+ActionResult AddSphereAction::Execute(Context &ctx) {
+  if (FindParameter(SphereTokens->position)->GetValue().IsEmpty()) {
+    std::mt19937 rng(std::random_device{}());
+    SetParameter(SphereTokens->position, VtValue(RandomPosition(rng)));
+  }
   const auto stage = GetValidStage(ctx);
   int index = 1;
   _path = FreeSpherePath(stage, index);
@@ -131,48 +133,50 @@ ActionResult AddSphereAction::Execute(Context &ctx, const Parameters &params) {
     return ActionResult::Failed("cannot define " + _path.GetString() +
                                 " at the edit target");
   }
-  sphere.CreateRadiusAttr(params.GetValue(SphereTokens->radius));
-  sphere.AddTranslateOp().Set(params.GetValue(SphereTokens->position));
+  sphere.CreateRadiusAttr(FindParameter(SphereTokens->radius)->GetValue());
+  sphere.AddTranslateOp().Set(
+      FindParameter(SphereTokens->position)->GetValue());
   return ActionResult::Success();
 }
 
 // The same sphere, with the two attributes set again.
-std::optional<ActionResult>
-AddSphereAction::Update(Context &ctx, const Parameters &params) const {
+std::optional<ActionResult> AddSphereAction::Update(Context &ctx) const {
   const UsdPrim prim = GetValidStage(ctx)->GetPrimAtPath(_path);
   const bool set = prim.GetAttribute(UsdGeomTokens->radius)
-                       .Set(params.GetValue(SphereTokens->radius)) &&
+                       .Set(FindParameter(SphereTokens->radius)->GetValue()) &&
                    prim.GetAttribute(UsdGeomXformOp::GetOpName(
                                          UsdGeomXformOp::TypeTranslate))
-                       .Set(params.GetValue(SphereTokens->position));
+                       .Set(FindParameter(SphereTokens->position)->GetValue());
   return set ? ActionResult::Success()
              : ActionResult::Failed("cannot change " + _path.GetString());
 }
 
 class AddManySpheresAction final : public ActionBase {
 public:
-  [[nodiscard]] std::vector<Parameter> GetParameters() const override {
-    return {RadiusParameter(),
-            {.name = SphereTokens->number,
-             .text = "Number",
-             .value = VtValue(DefaultNumber),
-             .soft = {.min = 1, .max = LargeNumber},
-             .hard = {.min = 0, .max = MaxNumber}},
-            {.name = SphereTokens->seed, .text = "Seed", .value = VtValue(0)}};
+  AddManySpheresAction() {
+    AddParameter(RadiusParameter());
+    AddParameter({.name = SphereTokens->number,
+                  .text = "Number",
+                  .value = VtValue(DefaultNumber),
+                  .soft = {.min = 1, .max = LargeNumber},
+                  .hard = {.min = 0, .max = MaxNumber},
+                  .requirement = Requirement::Required});
+    // Random by default.
+    AddParameter({.name = SphereTokens->seed,
+                  .text = "Seed",
+                  .type = TfType::Find<int>()});
   }
-  void Prepare(Context &ctx, Parameters &params) override;
-  ActionResult Execute(Context &ctx, const Parameters &params) override;
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+  ActionResult Execute(Context &ctx) override;
 };
 
-void AddManySpheresAction::Prepare(Context & /*ctx*/, Parameters &params) {
-  params.Set(SphereTokens->seed,
-             VtValue(static_cast<int>(std::random_device{}())));
-}
-
-ActionResult AddManySpheresAction::Execute(Context &ctx,
-                                           const Parameters &params) {
-  const int count = params.Get<int>(SphereTokens->number);
-  const double radius = params.Get<double>(SphereTokens->radius);
+ActionResult AddManySpheresAction::Execute(Context &ctx) {
+  if (FindParameter(SphereTokens->seed)->GetValue().IsEmpty()) {
+    SetParameter(SphereTokens->seed,
+                 VtValue(static_cast<int>(std::random_device{}())));
+  }
+  const int count = Get<int>(SphereTokens->number);
+  const double radius = Get<double>(SphereTokens->radius);
   const auto stage = GetValidStage(ctx);
   const UsdEditTarget &target = stage->GetEditTarget();
   // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
@@ -192,8 +196,8 @@ ActionResult AddManySpheresAction::Execute(Context &ctx,
     }
   }
 
-  std::mt19937 rng(static_cast<std::mt19937::result_type>(
-      params.Get<int>(SphereTokens->seed)));
+  std::mt19937 rng(
+      static_cast<std::mt19937::result_type>(Get<int>(SphereTokens->seed)));
   const SdfChangeBlock block;
   for (const SdfPath &path : paths) {
     DefineSphere(target.GetLayer(), path, radius, RandomPosition(rng));

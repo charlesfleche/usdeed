@@ -4,6 +4,10 @@
 #include "usdeed/base/api.h"
 #include "usdeed/ed.h"
 
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/pxr.h>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -50,26 +54,40 @@ private:
 
 // What the user starts. It edits the stage with normal USD and Sdf calls, and
 // has no code for undo: the editor records the edits. Each run has its own
-// action object, which can keep in its members what Execute() made, for
-// Update().
+// action object, which holds its parameters, and can keep in its members what
+// Execute() made, for Update().
+//
+// A concrete action also has `static bool CanExecute(Context &)`: see the
+// concept Action of registry.h.
 class ED_BASE_API ActionBase {
 public:
   ActionBase() = default;
   virtual ~ActionBase() = default;
 
-  // None by default.
-  [[nodiscard]] virtual std::vector<Parameter> GetParameters() const;
+  // The action adds them in its constructor.
+  [[nodiscard]] const std::vector<Parameter> &GetParameters() const {
+    return _parameters;
+  }
+  // Null when there is none.
+  [[nodiscard]] const Parameter *
+  FindParameter(const PXR_NS::TfToken &name) const;
+  // The value of a parameter that is there and set. `T` is its type.
+  template <typename T>
+  [[nodiscard]] const T &Get(const PXR_NS::TfToken &name) const {
+    return FindParameter(name)->GetValue().Get<T>();
+  }
 
-  // Sets the first values, once, before the first Execute(), over the defaults.
-  // The values of the caller are set over these. A random draw goes here: each
-  // later Execute() then gives the same result. It must not edit. Its values
-  // are checked as the ones of the caller. For a required value that the caller
-  // does not give, it can run one more time, to see if it sets it.
-  virtual void Prepare(Context &ctx, Parameters &params);
+  // Why SetParameter() would refuse this, or nothing.
+  [[nodiscard]] std::string WhyNotSet(const PXR_NS::TfToken &name,
+                                      const PXR_NS::VtValue &value) const;
+  // False, with an error, for a wrong name, or a value that Parameter::Set()
+  // refuses: nothing changes.
+  bool SetParameter(const PXR_NS::TfToken &name, const PXR_NS::VtValue &value);
 
-  // False when the action has nothing to do now: the UI then disables it. True
-  // by default. The UI calls it at each frame: it must be fast, and not edit.
-  [[nodiscard]] virtual bool CanExecute(Context &ctx) const;
+  // True when the caller must give the value of `parameter` before Execute():
+  // by default, when it is required and not set. The UI then asks the user.
+  [[nodiscard]] virtual bool NeedsValue(Context &ctx,
+                                        const Parameter &parameter) const;
 
   // What the UI asks before it runs the action, or nothing, which is the
   // default. The action does not draw, and a script can run it without the
@@ -80,18 +98,27 @@ public:
   // after it, and Update() is refused. True by default.
   [[nodiscard]] virtual bool CanUpdate() const;
 
-  virtual ActionResult Execute(Context &ctx, const Parameters &params) = 0;
+  // It reads its parameters. It sets the ones that are empty, for example with
+  // a random draw: a later Execute() of the object then gives the same result.
+  virtual ActionResult Execute(Context &ctx) = 0;
 
-  // Applies new values in place, to what the last Execute() or Update() made.
-  // It must give the same result as a roll back and a new Execute() with the
-  // same values: test this. Without a result, the editor does that instead,
-  // with a new action object, and drops what Update() edited. It is const, so
-  // that only Execute() sets members: a failed update cannot leave a wrong one.
-  [[nodiscard]] virtual std::optional<ActionResult>
-  Update(Context &ctx, const Parameters &params) const;
+  // Applies the new values of the parameters in place, to what the last
+  // Execute() or Update() made. It must give the same result as a roll back and
+  // a new Execute() with the same values: test this. Without a result, the
+  // editor does that instead, with a new action object, and drops what Update()
+  // edited. It is const, so that only Execute() sets members: a failed update
+  // cannot leave a wrong one.
+  [[nodiscard]] virtual std::optional<ActionResult> Update(Context &ctx) const;
+
+protected:
+  void AddParameter(ParameterDescription description) {
+    _parameters.emplace_back(std::move(description));
+  }
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionBase);
+
+  std::vector<Parameter> _parameters;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

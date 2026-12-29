@@ -14,12 +14,11 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
-// ActionBase::CanExecute() of an action of `type`, for the UI. It does not load
-// a plugin: true when the one of the action is not loaded yet.
+// ActionRegistry::CanExecute() for the UI, which asks at each frame. It does
+// not load a plugin: true when the one of the action is not loaded yet.
 [[nodiscard]] bool CanExecute(Context &ctx, const PXR_NS::TfType &type);
 
 // Runs the actions of a context, and holds its history. Only this class pushes,
@@ -33,24 +32,21 @@ public:
   // outside an action, they also report it, as one error. In an action, they do
   // not: the outer one gets the result and decides.
 
-  // Runs a new action of `type`. Its edits are one entry of the undo stack, or
-  // none when nothing changed, or when an edit was not recorded.
-  //
-  // `values` are some of the parameters of the action: it gets the others from
-  // their defaults and from Prepare(). A wrong name, type, or value outside of
-  // the hard limits, also from Prepare(), or a required value that is missing,
-  // is Failed, and nothing changes. With a wrong value of
-  // `values`, the last run goes on too: Update() can still change it.
+  // Runs `action` once. Make it with ActionRegistry::CreateAction(), and set
+  // some of its parameters: Execute() sets the others that are empty. Its edits
+  // are one entry of the undo stack, or none when nothing changed, or when an
+  // edit was not recorded. A null action, or a parameter for which
+  // ActionBase::NeedsValue() is true, is Failed, and nothing changes.
   //
   // In another action, the edits are a part of the run of the outer one, which
   // gets the result and decides: after a Failed or Cancelled inner action, its
   // edits stay unless the outer one does not return Success either.
-  ActionResult Run(const PXR_NS::TfType &type,
-                   const ParameterValues &values = {});
+  ActionResult Run(std::unique_ptr<ActionBase> action);
 
-  // Changes some values of the last run, and keeps its one entry of the undo
-  // stack. The action does it in place, or the run is rolled back and executed
-  // again. The values are checked as in Run().
+  // Changes some parameters of the last run, and keeps its one entry of the
+  // undo stack. The action does it in place, or the run is rolled back and
+  // executed again. A wrong name or value, also an empty one, is Failed, and
+  // nothing changes.
   //
   // The last run ends when an other one starts, and on Undo() and Redo(). Then,
   // and in an action, the result is Failed, and nothing changes. It is also the
@@ -81,19 +77,13 @@ public:
     std::uint64_t number;
     PXR_NS::TfType type;
     std::string label;
-    std::vector<Parameter> parameters;
-    Parameters values;
+    // It holds the parameters.
+    std::unique_ptr<ActionBase> action;
   };
   // Null when there is no run to update.
   [[nodiscard]] const RunInfo *GetLastRun() const;
   // Ends the last run: Update() is then refused. Nothing in an action.
   void EndRun();
-
-  // The required parameters that neither Prepare() nor `values` give a value:
-  // Run() would fail.
-  [[nodiscard]] std::vector<Parameter>
-  GetMissingParameters(const PXR_NS::TfType &type,
-                       const ParameterValues &values);
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionState);

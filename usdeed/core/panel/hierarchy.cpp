@@ -6,6 +6,8 @@
 #include "usdeed/core/panel/select.h"
 
 #include "usdeed/ed.h"
+#include <usdeed/base/action/base.h>
+#include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
@@ -20,6 +22,8 @@
 #include <pxr/usd/usd/primRange.h> // IWYU pragma: keep
 
 #include <imgui.h>
+
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -80,10 +84,13 @@ void HierarchyPanel::Draw(Context &ctx) {
   // this is the prim of the row, selected or not.
   if (!toggled.IsEmpty()) {
     // Run() reports a failure itself.
-    static_cast<void>(ctx.Get<ActionState>().Run(
-        TfType::FindByName("ed::ActivateAction"),
-        {{ActivateTokens->paths, VtValue(SdfPathVector{toggled})},
-         {ActivateTokens->operation, VtValue(ActivateOperation::Toggle)}}));
+    auto activate =
+        ActionRegistry::CreateAction(TfType::FindByName("ed::ActivateAction"));
+    activate->SetParameter(ActivateTokens->paths,
+                           VtValue(SdfPathVector{toggled}));
+    activate->SetParameter(ActivateTokens->operation,
+                           VtValue(ActivateOperation::Toggle));
+    static_cast<void>(ctx.Get<ActionState>().Run(std::move(activate)));
   }
 
   ImGui::End();
