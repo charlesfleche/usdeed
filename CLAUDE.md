@@ -130,7 +130,9 @@ The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines giv
 
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
 
-clang-tidy is slow. It checks only the files that the change affects: a changed `.cpp` or header, and each `.cpp` and header that includes a changed header. The change starts at the commit in `build/last-passed-commit` if it is an ancestor of `HEAD`, else at the merge base with `origin/main`. A change of `.clang-tidy`, `tools/check.sh`, a `CMakeLists.txt`, or `CMakePresets.json` affects all the files. A new OpenUSD install or a new clang-tidy does not: after such an upgrade, run the command below. The selection needs `clang-scan-deps`, from the `clang-tools` package.
+clang-tidy is slow. `tools/check.sh` skips a file that passed before with the same inputs: its content, the content of all the files that it includes (also those of OpenUSD, ImGui, and the system), its compile commands, `.clang-tidy`, `tools/check.sh`, and clang-tidy itself. So the first run after a new clang-tidy, a new OpenUSD install, or a change of `.clang-tidy` or `tools/check.sh` checks all the files. A file with a finding is checked at each run until it passes.
+
+The passes are in `tidy-cache` in the git folder (`git rev-parse --git-common-dir`), which all the worktrees of a clone share. Delete this folder to check all the files again. The inputs of a file come from `clang-scan-deps`, from the `clang-tools` package. A `.cpp` that is not in the CMake build has no known inputs, so it is checked at each run.
 
 To run clang-tidy by hand on all the files, configure the `clang` preset, then run:
 

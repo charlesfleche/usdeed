@@ -104,18 +104,6 @@ check_format() {
     xargs -0 -r clang-format --dry-run --Werror
 }
 
-# The commit that the change starts from: the last one that passed all the
-# checks in this build folder, else the merge base with origin/main.
-change_base() {
-  local last
-  last=$(cat "$last_passed" 2>/dev/null)
-  if [[ -n $last ]] && git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
-    echo "$last"
-  else
-    git merge-base origin/main HEAD
-  fi
-}
-
 # A compilation database for the headers given in $1, one on each line: CMake
 # has none. Each one gets the command of a .cpp of usdeed/core, which has the
 # include folders of all the libraries.
@@ -125,61 +113,84 @@ header_commands() {
     build/clang/compile_commands.json | head -n 1)
   [[ -n $command ]] || return 1
   while read -r header; do
-    printf '%s{"directory": "%s", "file": "%s",\n "command": "%s -x c++ -o %s.o -c %s"}' \
-      "$sep" "$PWD" "$PWD/$header" "$command" "$header" "$PWD/$header"
+    printf '%s{\n"directory": "%s",\n"command": "%s -x c++ -o %s.o -c %s",\n"file": "%s"\n}\n' \
+      "$sep" "$PWD" "$command" "$header" "$PWD/$header" "$PWD/$header"
     sep=,
   done <<<"$1"
   echo ']'
 }
 
-# The files that the change affects: the changed ones, and those that include a
-# changed header, directly or not. All of them if there is no base, or if the
-# change is about how the files are checked or compiled. A .cpp that is not in
-# the CMake build is affected only when it changes itself.
-affected_files() {
-  local base changed all scan deps headers file
-  # quotePath: else git quotes a name that is not ASCII, and it is skipped.
-  local git=(git -c core.quotePath=false)
-  all=$("${git[@]}" ls-files --cached --others --exclude-standard -- "${sources[@]}") ||
+# Write what the keys of tidy_key are made of in $logs, for the files of $1:
+# `common` for all the files, `commands` and `deps` with the compile command and
+# the included files of each one.
+tidy_inputs() {
+  local tidy db
+  tidy=$(readlink -f "$(command -v clang-tidy)") || return 1
+  # This script has the options of clang-tidy, so it is an input too.
+  { sha256sum .clang-tidy tools/check.sh "$tidy" && "$tidy" --version; } \
+    >"$logs/common" || return 1
+  header_commands "$(grep '\.h$' <<<"$1")" >"$logs/headers.json" || return 1
+  local databases=(build/clang/compile_commands.json "$logs/headers.json")
+  # One line for each command: the file, then the folder and the command.
+  awk '/^ *"directory":/ { directory = $0 } /^ *"command":/ { command = $0 }
+    /^ *"file":/ { gsub(/^ *"file": "|",?$/, "")
+      print $0 "\t" directory command }' "${databases[@]}" >"$logs/commands" ||
     return 1
-  if base=$(change_base); then
-    changed=$("${git[@]}" diff --name-only --no-renames "$base" &&
-      "${git[@]}" ls-files --others --exclude-standard) || return 1
-  fi
-  if [[ -z $base ]] ||
-    grep -qxE '\.clang-tidy|tools/check\.sh|CMakePresets\.json|(.*/)?CMakeLists\.txt' <<<"$changed"; then
-    changed=$all
-  fi
+  # One line for each command: the object, the file, all the files that it
+  # includes. The clang-scan-deps of the same LLVM install as clang-tidy.
+  for db in "${databases[@]}"; do
+    "$(dirname "$tidy")/clang-scan-deps" -compilation-database "$db" || exit 1
+  done | sed -e ':a;/\\$/{N;s/\\\n//;ba}' >"$logs/deps"
+}
 
-  # The clang-scan-deps of the same LLVM install as clang-tidy.
-  scan=$(dirname "$(readlink -f "$(command -v clang-tidy)")")/clang-scan-deps
-  header_commands "$(grep '\.h$' <<<"$all")" >"$logs/headers.json" || return 1
-  # One line for each .cpp of the build, and for each header: the object, the
-  # file, all its headers.
-  deps=$(for db in build/clang/compile_commands.json "$logs/headers.json"; do
-    "$scan" -compilation-database "$db" || exit 1
-  done | sed -e ':a;/\\$/{N;s/\\\n//;ba}') || return 1
-  headers=$(grep '\.h$' <<<"$changed" | sed "s|^|$PWD/|")
-  [[ -z $headers ]] ||
-    changed+=$'\n'$(grep -F "$headers" <<<"$deps" | awk '{print $2}' | sed "s|^$PWD/||")
+# The hash of all that clang-tidy reads to check the file $1: the same hash
+# means the same result. The path of the worktree is not part of it, so all the
+# worktrees get the same one. Fail if an input is unknown.
+tidy_key() {
+  local commands deps sums
+  commands=$(awk -F'\t' -v file="$PWD/$1" '$1 == file' "$logs/commands")
+  mapfile -t deps < <(awk -v file="$PWD/$1" \
+    '$2 == file { for (i = 2; i <= NF; i++) print $i }' "$logs/deps")
+  [[ -n $commands ]] && ((${#deps[@]})) || return 1
+  sums=$(sha256sum -- "${deps[@]}") || return 1
+  printf '%s\n' "$1" "$(<"$logs/common")" "$commands" "$sums" |
+    sed "s|$PWD|@|g" | sha256sum | cut -d ' ' -f 1
+}
 
-  while read -r file; do
-    if [[ -f $file ]] && grep -qxF -- "$file" <<<"$changed"; then
-      echo "$file"
-    fi
-  done <<<"$all"
+# Run clang-tidy on the file $1, unless it passed before with the same inputs.
+tidy_file() {
+  local key status=0
+  key=$(tidy_key "$1") && [[ -e $cache/passed/$key ]] && return 0
+  echo "$1"
+  # --config-file: see .clang-tidy.
+  clang-tidy -p build/clang --config-file=.clang-tidy --quiet "$1" || status=$?
+  # The key again: a file that changed during the run did not pass.
+  if ((status == 0)) && [[ -n $key && $key == "$(tidy_key "$1")" ]]; then
+    : >"$cache/passed/$key"
+  fi
+  return "$status"
 }
 
 # clang-tidy runs on each header too: misc-include-cleaner checks only the
 # includes of the file that it runs on.
 check_tidy() {
-  local files
-  files=$(affected_files) || return 1
+  local all files file
+  # quotePath: else git quotes a name that is not ASCII, and it is skipped.
+  all=$(git -c core.quotePath=false ls-files --cached --others \
+    --exclude-standard -- "${sources[@]}") || return 1
+  # Without the deleted files.
+  files=$(while read -r file; do
+    [[ ! -f $file ]] || echo "$file"
+  done <<<"$all")
   [[ -n $files ]] || return 0
-  echo "$files"
-  # --config-file: see .clang-tidy.
-  xargs -d '\n' -n 1 -P "$(nproc)" \
-    clang-tidy -p build/clang --config-file=.clang-tidy --quiet <<<"$files"
+  # In the git folder: all the worktrees of the clone share it.
+  # shortcut: nothing removes the old entries, which are empty files. Delete
+  # the folder if it gets large.
+  cache=$(git rev-parse --git-common-dir)/tidy-cache || return 1
+  mkdir -p "$cache/passed" && tidy_inputs "$files" || return 1
+  export logs cache
+  export -f tidy_key tidy_file
+  xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'tidy_file "$1"' tidy_file <<<"$files"
 }
 
 # No unusedFunction: the users of base are not checked. cppcheck does not read
@@ -216,8 +227,6 @@ flock 9 || exit 1
 
 stamp=build/checked-commit
 rm -f "$stamp"
-# Stays after a failed run: only change_base reads it, never the hook.
-last_passed=build/last-passed-commit
 commit=$(clean_head)
 
 logs=$(mktemp -d) || exit 1
@@ -255,7 +264,6 @@ fi
 
 if [[ -n $commit && $commit == "$(clean_head)" ]]; then
   echo "$commit" >"$stamp"
-  echo "$commit" >"$last_passed"
   echo "check.sh: all checks passed for $commit"
 else
   echo "check.sh: all checks passed. Changes are not committed, so no commit is recorded."
