@@ -412,6 +412,9 @@ def main():
     # The PATH of a systemd user service does not have claude.
     os.environ["PATH"] += os.pathsep + os.path.expanduser("~/.local/bin")
     os.environ["USDEED_BACKGROUND"] = "1"
+    # "claude -p" stops the agents 10 minutes after the last turn. 0 waits for them,
+    # and SESSION_TIMEOUT still stops a session that hangs.
+    os.environ["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"
     os.environ["GIT_TERMINAL_PROMPT"] = "0"
     os.environ.pop("USDEED_HOOK_SECRET", None)
 
