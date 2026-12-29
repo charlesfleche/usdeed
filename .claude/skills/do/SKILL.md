@@ -23,7 +23,7 @@ For an implementation, you are the orchestrator. You start the agents below with
 - In a worktree, run git with `git -C <worktree> ...`. Give absolute paths to files and to `cmake`.
 - Push only in step 8, after the reviews and the reorganization of the commits. The only exceptions are "Failed checks" and "A Task with its own pull request". Never force a push. The history that is on GitHub never changes (see "Commits").
 - Never edit the session clone or the main clone. All changes go in the worktree.
-- The long checks run at one time only: the `pre-push` hook runs them at the push, and refuses the push when one fails (see "Failed checks"). No agent runs `tools/check.sh`, clang-tidy, cppcheck, the coverage, valgrind, or the fuzzer before that. Never use `git push --no-verify`, except as "Failed checks" says.
+- The long checks run at one time only: the `pre-push` hook runs them at the push, and refuses the push when one fails (see "Failed checks"). No agent runs `tools/check.sh`, clang-tidy, cppcheck, the coverage, valgrind, or the fuzzer before that. The one exception: the implementer runs clang-tidy and cppcheck with `<worktree>/tools/check.sh static`, when steps 5 and 6 say so. Never use `git push --no-verify`, except as "Failed checks" says.
 - Each agent starts without your context. Give it the issue number, the branch name, the worktree path, the rules of this section, the facts it needs from the earlier steps, and the text of the issue and of all the conversation that you read. Tell it not to read issues, pull requests, or comments on GitHub, except with a command that this file gives for it.
 - Use the same implementer and the same reviewers for all the work of a session. Continue them with SendMessage. Do not start new ones.
 - The repository is `charlesfleche/usdeed`. The user is `charlesfleche`. Worktrees are in `/home/charles/src/usdeed-worktrees/<branch>`.
@@ -185,7 +185,7 @@ Start the implementer. Tell it these rules:
 - Commit as often as you want, with `git -C <worktree> add` and `git -C <worktree> commit`. Never push. Step 7 writes the commits again, so they do not have to follow "Commits" yet. Still give the agent the text of that section: each message has the `Issue` line, and the reasons in the messages are the only memory of this work for the later sessions.
 - When the issue is done, its last commit has the `Done: #<number>` line. If the issue needs no change, make this commit with `--allow-empty`, and say why in its message.
 - Address each answer and each review comment of the user that you receive.
-- Do not run `<worktree>/tools/check.sh`, or one of its checks: the hook of the push does this (see "Rules"). Run only the tests of what you change, for example `ctest --test-dir <worktree>/build -R <name>`. Before each report, commit all changes.
+- Do not run `<worktree>/tools/check.sh`, or one of its checks: the hook of the push does this (see "Rules"). Run `<worktree>/tools/check.sh static` only when the orchestrator asks for it. Else, run only the tests of what you change, for example `ctest --test-dir <worktree>/build -R <name>`. Before each report, commit all changes.
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
@@ -219,7 +219,9 @@ git -C <worktree> diff --name-only <floor> HEAD -- '*.h' '*.cpp'
 
 If this command prints nothing, do not start the reviewers, and go to step 7. The body of the pull request says that no review was done.
 
-Else, start the code reviewer. Start the security reviewer at the same time, but only if the change has a risk: it adds or changes code that
+Else, first tell the implementer to run `<worktree>/tools/check.sh static`, to fix each finding (see "Checks" in `CLAUDE.md`), and to commit. It can take longer than the time limit of one command, so it runs in the background. The reviewers then see the final code. If this session has no implementer yet, start one (see step 3).
+
+Then start the code reviewer. Start the security reviewer at the same time, but only if the change has a risk: it adds or changes code that
 
 - reads data from outside the process: a file, a path, the environment, the network, or the text of a user,
 - starts a process, or loads a library or a plugin,
@@ -254,6 +256,7 @@ The implementer and the reviewers work until they agree. If this session has no 
 2. Send all the open findings in scope to the implementer with SendMessage. The implementer challenges them: a reviewer can be wrong. It fixes each finding that it agrees with, in additional commits. For each other finding, it explains why it does not agree.
 3. Send the implementer's answer to the reviewer of each finding with SendMessage. The reviewer marks each finding as resolved, or explains why it is still open.
 4. If findings in scope are still open, do step 2 again.
+5. When no finding in scope is open, and the fixes of the reviews changed a C++ file, tell the implementer to run `<worktree>/tools/check.sh static` again, as in step 5, before step 7.
 
 The implementer and the reviewers do not agree on a finding if it is still open after three rounds. Make each such finding a question. The question gives the two positions in short form. Go to "Questions".
 
