@@ -149,9 +149,9 @@ In the order of implementation.
 | 11 | #231 Add the Activate action | Also in each row of the hierarchy | 9 |
 | 12 | #232 Add the New Stage action | With its confirmation | 4 |
 | 13 | #233 Add the Save Stage action | With its path | 8 |
-| 14 | Give a reason with the result of an action | `ActionResult` is a struct, with a status and a message | 13 |
-| 15 | Keep the parameters in the action | The `Parameter` class and its checks, the enums in `TfType`, `Run` takes an action, and `CanExecute` is static. No `Prepare` | 14 |
-| 16 | Hold the active action in `ActionState` | `Adjustable` and `NeedsInput`, `Execute` again in place, and the panel. No `Update`, `CanUpdate`, `GetQuestion`, `DialogState`, or `DialogMode` | 15 |
+| 14 | #242 Give a reason with the result of an action | `ActionResult` is a struct, with a status and a message | 13 |
+| 15 | #243 Keep the parameters in the action | The `Parameter` class and its checks, the enums in `TfType`, `Run` takes an action, and `CanExecute` is static. No `Prepare` | 14 |
+| 16 | #244 Hold the active action in `ActionState` | `Adjustable` and `NeedsInput`, `Execute` again in place, and the panel. No `Update`, `CanUpdate`, `GetQuestion`, `DialogState`, or `DialogMode` | 15 |
 
 ## Facts
 
