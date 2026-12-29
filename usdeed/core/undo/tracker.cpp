@@ -138,6 +138,10 @@ LayerTracker::Record LayerTracker::Stop() {
   return record;
 }
 
+bool LayerTracker::TakeOutsideEdit() {
+  return std::exchange(_outsideEdit, false);
+}
+
 bool LayerTracker::IsUntouched() const {
   return !_missed && std::ranges::none_of(_recorders, [](const auto &item) {
     return item.second->IsRecording() && item.second->WasEdited();
@@ -156,6 +160,7 @@ void LayerTracker::OnObjectsChanged(const UsdNotice::ObjectsChanged &notice) {
 // listeners before this notice, so nothing here clears it.
 void LayerTracker::OnLayersDidChange(const SdfNotice::LayersDidChange &notice) {
   if (!_recording) {
+    _outsideEdit = true;
     return;
   }
   for (const auto &[layer, changes] : notice.GetChangeListVec()) {

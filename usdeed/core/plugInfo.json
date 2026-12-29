@@ -88,10 +88,6 @@
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "ActionState"
                     },
-                    "ed::DialogState": {
-                        "bases": ["ed::ContextStateBase"],
-                        "displayName": "DialogState"
-                    },
                     "ed::SelectionState": {
                       "bases": ["ed::ContextStateBase"],
                       "displayName": "SelectionState"

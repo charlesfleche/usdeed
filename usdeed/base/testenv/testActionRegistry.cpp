@@ -1,5 +1,4 @@
 #include "usdeed/base/action/base.h"
-#include "usdeed/base/action/parameter.h"
 #include "usdeed/base/action/registry.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/ed.h"
@@ -8,7 +7,6 @@
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
-#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 
 #include <cstdint>
@@ -101,17 +99,7 @@ int main() {
   }
   TF_AXIOM(mark.IsClean());
 
-  TF_AXIOM(!action->NeedsValue(
-      ctx, ED_NS::Parameter({.name = name,
-                             .value = VtValue(1),
-                             .requirement = ED_NS::Requirement::Required})));
-  TF_AXIOM(action->NeedsValue(
-      ctx, ED_NS::Parameter({.name = name,
-                             .type = TfType::Find<int>(),
-                             .requirement = ED_NS::Requirement::Required})));
-  TF_AXIOM(action->GetQuestion(ctx).empty() && action->CanUpdate());
   TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Done);
-  TF_AXIOM(!action->Update(ctx));
   TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;
 }

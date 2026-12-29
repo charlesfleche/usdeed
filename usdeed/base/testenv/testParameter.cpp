@@ -106,10 +106,6 @@ void TestByName() {
   TF_AXIOM(action.Get<double>(size) == 1.0);
   TF_AXIOM(action.SetParameter(size, VtValue(2.0)));
   TF_AXIOM(action.Get<double>(size) == 2.0);
-  TF_AXIOM(action.WhyNotSet(size, VtValue(3.0)).empty());
-  TF_AXIOM(action.WhyNotSet(size, VtValue(-1.0)) == "size is out of range");
-  TF_AXIOM(action.WhyNotSet(unknown, VtValue(1.0)) ==
-           "there is no parameter unknown");
   CheckRefused([&] { return action.SetParameter(unknown, VtValue(1.0)); },
                "there is no parameter unknown");
   CheckRefused([&] { return action.SetParameter(size, VtValue(-1.0)); },

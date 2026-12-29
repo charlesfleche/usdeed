@@ -10,8 +10,8 @@
 #include <pxr/pxr.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
-#include <string>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -22,16 +22,11 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
+ActionBase::~ActionBase() = default;
+
 const Parameter *ActionBase::FindParameter(const TfToken &name) const {
   const auto found = std::ranges::find(_parameters, name, &Parameter::GetName);
   return found == _parameters.end() ? nullptr : &*found;
-}
-
-std::string ActionBase::WhyNotSet(const TfToken &name,
-                                  const VtValue &value) const {
-  const Parameter *parameter = FindParameter(name);
-  return parameter == nullptr ? "there is no parameter " + name.GetString()
-                              : parameter->WhyNot(value);
 }
 
 bool ActionBase::SetParameter(const TfToken &name, const VtValue &value) {
@@ -43,17 +38,14 @@ bool ActionBase::SetParameter(const TfToken &name, const VtValue &value) {
   return found->Set(value);
 }
 
-bool ActionBase::NeedsValue(Context & /*ctx*/,
-                            const Parameter &parameter) const {
-  return parameter.GetRequirement() == Requirement::Required &&
-         parameter.GetValue().IsEmpty();
-}
-
-std::string ActionBase::GetQuestion(Context & /*ctx*/) const { return {}; }
-
-bool ActionBase::CanUpdate() const { return true; }
-
-std::optional<ActionResult> ActionBase::Update(Context & /*ctx*/) const {
+std::optional<ActionResult>
+ActionBase::NeedsInputFor(std::initializer_list<TfToken> names) const {
+  for (const TfToken &name : names) {
+    if (FindParameter(name)->GetValue().IsEmpty()) {
+      return ActionResult::NeedsInput("there is no value for " +
+                                      name.GetString());
+    }
+  }
   return std::nullopt;
 }
 

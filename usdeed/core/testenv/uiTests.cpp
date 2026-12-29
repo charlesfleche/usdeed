@@ -30,7 +30,6 @@
 #include <pxr/usd/usdGeom/xform.h>
 
 #include "usdeed/core/context/action.h"
-#include "usdeed/core/context/dialog.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_internal.h>
@@ -48,7 +47,6 @@
 #include <pxr/base/vt/value.h>
 #include <pxr/usd/usdGeom/sphere.h>
 #include <usdeed/base/action/base.h>
-#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/command/stack.h>
 
@@ -65,16 +63,15 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-// What no action of the app has: a required value, and one parameter of each
-// type. Only the UI tests declare its type. It writes its values in the comment
-// of the root layer, and fails when "Fail" is checked.
+// What no action of the app has: an adjustable action that needs a value, with
+// one parameter of each type. Only the UI tests declare its type. It writes its
+// values in the comment of the root layer, and fails when "Fail" is checked.
 class UiTestAction final : public ActionBase {
 public:
   UiTestAction() {
     AddParameter({.name = TfToken("name"),
                   .text = "Name",
-                  .type = TfType::Find<std::string>(),
-                  .requirement = Requirement::Required});
+                  .type = TfType::Find<std::string>()});
     AddParameter(
         {.name = TfToken("fail"), .text = "Fail", .value = VtValue(false)});
     AddParameter(
@@ -92,59 +89,64 @@ public:
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
+    if (auto needs = NeedsInputFor({TfToken("name")})) {
+      return *needs;
+    }
     GetValidStage(ctx)->GetRootLayer()->SetComment(
         Get<std::string>(TfToken("name")) + " " +
         std::to_string(Get<int>(TfToken("count"))) + " " +
         TfStringify(Get<GfVec3d>(TfToken("offset"))));
     return Get<bool>(TfToken("fail")) ? ActionResult::Failed("the test fails")
-                                      : ActionResult::Done();
+                                      : ActionResult::Adjustable();
   }
 };
 
-// A required value of a type without a widget.
+// A value of a type without a widget, that the action needs.
 class UiNoWidgetAction final : public ActionBase {
 public:
   UiNoWidgetAction() {
     AddParameter({.name = TfToken("other"),
                   .text = "Other",
-                  .type = TfType::Find<float>(),
-                  .requirement = Requirement::Required});
+                  .type = TfType::Find<float>()});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
+    if (auto needs = NeedsInputFor({TfToken("other")})) {
+      return *needs;
+    }
     GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
     return ActionResult::Done();
   }
 };
 
-// A required value of each type with a widget, without a default: the request
-// shows the zero of the type, inside the hard limits.
+// A value of each type with a widget, without a default: the panel shows the
+// zero of the type, inside the hard limits.
 class UiUnsetAction final : public ActionBase {
 public:
   UiUnsetAction() {
     AddParameter({.name = TfToken("flag"),
                   .text = "Flag",
-                  .type = TfType::Find<bool>(),
-                  .requirement = Requirement::Required});
+                  .type = TfType::Find<bool>()});
     AddParameter({.name = TfToken("least"),
                   .text = "Least",
                   .type = TfType::Find<int>(),
-                  .hard = {.min = 2},
-                  .requirement = Requirement::Required});
+                  .hard = {.min = 2}});
     AddParameter({.name = TfToken("most"),
                   .text = "Most",
                   .type = TfType::Find<double>(),
-                  .hard = {.max = -1},
-                  .requirement = Requirement::Required});
+                  .hard = {.max = -1}});
     AddParameter({.name = TfToken("point"),
                   .text = "Point",
-                  .type = TfType::Find<GfVec3d>(),
-                  .requirement = Requirement::Required});
+                  .type = TfType::Find<GfVec3d>()});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
+    if (auto needs = NeedsInputFor({TfToken("flag"), TfToken("least"),
+                                    TfToken("most"), TfToken("point")})) {
+      return *needs;
+    }
     GetValidStage(ctx)->GetRootLayer()->SetComment(
         TfStringify(Get<bool>(TfToken("flag"))) + " " +
         std::to_string(Get<int>(TfToken("least"))) + " " +
@@ -286,11 +288,9 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     ctx->ItemClick("//Actions/Redo");
     IM_CHECK(!IsDisabled(ctx, "//Actions/Undo"));
 
-    // Without its button, an action that cannot run does nothing, and the run
-    // of the dialog goes on.
+    // A disabled button does nothing: the active action stays.
     ctx->ItemClick("//Actions/Add Sphere");
-    CurrentContext().Get<DialogState>().Run(
-        TfType::FindByName("ed::RedoAction"));
+    ctx->ItemClick("//Actions/Redo");
     IM_CHECK(DialogShown(ctx));
     ctx->ItemClick("//Actions/Undo");
   };
@@ -325,7 +325,7 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(ctx->ItemExists(radius));
     ctx->WindowClose("//###Parameters");
     IM_CHECK(!DialogShown(ctx));
-    IM_CHECK(Actions().GetLastRun() == nullptr);
+    IM_CHECK(Actions().GetActive() == nullptr);
 
     // Undo removes all, and Redo restores the last version, without the
     // dialog.
@@ -350,6 +350,15 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(Actions().Undo() == ActionStatus::Done);
     IM_CHECK(!DialogShown(ctx));
 
+    // An edit from outside of what it edited.
+    ctx->ItemClick("//Actions/Add Sphere");
+    IM_CHECK(DialogShown(ctx));
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath outside("/UiOutside");
+    IM_CHECK(static_cast<bool>(stage->DefinePrim(outside)));
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(stage->RemovePrim(outside));
+
     UndoTo(before);
     IM_CHECK(RootLayerText() == before);
   };
@@ -361,9 +370,9 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     const int twos = Spheres(2.0);
     ctx->ItemClick("//Demo/Create Sphere");
     IM_CHECK(DialogShown(ctx));
-    // An other action: the dialog closes, and this one opens none.
+    // An other action: its panel, with its values.
     ctx->ItemClick("//Demo/Create Sphere (2m)");
-    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK(DialogShown(ctx));
     IM_CHECK_EQ(Spheres(2.0), twos + 1);
     ctx->ItemClick("//Demo/Undo");
     IM_CHECK_EQ(Spheres(2.0), twos);
@@ -373,7 +382,7 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK(RootLayerText() == before);
   };
 
-  test = IM_REGISTER_TEST(engine, "dialog", "asks_for_required_values");
+  test = IM_REGISTER_TEST(engine, "dialog", "runs_after_input");
   test->TestFunc = [](ImGuiTestContext *ctx) {
     SkipViewport(ctx);
     const auto before = RootLayerText();
@@ -382,21 +391,27 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     };
     const char *action = "//Actions/ed::UiTestAction";
 
-    // Nothing runs before the values, and only the missing ones are asked.
+    // Nothing is edited before the input, and the message says what it needs.
     ctx->ItemClick(action);
     IM_CHECK(ctx->ItemExists("//###Parameters/Name"));
-    IM_CHECK(!ctx->ItemExists("//###Parameters/Count"));
+    IM_CHECK(ctx->ItemExists("//###Parameters/Count"));
+    IM_CHECK(!LineWith(FrameText(ctx), "there is no value for name").empty());
     ctx->ItemClick("//###Parameters/Cancel");
     IM_CHECK(!DialogShown(ctx));
     IM_CHECK(RootLayerText() == before);
 
+    // Only "Run" executes, not a change.
     ctx->ItemClick(action);
     ctx->ItemInputValue("//###Parameters/Name", "n");
+    IM_CHECK(RootLayerText() == before);
     ctx->ItemClick("//###Parameters/Run");
     IM_CHECK_STR_EQ(comment().c_str(), "n 1 (0, 0, 0)");
 
-    // The dialog of the run, with a widget for each type. A typed value goes to
+    // Then it is adjustable, with a widget for each type. A typed value goes to
     // the hard limits.
+    // The engine keeps the button for some frames.
+    ctx->Yield(5);
+    IM_CHECK(!ctx->ItemExists("//###Parameters/Run"));
     ctx->ItemInputValue("//###Parameters/Count", 100);
     IM_CHECK_STR_EQ(comment().c_str(), "n 10 (0, 0, 0)");
     ctx->ItemInputValue("//###Parameters/Offset/$$0", 2);
@@ -405,18 +420,19 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     IM_CHECK_STR_EQ(comment().c_str(), "m 10 (2, 0, 0)");
     IM_CHECK(!LineWith(FrameText(ctx), "Other: no widget").empty());
 
-    // A failed update: the widget shows the value of the run again.
+    // A failure keeps the value of the user, and shows the message.
     ctx->ItemClick("//###Parameters/Fail");
     IM_CHECK_STR_EQ(comment().c_str(), "m 10 (2, 0, 0)");
     IM_CHECK((ctx->ItemInfo("//###Parameters/Fail").StatusFlags &
-              ImGuiItemStatusFlags_Checked) == 0);
+              ImGuiItemStatusFlags_Checked) != 0);
+    IM_CHECK(!LineWith(FrameText(ctx), "the test fails").empty());
 
     ctx->WindowClose("//###Parameters");
+    IM_CHECK(!DialogShown(ctx));
     UndoTo(before);
     IM_CHECK(RootLayerText() == before);
 
-    // Without a widget, a required value gets no default: the run fails, and
-    // the dialog stays.
+    // Without a widget, a value stays empty: "Run" asks again.
     ctx->ItemClick("//Actions/ed::UiNoWidgetAction");
     ctx->ItemClick("//###Parameters/Run");
     IM_CHECK(DialogShown(ctx));
@@ -427,22 +443,7 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
     ctx->ItemClick("//Actions/ed::UiUnsetAction");
     ctx->ItemClick("//###Parameters/Run");
     IM_CHECK_STR_EQ(comment().c_str(), "false 2 -1 (0, 0, 0)");
-    ctx->WindowClose("//###Parameters");
-    UndoTo(before);
-
-    // No dialog after a run that failed.
-    CurrentContext().Get<DialogState>().Run(
-        TfType::Find<UiTestAction>(),
-        {{TfToken("name"), VtValue(std::string())},
-         {TfToken("fail"), VtValue(true)}});
     IM_CHECK(!DialogShown(ctx));
-    IM_CHECK(RootLayerText() == before);
-
-    // No dialog after a run whose parameters have no widget.
-    CurrentContext().Get<DialogState>().Run(
-        TfType::Find<UiNoWidgetAction>(), {{TfToken("other"), VtValue(2.0F)}});
-    IM_CHECK(!DialogShown(ctx));
-    IM_CHECK(RootLayerText() != before);
     UndoTo(before);
   };
 }
@@ -666,7 +667,13 @@ void RegisterStageTests(ImGuiTestEngine *engine) {
     IM_CHECK_EQ(current(), old);
     IM_CHECK(RootLayerText() == before);
 
+    // A box that is not checked does not discard: "Run" asks again.
     ctx->ItemClick("//Actions/New Stage");
+    ctx->ItemClick("//###Parameters/Run");
+    IM_CHECK(DialogShown(ctx));
+    IM_CHECK_EQ(current(), old);
+    ctx->ItemClick("//###Parameters/Discard unsaved changes");
+    IM_CHECK_EQ(current(), old);
     ctx->ItemClick("//###Parameters/Run");
     ctx->Yield(2);
     IM_CHECK(current() != old);

@@ -60,7 +60,7 @@ A Tool, such as a transform widget, is a separate concept, for later. During a d
   |---|---|---|---|
   | `Done` | Kept | No panel | Success |
   | `Adjustable` | Kept | The panel: each change of a parameter executes again | Success |
-  | `NeedsInput` | None: an edit is rolled back, with an error | The panel, with the message: its "Run" button executes again | An error |
+  | `NeedsInput` | None: an edit is rolled back, with an error | The panel, with the message: its "Run" button executes again | An error: the result is the error, and nothing is posted |
   | `Failed` | Rolled back, with an error | An open panel stays, with the message | An error |
   | `Cancelled` | Rolled back, without a message | The panel closes | It stops |
 

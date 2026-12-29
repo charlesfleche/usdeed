@@ -3,7 +3,6 @@
 
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
-#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
@@ -43,18 +42,20 @@ public:
   SelectAction() {
     AddParameter({.name = SelectTokens->paths,
                   .text = "Prims",
-                  .value = VtValue(SdfPathVector()),
-                  .requirement = Requirement::Required});
+                  .value = VtValue(SdfPathVector())});
     AddParameter({.name = SelectTokens->operation,
                   .text = "Operation",
-                  .value = VtValue(SelectOperation::Replace),
-                  .requirement = Requirement::Required});
+                  .value = VtValue(SelectOperation::Replace)});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
   ActionResult Execute(Context &ctx) override;
 };
 
 ActionResult SelectAction::Execute(Context &ctx) {
+  if (auto needs =
+          NeedsInputFor({SelectTokens->paths, SelectTokens->operation})) {
+    return *needs;
+  }
   const auto stage = GetValidStage(ctx);
   const SdfPathSet selected = StageState::GetSelectedPaths(stage);
 

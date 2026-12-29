@@ -15,8 +15,6 @@ add_library(usdeedCoreObjects
 
   context/action.cpp
   context/action.h
-  context/dialog.cpp
-  context/dialog.h
   context/selection.cpp
   context/selection.h
   context/stage.cpp

@@ -1,3 +1,7 @@
+// The default check level of cppcheck does not follow all the branches of this
+// file. It reports this as a finding, which fails tools/check.sh.
+// cppcheck-suppress-file normalCheckLevelMaxBranches
+
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/context/stage.h"
 
@@ -18,8 +22,10 @@
 #include <pxr/usd/sdf/declareHandles.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
@@ -27,10 +33,11 @@
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformOp.h>
 
+#include <algorithm>
 #include <cstddef>
-#include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -49,14 +56,14 @@ constexpr double LargeRadius = 5.0;
 constexpr int DefaultNumber = 100;
 constexpr int LargeNumber = 1'000;
 constexpr int MaxNumber = 100'000;
+constexpr const char *LeftStage = "the layer of the spheres left the stage";
 
 [[nodiscard]] ParameterDescription RadiusParameter() {
   return {.name = SphereTokens->radius,
           .text = "Radius",
           .value = VtValue(DefaultRadius),
           .soft = {.min = SmallRadius, .max = LargeRadius},
-          .hard = {.min = 0.0},
-          .requirement = Requirement::Required};
+          .hard = {.min = 0.0}};
 }
 
 [[nodiscard]] GfVec3d RandomPosition(std::mt19937 &rng) {
@@ -112,43 +119,60 @@ public:
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
   ActionResult Execute(Context &ctx) override;
-  [[nodiscard]] std::optional<ActionResult> Update(Context &ctx) const override;
 
 private:
-  // The sphere that Execute() made.
+  // The sphere that Execute() made, and where.
   SdfPath _path;
+  UsdEditTarget _target;
 };
 
 ActionResult AddSphereAction::Execute(Context &ctx) {
+  if (auto needs = NeedsInputFor({SphereTokens->radius})) {
+    return *needs;
+  }
   if (FindParameter(SphereTokens->position)->GetValue().IsEmpty()) {
     std::mt19937 rng(std::random_device{}());
     SetParameter(SphereTokens->position, VtValue(RandomPosition(rng)));
   }
   const auto stage = GetValidStage(ctx);
-  int index = 1;
-  _path = FreeSpherePath(stage, index);
-  auto sphere = UsdGeomSphere::Define(stage, _path);
-  // The edit target can be unable to hold this path.
-  if (!sphere) {
-    return ActionResult::Failed("cannot define " + _path.GetString() +
-                                " at the edit target");
+  SdfPath path = _path;
+  // The sphere stays where it was made, also when the edit target changes.
+  const UsdEditTarget target =
+      path.IsEmpty() ? stage->GetEditTarget() : _target;
+  // An edit from outside can remove the layer of the sphere.
+  if (!path.IsEmpty() && !stage->HasLocalLayer(target.GetLayer())) {
+    return ActionResult::Failed(LeftStage);
   }
-  sphere.CreateRadiusAttr(FindParameter(SphereTokens->radius)->GetValue());
-  sphere.AddTranslateOp().Set(
-      FindParameter(SphereTokens->position)->GetValue());
-  return ActionResult::Done();
-}
-
-// The same sphere, with the two attributes set again.
-std::optional<ActionResult> AddSphereAction::Update(Context &ctx) const {
-  const UsdPrim prim = GetValidStage(ctx)->GetPrimAtPath(_path);
+  // Set() returns true there for a spec that exists, and only posts an error.
+  if (!path.IsEmpty() && !target.GetLayer()->PermissionToEdit()) {
+    return ActionResult::Failed(
+        "the layer of the edit target cannot be edited");
+  }
+  const UsdEditContext context(stage, target);
+  if (path.IsEmpty()) {
+    int index = 1;
+    path = FreeSpherePath(stage, index);
+    auto sphere = UsdGeomSphere::Define(stage, path);
+    // The edit target can be unable to hold this path.
+    if (!sphere) {
+      return ActionResult::Failed("cannot define " + path.GetString() +
+                                  " at the edit target");
+    }
+    sphere.CreateRadiusAttr();
+    sphere.AddTranslateOp();
+  }
+  const UsdPrim prim = stage->GetPrimAtPath(path);
   const bool set = prim.GetAttribute(UsdGeomTokens->radius)
                        .Set(FindParameter(SphereTokens->radius)->GetValue()) &&
                    prim.GetAttribute(UsdGeomXformOp::GetOpName(
                                          UsdGeomXformOp::TypeTranslate))
                        .Set(FindParameter(SphereTokens->position)->GetValue());
-  return set ? ActionResult::Done()
-             : ActionResult::Failed("cannot change " + _path.GetString());
+  if (!set) {
+    return ActionResult::Failed("cannot change " + path.GetString());
+  }
+  _path = path;
+  _target = target;
+  return ActionResult::Adjustable();
 }
 
 class AddManySpheresAction final : public ActionBase {
@@ -159,8 +183,7 @@ public:
                   .text = "Number",
                   .value = VtValue(DefaultNumber),
                   .soft = {.min = 1, .max = LargeNumber},
-                  .hard = {.min = 0, .max = MaxNumber},
-                  .requirement = Requirement::Required});
+                  .hard = {.min = 0, .max = MaxNumber}});
     // Random by default.
     AddParameter({.name = SphereTokens->seed,
                   .text = "Seed",
@@ -168,27 +191,45 @@ public:
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
   ActionResult Execute(Context &ctx) override;
+
+private:
+  // The specs of the spheres that Execute() made, and where.
+  std::vector<SdfPath> _paths;
+  UsdEditTarget _target;
 };
 
 ActionResult AddManySpheresAction::Execute(Context &ctx) {
+  if (auto needs =
+          NeedsInputFor({SphereTokens->radius, SphereTokens->number})) {
+    return *needs;
+  }
   if (FindParameter(SphereTokens->seed)->GetValue().IsEmpty()) {
     SetParameter(SphereTokens->seed,
                  VtValue(static_cast<int>(std::random_device{}())));
   }
-  const int count = Get<int>(SphereTokens->number);
+  const auto count = static_cast<std::size_t>(Get<int>(SphereTokens->number));
   const double radius = Get<double>(SphereTokens->radius);
   const auto stage = GetValidStage(ctx);
-  const UsdEditTarget &target = stage->GetEditTarget();
+  // The spheres that are there stay where they were made.
+  const UsdEditTarget target =
+      _paths.empty() ? stage->GetEditTarget() : _target;
+  const SdfLayerHandle &layer = target.GetLayer();
+  if (!_paths.empty() && !stage->HasLocalLayer(layer)) {
+    return ActionResult::Failed(LeftStage);
+  }
   // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
-  if (!target.GetLayer()->PermissionToEdit()) {
+  if (!layer->PermissionToEdit()) {
     return ActionResult::Failed(
         "the layer of the edit target cannot be edited");
   }
-  // All the names before the block: the stage must be up to date.
-  std::vector<SdfPath> paths;
-  paths.reserve(static_cast<std::size_t>(count));
+  // All the names before the block: the stage must be up to date. The spheres
+  // that are there keep theirs, and the new ones take the next free ones.
+  const std::size_t kept = std::min(count, _paths.size());
+  std::vector<SdfPath> paths(
+      _paths.begin(), _paths.begin() + static_cast<std::ptrdiff_t>(kept));
+  paths.reserve(count);
   int index = 1;
-  for (int i = 0; i < count; ++i) {
+  while (paths.size() < count) {
     paths.push_back(target.MapToSpecPath(FreeSpherePath(stage, index)));
     // The edit target can be unable to hold this path.
     if (paths.back().IsEmpty()) {
@@ -199,10 +240,28 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
   std::mt19937 rng(
       static_cast<std::mt19937::result_type>(Get<int>(SphereTokens->seed)));
   const SdfChangeBlock block;
-  for (const SdfPath &path : paths) {
-    DefineSphere(target.GetLayer(), path, radius, RandomPosition(rng));
+  // shortcut: each removal reads all the root prims, so a much smaller number
+  // is slow with many thousands of spheres. Remove them in one edit then.
+  for (std::size_t i = _paths.size(); i > kept; --i) {
+    const SdfPrimSpecHandle prim = layer->GetPrimAtPath(_paths[i - 1]);
+    prim->GetRealNameParent()->RemoveNameChild(prim);
   }
-  return ActionResult::Done();
+  const TfToken translate =
+      UsdGeomXformOp::GetOpName(UsdGeomXformOp::TypeTranslate);
+  for (std::size_t i = 0; i < paths.size(); ++i) {
+    const GfVec3d position = RandomPosition(rng);
+    if (i >= kept) {
+      DefineSphere(layer, paths[i], radius, position);
+      continue;
+    }
+    layer->SetField(paths[i].AppendProperty(UsdGeomTokens->radius),
+                    SdfFieldKeys->Default, VtValue(radius));
+    layer->SetField(paths[i].AppendProperty(translate), SdfFieldKeys->Default,
+                    VtValue(position));
+  }
+  _paths = std::move(paths);
+  _target = target;
+  return ActionResult::Adjustable();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

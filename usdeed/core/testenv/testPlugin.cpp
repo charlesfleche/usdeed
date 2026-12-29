@@ -3,7 +3,6 @@
 // libstdc++ compares type names when the addresses differ, so this test cannot.
 
 #include "usdeed/base/action/base.h"
-#include "usdeed/base/action/parameter.h"
 #include "usdeed/base/action/registry.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/base/context/state.h"
@@ -24,7 +23,6 @@
 #include <pxr/base/tf/warning.h>
 #include <pxr/pxr.h>
 
-#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -106,13 +104,9 @@ int main() {
     auto action = ED_NS::ActionRegistry::CreateAction(type);
     TF_AXIOM(action);
     static_cast<void>(ED_NS::ActionRegistry::CanExecute(ctx, type));
-    // An action whose required value only the user has cannot run here.
-    if (std::ranges::none_of(action->GetParameters(),
-                             [&](const auto &parameter) {
-                               return action->NeedsValue(ctx, parameter);
-                             })) {
-      TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Done);
-    }
+    // Without the values of a user: done, or waits for them.
+    const ED_NS::ActionResult result = action->Execute(ctx);
+    TF_AXIOM(result.IsSuccess() || result == ED_NS::ActionStatus::NeedsInput);
   }
 
   TF_AXIOM(mark.IsClean());

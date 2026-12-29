@@ -8,7 +8,6 @@
 #include "usdeed/core/undo/tracker.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
-#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/command/base.h>
 #include <usdeed/base/command/stack.h>
@@ -19,17 +18,12 @@
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/diagnostic.h>
-#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
-#include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 
-#include <algorithm>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
-#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -45,7 +39,7 @@ public:
     SetText(std::move(text));
   }
 
-  // For an update of the last run, while this entry is the current one.
+  // For the next Execute() of the active action, which merges its edits.
   [[nodiscard]] LayersDiff &GetDiff() { return _diff; }
 
   void Redo() override {
@@ -85,18 +79,11 @@ ActionResult Report(ActionResult result, const std::string &label) {
   return result;
 }
 
-// Sets on `to` the values that `from` has, which has the same parameters.
-void CopyValues(const std::vector<Parameter> &from, ActionBase &to) {
-  for (const Parameter &parameter : from) {
-    to.SetParameter(parameter.GetName(), parameter.GetValue());
-  }
-}
-
 } // namespace
 
-struct ActionState::LastRun final {
-  RunInfo info;
-  // The entry of the run. Null while the run has not edited.
+struct ActionState::Held final {
+  ActiveAction info;
+  // Its entry. Null while it has not edited.
   std::shared_ptr<DiffCommand> command;
 };
 
@@ -115,39 +102,37 @@ ActionState::~ActionState() = default;
 
 const CommandStack &ActionState::GetCommandStack() const { return _commands; }
 
-const ActionState::RunInfo *ActionState::GetLastRun() const {
-  return _last ? &_last->info : nullptr;
+const ActionState::ActiveAction *ActionState::GetActive() {
+  // The diff is compared with the layers only after an edit: the panel asks at
+  // each frame.
+  if (_active && !IsRecording() && _tracker->TakeOutsideEdit() &&
+      _active->command && !_active->command->GetDiff().CanUndo()) {
+    _active.reset();
+  }
+  return _active ? &_active->info : nullptr;
 }
 
-void ActionState::EndRun() {
-  // In an Update(), the run is in use.
-  if (!_tracker || !_tracker->IsRecording()) {
-    _last.reset();
+void ActionState::Release() {
+  // In an Execute(), it is in use.
+  if (!IsRecording()) {
+    _active.reset();
   }
+}
+
+bool ActionState::IsRecording() const {
+  return _tracker && _tracker->IsRecording();
 }
 
 ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
   Context &ctx = GetContext();
-  const bool nested = _tracker && _tracker->IsRecording();
-  // The type of the object, not of the pointer.
-  const TfType type = action ? TfType::Find(*action) : TfType();
-  std::string label =
-      action ? ActionRegistry::GetActionLabel(type) : "Run without an action";
-  const auto failed = [&](std::string why) {
-    ActionResult result = ActionResult::Failed(std::move(why));
-    return nested ? result : Report(std::move(result), label);
-  };
-  if (!action) {
-    return failed("there is no action");
-  }
+  const bool nested = IsRecording();
   if (!nested) {
-    _last.reset();
+    _active.reset();
     _stepped = false;
   }
-  for (const Parameter &parameter : action->GetParameters()) {
-    if (action->NeedsValue(ctx, parameter)) {
-      return failed("there is no value for " + parameter.GetName().GetString());
-    }
+  if (!action) {
+    ActionResult result = ActionResult::Failed("there is no action");
+    return nested ? result : Report(std::move(result), "Run without an action");
   }
   if (!_tracker) {
     _tracker = std::make_unique<LayerTracker>(GetValidStage(ctx));
@@ -157,115 +142,88 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
     return action->Execute(ctx);
   }
 
-  _tracker->Start();
-  ActionResult result = action->Execute(ctx);
-  LayerTracker::Record record = _tracker->Stop();
-
-  if (result != ActionStatus::Done) {
-    RollBack(record, label);
-    return Report(std::move(result), label);
-  }
-  if (record.missed) {
-    TF_WARN("%s cannot be undone: an edit was not recorded", label.c_str());
-  } else {
-    auto run =
-        std::make_unique<LastRun>(LastRun{.info = {.number = ++_runs,
-                                                   .type = type,
-                                                   .label = std::move(label),
-                                                   .action = std::move(action)},
+  // The type of the object, not of the pointer.
+  std::string label = ActionRegistry::GetActionLabel(TfType::Find(*action));
+  auto held = std::make_unique<Held>(Held{.info = {.label = std::move(label),
+                                                   .action = std::move(action),
+                                                   .status = ActionStatus::Done,
+                                                   .message = {}},
                                           .command = nullptr});
-    Keep(*run, std::move(record.diff));
-    // A new Execute() would undo or redo once more.
-    if (!_stepped && run->info.action->CanUpdate()) {
-      _last = std::move(run);
-    }
+  bool usable = false;
+  ActionResult result = Apply(*held, usable);
+  // A new Execute() would undo or redo once more.
+  if (usable && !_stepped &&
+      (result == ActionStatus::Adjustable ||
+       result == ActionStatus::NeedsInput)) {
+    _active = std::move(held);
   }
   return result;
 }
 
-void ActionState::Keep(LastRun &run, LayersDiff diff) {
-  if (run.command) {
-    run.command->GetDiff().Merge(std::move(diff));
-  } else if (!diff.IsEmpty()) {
-    run.command =
-        std::make_shared<DiffCommand>(std::move(diff), run.info.label);
-    _commands.PushCommand(run.command);
+ActionResult ActionState::Execute() {
+  if (IsRecording()) {
+    return ActionResult::Failed("an action cannot execute the active action");
   }
+  // It also releases after an edit from outside: the merge and the roll back
+  // would lose it.
+  if (GetActive() == nullptr) {
+    return Report(ActionResult::Failed("there is no active action"), "Execute");
+  }
+  bool usable = false;
+  ActionResult result = Apply(*_active, usable);
+  if (!usable || result == ActionStatus::Done ||
+      result == ActionStatus::Cancelled) {
+    _active.reset();
+  }
+  return result;
 }
 
-ActionResult ActionState::Update(const ParameterValues &values) {
-  if (_tracker && _tracker->IsRecording()) {
-    return ActionResult::Failed("an action cannot update a run");
-  }
-  if (!_last) {
-    return Report(ActionResult::Failed("there is no run to update"), "Update");
-  }
-  LastRun &run = *_last;
-  const auto failed = [&](std::string why) {
-    return Report(ActionResult::Failed(std::move(why)), run.info.label);
-  };
-  for (const auto &[name, value] : values) {
-    // A value cannot be unset after the run: Update() reads them all.
-    std::string why = value.IsEmpty()
-                          ? "there is no value for " + name.GetString()
-                          : run.info.action->WhyNotSet(name, value);
-    if (!why.empty()) {
-      return failed(std::move(why));
-    }
-  }
-  // An edit from outside: the merge and the roll back would lose it.
-  if (run.command && !run.command->GetDiff().CanUndo()) {
-    return failed("the layers changed since the last run");
-  }
-  // To come back to them after a failure.
-  const std::vector<Parameter> before = run.info.action->GetParameters();
-  for (const auto &[name, value] : values) {
-    run.info.action->SetParameter(name, value);
-  }
-
+ActionResult ActionState::Apply(Held &held, bool &usable) {
+  const std::string &label = held.info.label;
   _tracker->Start();
-  std::optional<ActionResult> result = run.info.action->Update(GetContext());
+  if (held.command) {
+    // The action can have removed one of its layers from the stage.
+    for (const auto &layer : held.command->GetDiff().GetLayers()) {
+      _tracker->Add(layer);
+    }
+  }
+  ActionResult result = held.info.action->Execute(GetContext());
   LayerTracker::Record record = _tracker->Stop();
-  std::unique_ptr<ActionBase> again;
-  if (!result) {
-    // What Update() edited before it gave no result must go first.
-    if (!RollBack(record, run.info.label)) {
-      CopyValues(before, *run.info.action);
-      return failed("the update cannot be rolled back");
+
+  usable = !record.missed;
+  if (!result.IsSuccess()) {
+    if (result == ActionStatus::NeedsInput && !record.diff.IsEmpty()) {
+      TF_RUNTIME_ERROR("%s needs input, but it edited: the edits are rolled "
+                       "back",
+                       label.c_str());
     }
-    // A new object: a failed Execute() cannot leave a member of the last one
-    // wrong.
-    again = ActionRegistry::CreateAction(run.info.type);
-    CopyValues(run.info.action->GetParameters(), *again);
-    // The undo of the old diff is recorded with the new Execute(): the record
-    // goes from the previous result to the new one, as for an update in place.
-    _tracker->Start();
-    if (run.command) {
-      // The run can have removed one of its layers from the stage.
-      for (const auto &layer : run.command->GetDiff().GetLayers()) {
-        _tracker->Add(layer);
-      }
-      // It can be done: CanUndo() was true, and the roll back keeps it so.
-      static_cast<void>(run.command->GetDiff().Undo());
-    }
-    result = again->Execute(GetContext());
-    record = _tracker->Stop();
+    usable = RollBack(record, label);
+  } else if (!record.missed) {
+    Keep(held, std::move(record.diff));
+  } else if (!held.command) {
+    // No entry to keep whole: as for a first Execute().
+    TF_WARN("%s cannot be undone: an edit was not recorded", label.c_str());
+  } else {
+    // The entry would not hold all of its edits.
+    RollBack(record, label);
+    return Report(ActionResult::Failed("an edit was not recorded"), label);
   }
-  // A missed edit: the entry would not hold all of the update.
-  if (*result == ActionStatus::Done && !record.missed) {
-    Keep(run, std::move(record.diff));
-    if (again) {
-      run.info.action = std::move(again);
-    }
-    return *result;
+  if (result == ActionStatus::Adjustable ||
+      result == ActionStatus::NeedsInput) {
+    held.info.status = result.status;
   }
-  // Back to the previous result.
-  RollBack(record, run.info.label);
-  CopyValues(before, *run.info.action);
-  if (*result == ActionStatus::Done) {
-    return failed("an edit was not recorded");
+  held.info.message = result.message;
+  return Report(std::move(result), label);
+}
+
+void ActionState::Keep(Held &held, LayersDiff diff) {
+  if (held.command) {
+    held.command->GetDiff().Merge(std::move(diff));
+  } else if (!diff.IsEmpty()) {
+    held.command =
+        std::make_shared<DiffCommand>(std::move(diff), held.info.label);
+    _commands.PushCommand(held.command);
   }
-  return Report(*std::move(result), run.info.label);
 }
 
 ActionResult ActionState::Undo() { return Step(Direction::Undo); }
@@ -273,21 +231,21 @@ ActionResult ActionState::Undo() { return Step(Direction::Undo); }
 ActionResult ActionState::Redo() { return Step(Direction::Redo); }
 
 ActionResult ActionState::Step(Direction direction) {
-  const bool inRun = _tracker && _tracker->IsRecording();
+  const bool inRun = IsRecording();
   if (inRun) {
     // The run would hold edits from before and from after the step, and its
-    // entry would then be wrong. A run with _last is an Update(), and the step
-    // would undo or redo its own entry.
-    if (_last || !_tracker->IsUntouched()) {
-      return ActionResult::Failed(
-          "an action cannot undo or redo after its edits, or in an update");
+    // entry would then be wrong. With an active action, this is its Execute(),
+    // and the step would undo or redo its own entry.
+    if (_active || !_tracker->IsUntouched()) {
+      return ActionResult::Failed("an action cannot undo or redo after its "
+                                  "edits, or when it executes again");
     }
     // The record is empty: drop it, and start a new one after the step. So what
     // the step edits is not a part of the run.
     static_cast<void>(_tracker->Stop());
     _stepped = true;
   } else {
-    _last.reset();
+    _active.reset();
   }
   if (direction == Direction::Undo) {
     _commands.Undo();

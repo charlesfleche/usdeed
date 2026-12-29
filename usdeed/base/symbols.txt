@@ -1,10 +1,7 @@
-ed::ActionBase::CanUpdate() const
 ed::ActionBase::FindParameter(pxr::TfToken const&) const
-ed::ActionBase::GetQuestion[abi:cxx11](ed::Context&) const
-ed::ActionBase::NeedsValue(ed::Context&, ed::Parameter const&) const
+ed::ActionBase::NeedsInputFor(std::initializer_list<pxr::TfToken>) const
 ed::ActionBase::SetParameter(pxr::TfToken const&, pxr::VtValue const&)
-ed::ActionBase::Update(ed::Context&) const
-ed::ActionBase::WhyNotSet[abi:cxx11](pxr::TfToken const&, pxr::VtValue const&) const
+ed::ActionBase::~ActionBase()
 ed::ActionRegistry::CanExecute(ed::Context&, pxr::TfType const&)
 ed::ActionRegistry::CreateAction(pxr::TfType const&)
 ed::ActionRegistry::GetActionLabel[abi:cxx11](pxr::TfType const&)
@@ -35,7 +32,6 @@ ed::PanelRegistry::Draw(ed::Context&)
 ed::PanelRegistry::GetInstance()
 ed::Parameter::Parameter(ed::ParameterDescription)
 ed::Parameter::Set(pxr::VtValue const&)
-ed::Parameter::WhyNot[abi:cxx11](pxr::VtValue const&) const
 ed::SystemRegistry::AddSystem(std::unique_ptr<ed::System, std::default_delete<ed::System> >&&)
 ed::SystemRegistry::GetInstance()
 ed::SystemRegistry::RequestExit()

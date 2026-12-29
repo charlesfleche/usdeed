@@ -312,7 +312,9 @@ Extension points in `usdeed/base`:
 | Command | `CommandBase` | None: the code that pushes a command makes it | One entry of the undo stack, with `Redo()` and `Undo()`. |
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
-A `Context` holds the editor state (stage, selection, UI, command stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+A `Context` holds the editor state (stage, selection, UI, actions and their undo stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+
+An action holds its parameters, and `Execute()` says what comes next: `Done`, `Adjustable`, `NeedsInput`, `Failed`, or `Cancelled`. `ActionState` (`usdeed/core/context/action.h`) runs the actions, records their edits, and holds the active action: the one that the user can still change. The panel `DialogPanel` shows it: after `Adjustable`, each change executes it again, in place, and after `NeedsInput`, only its "Run" button. All the `Execute()` of the active action are one undo entry.
 
 An action has no code for undo. `ActionState` (`usdeed/core/context/action.h`) runs it, and holds the `CommandStack`. Outside, the stack is `const`: only `ActionState` pushes, undoes, and redoes. The commands that it gives are not `const`: do not call their `Undo()` or `Redo()`. Each run has a new action object, and a `LayerTracker` (`usdeed/core/undo/tracker.h`) records the edits of the layers during `Execute`. A run that succeeds pushes one command, which holds the old and new values; a run that fails or is cancelled is rolled back. The caller makes the object with `ActionRegistry::CreateAction`, sets some parameters by name, and gives it to `ActionState::Run`. An action that runs another one does the same, and both are one entry. The `Undo` and `Redo` actions call `ActionState::Undo` and `Redo`, which an action can also call, but only before its first edit.
 

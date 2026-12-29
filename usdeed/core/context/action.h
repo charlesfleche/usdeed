@@ -4,14 +4,12 @@
 #include "usdeed/core/undo/tracker.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
-#include <usdeed/base/action/parameter.h>
 #include <usdeed/base/command/stack.h>
 #include <usdeed/base/context/state.h>
 
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
-#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -28,34 +26,33 @@ public:
   explicit ActionState(Context &ctx);
   ~ActionState() override;
 
-  // Run(), Update(), Undo(), and Redo() return a failure with its reason. From
+  // Run(), Execute(), Undo(), and Redo() return a failure with its reason. From
   // outside an action, they also report it, as one error. In an action, they do
   // not: the outer one gets the result and decides.
 
   // Runs `action` once. Make it with ActionRegistry::CreateAction(), and set
-  // some of its parameters: Execute() sets the others that are empty. Its edits
-  // are one entry of the undo stack, or none when nothing changed, or when an
-  // edit was not recorded. A null action, or a parameter for which
-  // ActionBase::NeedsValue() is true, is Failed, and nothing changes.
+  // some of its parameters. Its edits are one entry of the undo stack, or none
+  // when nothing changed, or when an edit was not recorded. A null action is
+  // Failed.
   //
-  // In another action, the edits are a part of the run of the outer one, which
-  // gets the result and decides: after a Failed or Cancelled inner action, its
-  // edits stay unless the outer one does not return Done either.
+  // After Adjustable or NeedsInput, it becomes the active action, which
+  // Execute() runs again. It does not when it called Undo() or Redo(), when an
+  // edit was not recorded, or when an edit could not be rolled back.
+  //
+  // In another action, it never becomes active, and the edits are a part of the
+  // run of the outer one, which gets the result and decides: after a Failed or
+  // Cancelled inner action, its edits stay unless the outer one does not
+  // succeed either.
   ActionResult Run(std::unique_ptr<ActionBase> action);
 
-  // Changes some parameters of the last run, and keeps its one entry of the
-  // undo stack. The action does it in place, or the run is rolled back and
-  // executed again. A wrong name or value, also an empty one, is Failed, and
-  // nothing changes.
+  // Executes the active action again, with its parameters, and keeps its one
+  // entry of the undo stack. Without one, or in an action, Failed, and nothing
+  // changes.
   //
-  // The last run ends when an other one starts, and on Undo() and Redo(). Then,
-  // and in an action, the result is Failed, and nothing changes. It is also the
-  // result when the layers changed since the run. A run that failed, was
-  // cancelled, missed an edit, or called Undo() or Redo() cannot be updated.
-  //
-  // After a Failed or Cancelled update, the result and the values are the ones
-  // from before. An update after which the run changes nothing keeps its entry.
-  ActionResult Update(const ParameterValues &values);
+  // After Failed or NeedsInput, the edits of this Execute() alone are rolled
+  // back, and the action stays active. It is released after Done or Cancelled,
+  // and when an edit is not recorded or cannot be rolled back.
+  ActionResult Execute();
 
   // Undoes or redoes one entry of the stack, with Done, also when there is
   // none, or when the layers changed and the entry was removed with a warning.
@@ -71,29 +68,36 @@ public:
 
   [[nodiscard]] const CommandStack &GetCommandStack() const;
 
-  // The last run, which Update() changes.
-  struct RunInfo final {
-    // Each run has its own, from 1.
-    std::uint64_t number;
-    PXR_NS::TfType type;
+  // The action that the user can still change.
+  struct ActiveAction final {
     std::string label;
     // It holds the parameters.
     std::unique_ptr<ActionBase> action;
+    // Adjustable or NeedsInput: a Failed Execute() keeps the last one.
+    ActionStatus status;
+    // Of the last Execute().
+    std::string message;
   };
-  // Null when there is no run to update.
-  [[nodiscard]] const RunInfo *GetLastRun() const;
-  // Ends the last run: Update() is then refused. Nothing in an action.
-  void EndRun();
+  // Null when there is none. It is also released by the start of another action
+  // from outside, by Undo() and Redo(), and when an edit from outside changed
+  // what it edited.
+  [[nodiscard]] const ActiveAction *GetActive();
+  // Releases it. Nothing in an action.
+  void Release();
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionState);
 
-  // What Update() needs. Defined in action.cpp.
-  struct LastRun;
+  // The active action and its entry. Defined in action.cpp.
+  struct Held;
 
-  // Adds what a run changed to its entry, and pushes the entry if the run had
-  // none yet.
-  void Keep(LastRun &run, LayersDiff diff);
+  [[nodiscard]] bool IsRecording() const;
+  // One Execute() of `held`, recorded: its edits go in its entry, or are rolled
+  // back. `usable` is false when it cannot be active after it.
+  ActionResult Apply(Held &held, bool &usable);
+  // Adds what an Execute() changed to the entry, and pushes the entry if there
+  // was none yet.
+  void Keep(Held &held, LayersDiff diff);
 
   // Undo() and Redo().
   ActionResult Step(Direction direction);
@@ -102,12 +106,10 @@ private:
   // Made at the first run: it attaches to each layer of the stage, which the
   // start of the app must not pay for.
   std::unique_ptr<LayerTracker> _tracker;
-  // Null when there is no run to update.
-  std::unique_ptr<LastRun> _last;
+  // Null when there is no active action.
+  std::unique_ptr<Held> _active;
   // The current run called Undo() or Redo().
   bool _stepped = false;
-  // The runs that could be updated.
-  std::uint64_t _runs = 0;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

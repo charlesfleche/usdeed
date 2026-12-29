@@ -8,15 +8,10 @@
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 
-#include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 
 ED_NAMESPACE_OPEN_SCOPE
-
-// Values of parameters, by name, to set on an action.
-using ParameterValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
 
 // The initializers are not redundant: without them, clang warns for each member
 // that a designated initializer does not name.
@@ -28,12 +23,6 @@ using ParameterValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
 struct Limits final {
   std::optional<double> min{};
   std::optional<double> max{};
-};
-
-enum class Requirement : std::uint8_t {
-  Optional,
-  // Execute() needs a value, and cannot make one: see ActionBase::NeedsValue().
-  Required,
 };
 
 // What makes a Parameter.
@@ -49,7 +38,6 @@ struct ParameterDescription final {
   Limits soft{};
   // For all the values. Only for a number.
   Limits hard{};
-  Requirement requirement = Requirement::Optional;
 };
 // NOLINTEND(readability-redundant-member-init)
 
@@ -77,19 +65,16 @@ public:
   [[nodiscard]] const Limits &GetHardLimits() const {
     return _description.hard;
   }
-  [[nodiscard]] Requirement GetRequirement() const {
-    return _description.requirement;
-  }
 
-  // Why Set() would refuse `value`, or nothing: a wrong type, a value outside
-  // of the hard limits, or a NaN. An empty value is always right.
-  [[nodiscard]] ED_BASE_API std::string
-  WhyNot(const PXR_NS::VtValue &value) const;
-
-  // False, with an error, when `value` is refused: the value stays.
+  // False, with an error, when `value` is refused: the value stays. It refuses
+  // a wrong type, a value outside of the hard limits, and a NaN. An empty value
+  // is always right.
   ED_BASE_API bool Set(const PXR_NS::VtValue &value);
 
 private:
+  // Why Set() would refuse `value`, or nothing.
+  [[nodiscard]] std::string WhyNot(const PXR_NS::VtValue &value) const;
+
   ParameterDescription _description;
 };
 

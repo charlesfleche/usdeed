@@ -39,6 +39,10 @@ public:
   // next recording.
   void Add(const PXR_NS::SdfLayerHandle &layer);
 
+  // True if a layer, also one that is not tracked, was edited outside of a
+  // recording since the last call.
+  [[nodiscard]] bool TakeOutsideEdit();
+
   // True if no layer was edited since Start(), also without a record of it.
   [[nodiscard]] bool IsUntouched() const;
 
@@ -55,6 +59,7 @@ private:
   std::map<PXR_NS::SdfLayerHandle, PXR_NS::TfRefPtr<Recorder>> _recorders;
   bool _recording = false;
   bool _missed = false;
+  bool _outsideEdit = false;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

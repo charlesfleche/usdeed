@@ -1,9 +1,9 @@
 // Running the actions: their results, the entries of the undo stack, and Undo
 // and Redo.
 
-// cppcheck does not see that a run or an update changes what a reference gives:
-// it takes the checks of the values from before for always true. Nor does it
-// see that TF_AXIOM stops the test on a null pointer.
+// cppcheck does not see that a run or an Execute() changes what a reference
+// gives: it takes the checks of the values from before for always true. Nor
+// does it see that TF_AXIOM stops the test on a null pointer.
 // cppcheck-suppress-file knownConditionTrueFalse
 // cppcheck-suppress-file knownArgument
 // cppcheck-suppress-file nullPointerRedundantCheck
@@ -13,7 +13,6 @@
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/action/stage.h"
 #include "usdeed/core/context/action.h"
-#include "usdeed/core/context/dialog.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/ed.h"
@@ -55,13 +54,11 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <limits>
+#include <initializer_list>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -101,19 +98,10 @@ REGISTER_ACTION(TestAction)
 
 namespace {
 
-// What the runs of ParameterAction do, and what they got.
+// What the runs of ParameterAction do.
 struct Script final {
   std::function<ActionResult(Context &, ED_NS::ActionBase &)> execute =
-      [](Context &, ED_NS::ActionBase &) { return ActionResult::Done(); };
-  // Of the text parameter: no text can be within them.
-  ED_NS::Limits nameLimits;
-  // No result by default: a new Execute().
-  std::function<std::optional<ActionResult>(Context &,
-                                            const ED_NS::ActionBase &)>
-      update = [](Context &, const ED_NS::ActionBase &) {
-        return std::optional<ActionResult>();
-      };
-  int made = 0;
+      [](Context &, ED_NS::ActionBase &) { return ActionResult::Adjustable(); };
   int executed = 0;
 };
 
@@ -126,47 +114,24 @@ const TfToken &Size() {
   static const TfToken token("size");
   return token;
 }
-const TfToken &Name() {
-  static const TfToken token("name");
-  return token;
-}
-const TfToken &Path() {
-  static const TfToken token("path");
-  return token;
-}
 
 } // namespace
 
-// An optional number with limits, an optional text with a limit that no text
-// can be in, and a required text.
+// A number with limits.
 class ParameterAction final : public ED_NS::ActionBase {
 public:
   ParameterAction() {
-    ++TheScript().made;
     AddParameter({.name = Size(),
                   .text = "Size",
                   .value = VtValue(1.0),
                   .soft = {.min = 1.0, .max = 2.0},
                   .hard = {.min = 0.0, .max = 10.0}});
-    AddParameter({.name = Name(),
-                  .text = "Name",
-                  .type = TfType::Find<std::string>(),
-                  .hard = TheScript().nameLimits});
-    AddParameter({.name = Path(),
-                  .text = "Path",
-                  .type = TfType::Find<std::string>(),
-                  .requirement = ED_NS::Requirement::Required});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
     ++TheScript().executed;
     return TheScript().execute(ctx, *this);
-  }
-
-  [[nodiscard]] std::optional<ActionResult>
-  Update(Context &ctx) const override {
-    return TheScript().update(ctx, *this);
   }
 };
 
@@ -185,9 +150,12 @@ namespace {
   return *found;
 }
 
+// Values to set on an action.
+using Values = std::vector<std::pair<TfToken, VtValue>>;
+
 // A new action of `type` with these values, as a caller makes it.
 [[nodiscard]] std::unique_ptr<ED_NS::ActionBase>
-Make(const TfType &type, const ED_NS::ParameterValues &values = {}) {
+Make(const TfType &type, const Values &values = {}) {
   auto action = ED_NS::ActionRegistry::CreateAction(type);
   TF_AXIOM(action);
   for (const auto &[name, value] : values) {
@@ -496,11 +464,11 @@ void TestSpheres() {
   // A prim that the stage already has.
   fixture.Define("/Sphere1");
   const TfType add = ActionType("AddSphereAction");
-  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Done);
+  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Adjustable);
   TF_AXIOM(fixture.Has("/Sphere2"));
   // The undo frees the name.
   fixture.Undo();
-  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Done);
+  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Adjustable);
   TF_AXIOM(fixture.Has("/Sphere2") && !fixture.Has("/Sphere3"));
 
   // An edit target in a reference cannot hold a new root prim.
@@ -548,7 +516,7 @@ void TestManySpheres() {
   };
   const std::string before = text();
   TF_AXIOM(fixture.actions.Run(Make(ActionType("AddManySpheresAction"))) ==
-           ActionStatus::Done);
+           ActionStatus::Adjustable);
   // 100 new names, around the one that the stage had.
   TF_AXIOM(fixture.Has("/Sphere1") && fixture.Has("/Sphere101") &&
            !fixture.Has("/Sphere102"));
@@ -571,42 +539,6 @@ void TestManySpheres() {
   TF_AXIOM(text() == after);
 }
 
-void TestParameters() {
-  const Fixture fixture;
-  const TfType type = TfType::Find<ParameterAction>();
-  Script &script = TheScript();
-  script = Script();
-  std::string path;
-  script.execute = [&](Context &, ED_NS::ActionBase &action) {
-    path = action.Get<std::string>(Path());
-    return ActionResult::Done();
-  };
-  TF_AXIOM(
-      fixture.actions.Run(Make(type, {{Path(), VtValue(std::string("/A"))}})) ==
-      ActionStatus::Done);
-  TF_AXIOM(path == "/A");
-
-  // A required value that no one gives: Execute() does not run.
-  {
-    const TfErrorMark mark;
-    CheckFailure(fixture.actions.Run(Make(type)), mark,
-                 "there is no value for path");
-    mark.Clear();
-  }
-  // No action.
-  {
-    const TfErrorMark mark;
-    CheckFailure(fixture.actions.Run(
-                     ED_NS::ActionRegistry::CreateAction(TfType::Find<int>())),
-                 mark, "there is no action");
-    mark.Clear();
-  }
-  TF_AXIOM(script.executed == 1);
-}
-
-// How an update is done.
-enum class Way : std::uint8_t { InPlace, ExecuteAgain };
-
 // A run of ParameterAction: it writes its size in the comment of the root
 // layer, which is the whole result of the run, and defines /S when the size is
 // more than zero.
@@ -618,36 +550,46 @@ struct Sized final {
 
   explicit Sized(const Fixture &host) : fixture(host) {
     script = Script();
-    script.execute = [this](Context &, ED_NS::ActionBase &action) {
-      return Edit(action);
+    Returns(ActionResult::Adjustable());
+  }
+
+  // Each Execute() edits for its size, in place, then returns `result`.
+  void Returns(const ActionResult &result) const {
+    script.execute = [this, result](Context &,
+                                    const ED_NS::ActionBase &action) {
+      Edit(action);
+      return result;
     };
   }
 
-  ActionResult Edit(const ED_NS::ActionBase &action) const {
+  void Edit(const ED_NS::ActionBase &action) const {
     const double size = action.Get<double>(Size());
+    const SdfLayerHandle root = fixture.stage->GetRootLayer();
     if (size > 0) {
-      fixture.stage->GetRootLayer()->SetComment(std::to_string(size));
+      root->SetComment(std::to_string(size));
       fixture.Define("/S");
+    } else if (fixture.Has("/S")) {
+      TF_AXIOM(
+          fixture.stage->GetPseudoRoot().ClearMetadata(SdfFieldKeys->Comment));
+      TF_AXIOM(fixture.stage->RemovePrim(SdfPath("/S")));
     }
-    return ActionResult::Done();
-  }
-
-  // Update() edits in place when the size stays more than zero.
-  void InPlace(ActionResult result = ActionResult::Done()) const {
-    script.update = [this, result](Context &, const ED_NS::ActionBase &action) {
-      TF_AXIOM(Edit(action) == ActionStatus::Done);
-      return std::optional(result);
-    };
   }
 
   [[nodiscard]] ActionResult Run(double size = 1.0) const {
     return fixture.actions.Run(
-        Make(TfType::Find<ParameterAction>(),
-             {{Size(), VtValue(size)}, {Path(), VtValue(std::string("/S"))}}));
+        Make(TfType::Find<ParameterAction>(), {{Size(), VtValue(size)}}));
   }
 
-  [[nodiscard]] ActionResult Update(double size) const {
-    return fixture.actions.Update({{Size(), VtValue(size)}});
+  // What the panel does at a change: sets the value, and executes.
+  [[nodiscard]] ActionResult Execute(double size) const {
+    const auto *active = fixture.actions.GetActive();
+    TF_AXIOM(active != nullptr);
+    TF_AXIOM(active->action->SetParameter(Size(), VtValue(size)));
+    return fixture.actions.Execute();
+  }
+
+  [[nodiscard]] bool IsActive() const {
+    return fixture.actions.GetActive() != nullptr;
   }
 
   [[nodiscard]] std::string Text() const {
@@ -668,369 +610,462 @@ struct Sized final {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 
-void TestUpdate(Way way) {
-  const bool inPlace = way == Way::InPlace;
+// What the first Execute() does with each status.
+void TestStatuses() {
   const Fixture fixture;
   const Sized sized(fixture);
-  if (inPlace) {
-    sized.InPlace();
-  }
   const std::string before = sized.Text();
+  const TfErrorMark mark;
+  // No action.
+  CheckFailure(fixture.actions.Run(
+                   ED_NS::ActionRegistry::CreateAction(TfType::Find<int>())),
+               mark, "there is no action");
+  mark.Clear();
+
+  sized.Returns(ActionResult::Done());
   TF_AXIOM(sized.Run() == ActionStatus::Done);
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Done);
-  TF_AXIOM(sized.Update(3.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Shows(1.0) && !sized.IsActive() && sized.Entries() == 1);
+  fixture.Undo();
+
+  sized.Returns(ActionResult::Adjustable());
+  TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
+  const auto *active = fixture.actions.GetActive();
+  TF_AXIOM(active != nullptr && active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active->label == "ParameterAction" && active->message.empty());
+  TF_AXIOM(active->action->Get<double>(Size()) == 1.0);
+  TF_AXIOM(sized.Shows(1.0) && sized.Entries() == 1);
+  fixture.Undo();
+
+  // Without an edit: no error, and no entry.
+  sized.script.execute = [](Context &, ED_NS::ActionBase &) {
+    return ActionResult::NeedsInput("give a size");
+  };
+  TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
+  active = fixture.actions.GetActive();
+  TF_AXIOM(active != nullptr && active->status == ActionStatus::NeedsInput);
+  TF_AXIOM(active->message == "give a size" && mark.IsClean());
+  TF_AXIOM(fixture.stack.CanRedo());
+  fixture.actions.Release();
+  TF_AXIOM(!sized.IsActive());
+
+  // An edit is rolled back, with an error. It stays active.
+  sized.Returns(ActionResult::NeedsInput("give a size"));
+  TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(sized.Text() == before && sized.IsActive());
+
+  // Nothing is active after a first Execute() that failed or was cancelled.
+  sized.Returns(ActionResult::Failed("the test fails"));
+  CheckFailure(sized.Run(), mark, "the test fails");
+  mark.Clear();
+  TF_AXIOM(sized.Text() == before && !sized.IsActive());
+  sized.Returns(ActionResult::Cancelled());
+  TF_AXIOM(sized.Run() == ActionStatus::Cancelled);
+  TF_AXIOM(sized.Text() == before && !sized.IsActive() && mark.IsClean());
+
+  // In an other action, it does not become active.
+  sized.Returns(ActionResult::Adjustable());
+  TF_AXIOM(fixture.Run([&](Context &) {
+    TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
+    return ActionResult::Done();
+  }) == ActionStatus::Done);
+  TF_AXIOM(!sized.IsActive());
+
+  // Nor when it called Undo, or missed an edit, or cannot be rolled back.
+  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
+  const auto never = [&](const ActionResult &result,
+                         const std::function<void()> &edit) {
+    sized.script.execute = [&](Context &, ED_NS::ActionBase &) {
+      edit();
+      return result;
+    };
+    TF_AXIOM(sized.Run() == result.status);
+    TF_AXIOM(!sized.IsActive());
+  };
+  never(ActionResult::Adjustable(), [&] { fixture.Undo(); });
+  never(ActionResult::Adjustable(), [&] { other->SetComment("missed"); });
+  never(ActionResult::NeedsInput("n"), [&] { other->SetComment("again"); });
+}
+
+// Several Execute() are one entry, and a failure keeps the last result.
+void TestExecute() {
+  const Fixture fixture;
+  const Sized sized(fixture);
+  const std::string before = sized.Text();
+  TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Execute(3.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Shows(3.0) && sized.Entries() == 1);
-  TF_AXIOM(sized.script.executed == (inPlace ? 1 : 3));
-  // Each new Execute() follows an action that is made for it.
-  TF_AXIOM(sized.script.made == sized.script.executed);
-  // The values of the run stay.
-  TF_AXIOM(fixture.actions.Update({}) == ActionStatus::Done);
-  TF_AXIOM(sized.Shows(3.0));
-
-  // A failure and a cancel restore the result and the values.
+  TF_AXIOM(sized.script.executed == 3);
   const std::string three = sized.Text();
-  for (const auto &result :
-       {ActionResult::Failed("the test fails"), ActionResult::Cancelled()}) {
-    if (inPlace) {
-      sized.InPlace(result);
-    } else {
-      sized.script.execute = [&](Context &, ED_NS::ActionBase &action) {
-        TF_AXIOM(sized.Edit(action) == ActionStatus::Done);
-        fixture.Define("/Partial");
-        return result;
-      };
-    }
-    const TfErrorMark mark;
-    TF_AXIOM(sized.Update(4.0) == result.status);
-    TF_AXIOM(mark.IsClean() == (result == ActionStatus::Cancelled));
-    mark.Clear();
-    TF_AXIOM(sized.Text() == three && sized.Entries() == 1);
-  }
 
+  // The value of the user stays, and the message shows. An other layer edit is
+  // rolled back too.
+  const auto *active = fixture.actions.GetActive();
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
+    sized.Edit(action);
+    fixture.Define("/Partial");
+    return ActionResult::Failed("the test fails");
+  };
+  const TfErrorMark mark;
+  CheckFailure(sized.Execute(4.0), mark, "the test fails");
+  mark.Clear();
+  TF_AXIOM(sized.Text() == three && sized.Entries() == 1);
+  TF_AXIOM(fixture.actions.GetActive() == active);
+  TF_AXIOM(active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active->message == "the test fails");
+  TF_AXIOM(active->action->Get<double>(Size()) == 4.0);
+
+  // NeedsInput changes what the panel is, also until the next failure.
+  sized.Returns(ActionResult::NeedsInput("give a size"));
+  TF_AXIOM(sized.Execute(4.0) == ActionStatus::NeedsInput);
+  TF_AXIOM(!mark.IsClean());
+  mark.Clear();
+  TF_AXIOM(sized.Text() == three && sized.IsActive());
+  TF_AXIOM(active->status == ActionStatus::NeedsInput);
+  sized.Returns(ActionResult::Failed("again"));
+  CheckFailure(sized.Execute(4.0), mark, "again");
+  mark.Clear();
+  TF_AXIOM(active->status == ActionStatus::NeedsInput);
+  sized.Returns(ActionResult::Adjustable());
+  TF_AXIOM(sized.Execute(5.0) == ActionStatus::Adjustable);
+  TF_AXIOM(active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active->message.empty());
+
+  // Done keeps the edits in the same entry, and releases.
+  sized.Returns(ActionResult::Done());
+  TF_AXIOM(sized.Execute(6.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Shows(6.0) && sized.Entries() == 1 && !sized.IsActive());
   fixture.Undo();
   TF_AXIOM(sized.Text() == before);
-  fixture.Redo();
-  TF_AXIOM(sized.Text() == three);
+
+  // Cancelled rolls back this Execute() only, and releases.
+  sized.Returns(ActionResult::Adjustable());
+  TF_AXIOM(sized.Run(2.0) == ActionStatus::Adjustable);
+  const std::string two = sized.Text();
+  sized.Returns(ActionResult::Cancelled());
+  TF_AXIOM(sized.Execute(3.0) == ActionStatus::Cancelled);
+  TF_AXIOM(sized.Text() == two && !sized.IsActive() && mark.IsClean());
 }
 
 // The entry comes with the first edit, and stays when the edits are gone.
-void TestUpdateEmpty(Way way) {
-  const bool inPlace = way == Way::InPlace;
+void TestExecuteEmpty() {
   const Fixture fixture;
   const Sized sized(fixture);
   const std::string before = sized.Text();
   TF_AXIOM(fixture.Add("/A") == ActionStatus::Done);
   fixture.Undo();
-  if (inPlace) {
-    sized.InPlace();
-  }
-  TF_AXIOM(sized.Run(0.0) == ActionStatus::Done);
-  TF_AXIOM(sized.Update(0.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Run(0.0) == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Execute(0.0) == ActionStatus::Adjustable);
   // No edit yet: Redo is still possible.
   TF_AXIOM(fixture.stack.CanRedo() && !fixture.stack.CanUndo());
-  TF_AXIOM(sized.Update(1.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Execute(1.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Shows(1.0) && sized.Entries() == 1 &&
            !fixture.stack.CanRedo());
-
-  // Back to the start. An in-place update edits the same things, so the test
-  // removes them.
-  if (inPlace) {
-    sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-      TF_AXIOM(
-          fixture.stage->GetPseudoRoot().ClearMetadata(SdfFieldKeys->Comment));
-      TF_AXIOM(fixture.stage->RemovePrim(SdfPath("/S")));
-      return std::optional(ActionResult::Done());
-    };
-  }
-  TF_AXIOM(sized.Update(0.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Execute(0.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Text() == before && sized.Entries() == 1);
-  if (inPlace) {
-    sized.InPlace();
-  }
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Shows(2.0) && sized.Entries() == 1);
   fixture.Undo();
   TF_AXIOM(sized.Text() == before);
 }
 
-// An update can edit a layer that the run did not, and give up after an edit.
-void TestUpdateLayers() {
+// What releases the active action.
+void TestRelease() {
   const Fixture fixture;
   const Sized sized(fixture);
-  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  for (const char *comment : {"first", "second"}) {
-    sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-      session->SetComment(comment);
-      return std::optional(ActionResult::Done());
-    };
-    TF_AXIOM(sized.Update(1.0) == ActionStatus::Done);
-  }
-  fixture.Undo();
-  TF_AXIOM(session->GetComment().empty() && !fixture.Has("/S"));
-  fixture.Redo();
-  TF_AXIOM(session->GetComment() == "second" && sized.Shows(1.0));
-
-  // No result after an edit: it is dropped, and Execute() runs.
-  TF_AXIOM(sized.Run(3.0) == ActionStatus::Done);
-  sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-    fixture.Define("/Dropped");
-    return std::optional<ActionResult>();
+  // A new size each time, so that each run edits, and has an entry.
+  double size = 1.0;
+  const auto start = [&] {
+    sized.Returns(ActionResult::Adjustable());
+    size += 0.5;
+    TF_AXIOM(sized.Run(size) == ActionStatus::Adjustable);
+    TF_AXIOM(sized.IsActive());
   };
-  TF_AXIOM(sized.Update(4.0) == ActionStatus::Done);
-  TF_AXIOM(sized.Shows(4.0) && !fixture.Has("/Dropped"));
-}
-
-void TestUpdateRefused() {
-  const Fixture fixture;
-  const Sized sized(fixture);
-  const auto refused = [&] {
+  const auto released = [&] {
+    TF_AXIOM(!sized.IsActive());
     const std::string text = sized.Text();
-    const size_t entries = sized.Entries();
     const TfErrorMark mark;
-    TF_AXIOM(sized.Update(5.0) == ActionStatus::Failed);
-    TF_AXIOM(sized.Text() == text && sized.Entries() == entries);
-    const bool error = !mark.IsClean();
+    CheckFailure(fixture.actions.Execute(), mark, "there is no active action");
     mark.Clear();
-    return error;
+    TF_AXIOM(sized.Text() == text);
   };
   // Before the first run.
-  TF_AXIOM(refused());
+  released();
+  fixture.actions.Release();
 
-  // A wrong name or value changes nothing, and the run can still be updated.
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  for (const auto &[values, reason] :
-       {std::pair{ED_NS::ParameterValues{{TfToken("unknown"), VtValue(1.0)}},
-                  "there is no parameter unknown"},
-        std::pair{ED_NS::ParameterValues{{Size(), VtValue(-1.0)}},
-                  "size is out of range"},
-        std::pair{ED_NS::ParameterValues{{Size(), VtValue()}},
-                  "there is no value for size"}}) {
-    const TfErrorMark mark;
-    CheckFailure(fixture.actions.Update(values), mark, reason);
-    mark.Clear();
-  }
-  TF_AXIOM(sized.Update(1.0) == ActionStatus::Done);
+  // Undo and Redo, as actions and as methods.
+  start();
+  fixture.Undo();
+  released();
+  start();
+  fixture.Redo();
+  released();
+  start();
+  TF_AXIOM(fixture.actions.Undo() == ActionStatus::Done);
+  released();
+  start();
+  TF_AXIOM(fixture.actions.Redo() == ActionStatus::Done);
+  released();
 
-  // After an other run, also of Undo or Redo, and after the two methods.
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
+  // An other action, also one that fails, and no action.
+  start();
   TF_AXIOM(fixture.Add("/A") == ActionStatus::Done);
-  TF_AXIOM(refused());
-  for (const bool undo : {true, false}) {
-    TF_AXIOM(sized.Run() == ActionStatus::Done);
-    undo ? fixture.Undo() : fixture.Redo();
-    TF_AXIOM(refused());
-    TF_AXIOM(sized.Run() == ActionStatus::Done);
-    TF_AXIOM((undo ? fixture.actions.Undo() : fixture.actions.Redo()) ==
-             ActionStatus::Done);
-    TF_AXIOM(refused());
-  }
+  released();
+  start();
+  const TfErrorMark mark;
+  TF_AXIOM(fixture.Add("/B", ActionResult::Failed("the test fails")) ==
+           ActionStatus::Failed);
+  released();
+  start();
+  TF_AXIOM(fixture.actions.Run(nullptr) == ActionStatus::Failed);
+  released();
+  mark.Clear();
 
-  // After a run that called Undo, failed, was cancelled, or missed an edit.
-  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
-  const auto run = [&](ActionResult result, const std::function<void()> &edit) {
-    sized.script.execute = [&](Context &, ED_NS::ActionBase &) {
-      edit();
-      return result;
-    };
-    const TfErrorMark mark;
-    TF_AXIOM(sized.Run() == result.status);
-    mark.Clear();
-    TF_AXIOM(refused());
-  };
-  run(ActionResult::Done(), [&] { fixture.Undo(); });
-  run(ActionResult::Failed("the test fails"), [] {});
-  run(ActionResult::Cancelled(), [] {});
-  run(ActionResult::Done(), [&] { other->SetComment("missed"); });
+  // An edit from outside of what it edited, which stays.
+  start();
+  const SdfLayerHandle root = fixture.stage->GetRootLayer();
+  root->SetComment("outside");
+  released();
+  TF_AXIOM(root->GetComment() == "outside");
+  // Also without a look at it before Execute().
+  start();
+  root->SetComment("outside");
+  CheckFailure(fixture.actions.Execute(), mark, "there is no active action");
+  mark.Clear();
+  released();
+  TF_AXIOM(root->GetComment() == "outside");
+  // An edit of an other thing does not release it.
+  start();
+  fixture.stage->GetSessionLayer()->SetComment("other");
+  TF_AXIOM(sized.IsActive());
 
-  // In an action, in a run and in an update. Undo and Redo too in an update.
-  sized.script.execute = [&](Context &, ED_NS::ActionBase &action) {
-    const TfErrorMark mark;
-    TF_AXIOM(fixture.actions.Update({}) == ActionStatus::Failed);
-    mark.Clear();
-    return sized.Edit(action);
-  };
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-    const TfErrorMark mark;
-    TF_AXIOM(fixture.actions.Update({}) == ActionStatus::Failed);
+  // In an Execute(), neither Release() nor an outside edit releases it, and
+  // Execute(), Undo() and Redo() are refused. The outer action is not reported.
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
+    fixture.actions.Release();
+    TF_AXIOM(sized.IsActive());
+    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Undo() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Redo() == ActionStatus::Failed);
-    mark.Clear();
-    return std::optional<ActionResult>();
+    sized.Edit(action);
+    return ActionResult::Adjustable();
   };
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Done);
-  TF_AXIOM(sized.Shows(2.0));
-
-  // The layers changed: a failure, and the change stays.
-  fixture.stage->GetRootLayer()->SetComment("outside");
-  TF_AXIOM(refused());
-  TF_AXIOM(fixture.stage->GetRootLayer()->GetComment() == "outside");
+  TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Shows(2.0) && sized.IsActive() && mark.IsClean());
 }
 
-// A missed edit in an update is a failure: the entry stays as it was.
-void TestUpdateMissed(Way way) {
-  const bool inPlace = way == Way::InPlace;
+// A missed edit, or a roll back that is not complete, releases the action.
+void TestExecuteMissed() {
   const Fixture fixture;
   const Sized sized(fixture);
   const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
+  TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
   const std::string one = sized.Text();
-  const auto edit = [&](const ED_NS::ActionBase &action) {
-    TF_AXIOM(sized.Edit(action) == ActionStatus::Done);
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
+    sized.Edit(action);
     other->SetComment("missed");
+    return ActionResult::Adjustable();
   };
-  if (inPlace) {
-    sized.script.update = [&](Context &, const ED_NS::ActionBase &action) {
-      edit(action);
-      return std::optional(ActionResult::Done());
-    };
-  } else {
-    sized.script.execute = [&](Context &, ED_NS::ActionBase &action) {
-      edit(action);
-      return ActionResult::Done();
-    };
-  }
   const TfErrorMark mark;
-  CheckFailure(sized.Update(2.0), mark, "an edit was not recorded");
+  CheckFailure(sized.Execute(2.0), mark, "an edit was not recorded");
   mark.Clear();
   TF_AXIOM(sized.Text() == one && other->GetComment() == "missed");
+  TF_AXIOM(!sized.IsActive());
   fixture.Undo();
   TF_AXIOM(!fixture.Has("/S"));
-}
 
-// What Update() edited before it gave no result cannot be rolled back: no new
-// Execute(), which could not be undone with it.
-void TestUpdateGivesUp() {
-  const Fixture fixture;
-  const Sized sized(fixture);
-  const SdfLayerRefPtr other = SdfLayer::CreateAnonymous();
-  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  const std::string one = sized.Text();
-  const auto fails = [&](const std::function<void()> &edit) {
-    sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-      edit();
-      return std::optional<ActionResult>();
-    };
-    const TfErrorMark mark;
-    TF_AXIOM(sized.Update(2.0) == ActionStatus::Failed);
-    mark.Clear();
-    TF_AXIOM(sized.script.executed == 1 && sized.Text() == one);
+  // Without an entry yet, as after NeedsInput, the changes stay with a warning,
+  // as for a first Execute().
+  sized.Returns(ActionResult::NeedsInput("give a size"));
+  TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
+  mark.Clear();
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
+    sized.Edit(action);
+    other->SetComment("missed again");
+    return ActionResult::Adjustable();
   };
-  fails([&] { other->SetComment("missed"); });
-  // A NaN is not equal to itself: the diff cannot be undone.
-  fails([&] {
-    const auto prim = SdfCreatePrimInLayer(session, SdfPath("/N"));
-    SdfAttributeSpec::New(prim, "x", SdfValueTypeNames->Double)
-        ->SetDefaultValue(VtValue(std::numeric_limits<double>::quiet_NaN()));
-  });
-  fixture.Undo();
-  TF_AXIOM(!fixture.Has("/S"));
+  TF_AXIOM(sized.Execute(3.0) == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Shows(3.0) && !sized.IsActive() && mark.IsClean());
+  TF_AXIOM(!fixture.stack.CanUndo());
+
+  // The layer is locked by the Execute() that fails.
+  sized.Returns(ActionResult::Adjustable());
+  TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
+    sized.Edit(action);
+    fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
+    return ActionResult::Failed("the test fails");
+  };
+  TF_AXIOM(sized.Execute(2.0) == ActionStatus::Failed);
+  mark.Clear();
+  TF_AXIOM(!sized.IsActive());
 }
 
-// The new Execute() follows a run that removed one of its layers from the
-// stage.
-void TestUpdateRemovedLayer() {
+// The next Execute() follows one that removed a layer from the stage.
+void TestExecuteRemovedLayer() {
   const Fixture fixture;
   const Sized sized(fixture);
   const SdfLayerHandle root = fixture.stage->GetRootLayer();
   const SdfLayerRefPtr sub = SdfLayer::CreateAnonymous();
   root->InsertSubLayerPath(sub->GetIdentifier());
-  sized.script.execute = [&](Context &, ED_NS::ActionBase &action) {
+  sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     sub->SetComment(std::to_string(action.Get<double>(Size())));
-    root->RemoveSubLayerPath(0);
-    return ActionResult::Done();
+    if (root->GetNumSubLayerPaths() != 0) {
+      root->RemoveSubLayerPath(0);
+    }
+    return ActionResult::Adjustable();
   };
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Done);
+  TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
+  TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
   TF_AXIOM(sub->GetComment() == std::to_string(2.0));
   fixture.Undo();
   TF_AXIOM(sub->GetComment().empty() && root->GetNumSubLayerPaths() == 1);
 }
 
-// The previous result cannot come back when the failed update locks its layer.
-void TestUpdateLocked() {
-  const Fixture fixture;
-  const Sized sized(fixture);
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  sized.script.execute = [&](Context &, ED_NS::ActionBase &) {
-    fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
-    return ActionResult::Cancelled();
-  };
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Cancelled);
-  TF_AXIOM(!fixture.Has("/S"));
+[[nodiscard]] std::string RootText(const Fixture &fixture) {
+  std::string text;
+  TF_AXIOM(fixture.stage->GetRootLayer()->ExportToString(&text));
+  return text;
 }
 
-// The update of Add Sphere edits in place: it must give the text of a new run
-// with the same values.
-void TestSphereUpdate() {
-  const Fixture fixture;
-  const SdfLayerHandle root = fixture.stage->GetRootLayer();
-  const auto text = [&] {
-    std::string result;
-    TF_AXIOM(root->ExportToString(&result));
-    return result;
-  };
-  const TfType add = ActionType("AddSphereAction");
-  const ED_NS::ParameterValues values{
-      {ED_NS::SphereTokens->radius, VtValue(2.0)},
-      {ED_NS::SphereTokens->position, VtValue(GfVec3d(1, 2, 3))}};
-  const std::string before = text();
-  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Done);
-  const std::string random = text();
-  // Drawn by Execute(), it stays in a later one.
-  const auto drawn = fixture.actions.GetLastRun()->action->Get<GfVec3d>(
-      ED_NS::SphereTokens->position);
-  TF_AXIOM(fixture.actions.Update({{ED_NS::SphereTokens->radius,
-                                    VtValue(3.0)}}) == ActionStatus::Done);
-  TF_AXIOM(fixture.actions.GetLastRun()->action->Get<GfVec3d>(
-               ED_NS::SphereTokens->position) == drawn);
-  TF_AXIOM(fixture.actions.Update(values) == ActionStatus::Done);
-  const std::string updated = text();
-  TF_AXIOM(updated != random && fixture.stack.GetCommands().size() == 1);
-  fixture.Undo();
-  TF_AXIOM(text() == before);
-  TF_AXIOM(fixture.actions.Run(Make(add, values)) == ActionStatus::Done);
-  TF_AXIOM(text() == updated);
+// An edit from outside removes the sublayer of the spheres: the diff is still
+// right, so the action stays active, and fails.
+void TestSpheresLeftLayer() {
+  for (const char *name : {"AddSphereAction", "AddManySpheresAction"}) {
+    const Fixture fixture;
+    const SdfLayerHandle root = fixture.stage->GetRootLayer();
+    const SdfLayerRefPtr sub = SdfLayer::CreateAnonymous();
+    root->InsertSubLayerPath(sub->GetIdentifier());
+    fixture.stage->SetEditTarget(sub);
+    TF_AXIOM(fixture.actions.Run(Make(ActionType(name))) ==
+             ActionStatus::Adjustable);
+    root->RemoveSubLayerPath(0);
+    fixture.stage->SetEditTarget(root);
+    const TfErrorMark mark;
+    CheckFailure(fixture.actions.Execute(), mark, "left the stage");
+    mark.Clear();
+    TF_AXIOM(fixture.actions.GetActive() != nullptr);
+  }
+}
 
-  // A value that Execute() cannot make stops the run.
+// Several Execute() of the active action, each with one more value of `steps`,
+// give the text of one Execute() of a new action with the same values.
+void CheckSameAsNew(const TfType &type, const Values &first,
+                    const std::vector<Values> &steps) {
+  const Fixture fixture;
+  // A name that is taken.
+  fixture.Define("/Sphere2");
+  const std::string before = RootText(fixture);
+  TF_AXIOM(fixture.actions.Run(Make(type, first)) == ActionStatus::Adjustable);
+  Values values = first;
+  for (const Values &step : steps) {
+    const auto *active = fixture.actions.GetActive();
+    TF_AXIOM(active != nullptr);
+    for (const auto &[name, value] : step) {
+      TF_AXIOM(active->action->SetParameter(name, value));
+      values.emplace_back(name, value);
+    }
+    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
+  }
+  // The random values that the first Execute() drew.
+  for (const ED_NS::Parameter &parameter :
+       fixture.actions.GetActive()->action->GetParameters()) {
+    values.insert(values.begin(), {parameter.GetName(), parameter.GetValue()});
+  }
+  const std::string after = RootText(fixture);
+  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  fixture.Undo();
+  TF_AXIOM(RootText(fixture) == before);
+  TF_AXIOM(fixture.actions.Run(Make(type, values)) == ActionStatus::Adjustable);
+  TF_AXIOM(RootText(fixture) == after);
+}
+
+void TestSphereExecute() {
+  const TfType add = ActionType("AddSphereAction");
+  const auto &radius = ED_NS::SphereTokens->radius;
+  CheckSameAsNew(add, {},
+                 {{{radius, VtValue(3.0)}},
+                  {{ED_NS::SphereTokens->position, VtValue(GfVec3d(1, 2, 3))}},
+                  {{radius, VtValue(2.0)}}});
+
+  // The sphere stays in its layer when the edit target changes.
+  const Fixture fixture;
+  TF_AXIOM(fixture.actions.Run(Make(add)) == ActionStatus::Adjustable);
+  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
+  fixture.stage->SetEditTarget(session);
+  TF_AXIOM(
+      fixture.actions.GetActive()->action->SetParameter(radius, VtValue(3.0)));
+  TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
+  TF_AXIOM(!session->GetPrimAtPath(SdfPath("/Sphere1")));
+  TF_AXIOM(fixture.stage->GetRootLayer()
+               ->GetAttributeAtPath(SdfPath("/Sphere1.radius"))
+               ->GetDefaultValue() == VtValue(3.0));
+  TF_AXIOM(fixture.stage->GetEditTarget().GetLayer() == session);
+
+  // An Execute() when that layer is locked.
+  fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
+  const TfErrorMark mark;
+  CheckFailure(fixture.actions.Execute(), mark, "cannot be edited");
+  mark.Clear();
+
+  // A stronger layer gives the position another type: Set() fails, and the
+  // radius is rolled back.
+  const Fixture typed;
+  TF_AXIOM(typed.actions.Run(Make(add)) == ActionStatus::Adjustable);
+  const SdfPrimSpecHandle over =
+      SdfCreatePrimInLayer(typed.stage->GetSessionLayer(), SdfPath("/Sphere1"));
+  TF_AXIOM(SdfAttributeSpec::New(over, "xformOp:translate",
+                                 SdfValueTypeNames->Float3));
+  const std::string kept = RootText(typed);
+  TF_AXIOM(
+      typed.actions.GetActive()->action->SetParameter(radius, VtValue(3.0)));
+  CheckFailure(typed.actions.Execute(), mark, "cannot change /Sphere1");
+  mark.Clear();
+  TF_AXIOM(RootText(typed) == kept);
+
+  // A second Execute() of one action keeps the position too.
+  Context other;
+  const auto again = Make(add);
+  TF_AXIOM(again->Execute(other) == ActionStatus::Adjustable);
+  const auto drawn = again->Get<GfVec3d>(ED_NS::SphereTokens->position);
+  TF_AXIOM(again->Execute(other) == ActionStatus::Adjustable);
+  TF_AXIOM(again->Get<GfVec3d>(ED_NS::SphereTokens->position) == drawn);
+
+  // Without a value that Execute() cannot make: it needs input.
   const Fixture unsetFixture;
   for (const auto &[type, name] :
-       {std::pair{add, ED_NS::SphereTokens->radius},
+       {std::pair{add, radius},
         std::pair{ActionType("AddManySpheresAction"),
                   ED_NS::SphereTokens->number},
         std::pair{ActionType("SelectAction"), ED_NS::SelectTokens->paths},
         std::pair{ActionType("SelectAction"), ED_NS::SelectTokens->operation},
         std::pair{ActionType("ActivateAction"),
                   ED_NS::ActivateTokens->operation}}) {
-    const TfErrorMark unset;
-    CheckFailure(unsetFixture.actions.Run(Make(type, {{name, VtValue()}})),
-                 unset, "there is no value for " + name.GetString());
-    unset.Clear();
+    const ActionResult result =
+        unsetFixture.actions.Run(Make(type, {{name, VtValue()}}));
+    TF_AXIOM(result == ActionStatus::NeedsInput);
+    TF_AXIOM(result.message == "there is no value for " + name.GetString());
+    TF_AXIOM(!unsetFixture.stack.CanUndo());
   }
-
-  // A second Execute() of one action keeps the position too.
-  Context other;
-  const auto again = Make(add);
-  TF_AXIOM(again->Execute(other) == ActionStatus::Done);
-  const auto first = again->Get<GfVec3d>(ED_NS::SphereTokens->position);
-  TF_AXIOM(again->Execute(other) == ActionStatus::Done);
-  TF_AXIOM(again->Get<GfVec3d>(ED_NS::SphereTokens->position) == first);
-
-  // An update at a locked edit target.
-  const TfErrorMark mark;
-  const SdfLayerHandle session = fixture.stage->GetSessionLayer();
-  session->SetPermissionToEdit(false);
-  fixture.stage->SetEditTarget(session);
-  CheckFailure(
-      fixture.actions.Update({{ED_NS::SphereTokens->radius, VtValue(3.0)}}),
-      mark, "cannot change /Sphere");
-  mark.Clear();
 }
 
 // A new number keeps the spheres that stay, and the random draw is one time.
-void TestManySpheresUpdate() {
+void TestManySpheresExecute() {
+  const TfType add = ActionType("AddManySpheresAction");
+  const auto &number = ED_NS::SphereTokens->number;
+  const auto &radius = ED_NS::SphereTokens->radius;
+  const auto &seed = ED_NS::SphereTokens->seed;
+  // Larger, smaller, none, and more again.
+  CheckSameAsNew(add, {{number, VtValue(3)}},
+                 {{{number, VtValue(6)}},
+                  {{number, VtValue(2)}, {radius, VtValue(2.0)}},
+                  {{seed, VtValue(7)}},
+                  {{number, VtValue(0)}},
+                  {{number, VtValue(4)}}});
+  CheckSameAsNew(add, {{number, VtValue(8)}}, {{{number, VtValue(1)}}});
+
   const Fixture fixture;
   const auto position = [&](const char *path) {
     GfVec3d result(0.0);
@@ -1039,70 +1074,28 @@ void TestManySpheresUpdate() {
                  .Get(&result));
     return result;
   };
-  const auto number = [&](int count) {
-    return fixture.actions.Update(
-        {{ED_NS::SphereTokens->number, VtValue(count)}});
+  const auto set = [&](const TfToken &name, int value) {
+    TF_AXIOM(fixture.actions.GetActive()->action->SetParameter(name,
+                                                               VtValue(value)));
+    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
   };
-  const TfType add = ActionType("AddManySpheresAction");
   // From none: the entry comes with the first sphere.
-  TF_AXIOM(fixture.actions.Run(
-               Make(add, {{ED_NS::SphereTokens->number, VtValue(0)}})) ==
-           ActionStatus::Done);
+  TF_AXIOM(fixture.actions.Run(Make(add, {{number, VtValue(0)}})) ==
+           ActionStatus::Adjustable);
   TF_AXIOM(fixture.stack.GetCommands().empty());
-  TF_AXIOM(number(5) == ActionStatus::Done);
+  set(number, 5);
   TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.Has("/Sphere5") &&
            !fixture.Has("/Sphere6"));
   const GfVec3d first = position("/Sphere1");
-  const GfVec3d fifth = position("/Sphere5");
-  TF_AXIOM(first != fifth);
-  TF_AXIOM(number(8) == ActionStatus::Done);
-  TF_AXIOM(fixture.Has("/Sphere8") && position("/Sphere1") == first &&
-           position("/Sphere5") == fifth);
-  TF_AXIOM(number(1) == ActionStatus::Done);
-  TF_AXIOM(position("/Sphere1") == first && !fixture.Has("/Sphere2"));
-
-  // An other seed moves them. The same seed gives the same positions.
-  const auto seed = [&](int value) {
-    TF_AXIOM(fixture.actions.Update({{ED_NS::SphereTokens->seed,
-                                      VtValue(value)}}) == ActionStatus::Done);
-    return position("/Sphere1");
-  };
-  const GfVec3d seeded = seed(1);
-  TF_AXIOM(seed(2) != seeded);
-  TF_AXIOM(seed(1) == seeded);
+  TF_AXIOM(first != position("/Sphere5"));
+  set(seed, 1);
+  const GfVec3d seeded = position("/Sphere1");
+  set(seed, 2);
+  TF_AXIOM(position("/Sphere1") != seeded);
+  set(seed, 1);
+  TF_AXIOM(position("/Sphere1") == seeded);
 }
 
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
-// What the dialog reads of the last run.
-// The numbers are the values of the test.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-void TestLastRun() {
-  const Fixture fixture;
-  const Sized sized(fixture);
-  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
-  fixture.actions.EndRun();
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  const ED_NS::ActionState::RunInfo *run = fixture.actions.GetLastRun();
-  TF_AXIOM(run != nullptr && run->type == TfType::Find<ParameterAction>());
-  const auto size = [&] { return run->action->Get<double>(Size()); };
-  TF_AXIOM(run->action->GetParameters().size() == 3 && size() == 1.0);
-  const auto number = run->number;
-  TF_AXIOM(sized.Update(2.0) == ActionStatus::Done);
-  TF_AXIOM(run->number == number && size() == 2.0);
-
-  // Not in an action: the update uses the run.
-  sized.script.update = [&](Context &, const ED_NS::ActionBase &) {
-    fixture.actions.EndRun();
-    return std::optional<ActionResult>();
-  };
-  TF_AXIOM(sized.Update(3.0) == ActionStatus::Done);
-  TF_AXIOM(fixture.actions.GetLastRun() != nullptr);
-  fixture.actions.EndRun();
-  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
-  TF_AXIOM(sized.Run() == ActionStatus::Done);
-  TF_AXIOM(fixture.actions.GetLastRun()->number != number);
-}
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 // The UI asks an action if it can run, without the load of its plugin.
@@ -1274,7 +1267,7 @@ void TestActivate() {
                                  VtValue(SdfPathVector{child, other})}})) ==
       ActionStatus::Done);
   TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
-  const ED_NS::ParameterValues toggle{
+  const Values toggle{
       {ED_NS::ActivateTokens->operation, VtValue(ActivateOperation::Toggle)}};
   TF_AXIOM(fixture.actions.Run(Make(type, toggle)) == ActionStatus::Done);
   TF_AXIOM(!active(child) && !active(other));
@@ -1344,77 +1337,11 @@ void TestCanExecute() {
   TfRmTree(dir);
 }
 
-// The button of an action: what stays open when a run is refused or fails.
-void TestDialog() {
-  Fixture fixture;
-  auto &dialog = fixture.ctx.Get<ED_NS::DialogState>();
-  const TfType type = TfType::Find<ParameterAction>();
-  Script &script = TheScript();
-  script = Script();
-  const ED_NS::ParameterValues path{{Path(), VtValue(std::string("/A"))}};
-
-  // All the required values are there: one action, which runs.
-  dialog.Run(type, path);
-  TF_AXIOM(script.made == 1 && script.executed == 1);
-  TF_AXIOM(dialog.GetRun() != nullptr);
-
-  // A wrong value: the last run and its dialog stay.
-  {
-    const TfErrorMark mark;
-    dialog.Run(type,
-               {{Size(), VtValue(-1.0)}, {Path(), VtValue(std::string("/A"))}});
-    TF_AXIOM(!mark.IsClean());
-    mark.Clear();
-  }
-  TF_AXIOM(dialog.GetRun() != nullptr && script.executed == 1);
-
-  // A run of a request that fails: the request stays, with its values.
-  dialog.Run(type);
-  ED_NS::DialogState::Request *request = dialog.GetRequest();
-  TF_AXIOM(request != nullptr && dialog.GetRun() == nullptr);
-  TF_AXIOM(
-      request->action->SetParameter(Path(), VtValue(std::string("/Typed"))));
-  script.execute = [](Context &, ED_NS::ActionBase &) {
-    return ActionResult::Failed("the test fails");
-  };
-  {
-    const TfErrorMark mark;
-    dialog.Accept();
-    TF_AXIOM(!mark.IsClean());
-    mark.Clear();
-  }
-  request = dialog.GetRequest();
-  TF_AXIOM(request != nullptr);
-  TF_AXIOM(request->action->Get<std::string>(Path()) == "/Typed");
-  // A cancelled one closes it.
-  script.execute = [](Context &, ED_NS::ActionBase &) {
-    return ActionResult::Cancelled();
-  };
-  dialog.Accept();
-  TF_AXIOM(dialog.GetRequest() == nullptr && dialog.GetRun() == nullptr);
-  dialog.Accept();
-  TF_AXIOM(script.executed == 3);
-
-  // A value without a widget: Accept() does not ask again, the run fails.
-  dialog.Run(type);
-  {
-    const TfErrorMark mark;
-    dialog.Accept();
-    TF_AXIOM(!mark.IsClean());
-    mark.Clear();
-  }
-  TF_AXIOM(dialog.GetRequest() != nullptr);
-  dialog.Close();
-
-  script = Script();
-}
-
-// New Stage asks before it loses changes, and makes a new context.
+// New Stage needs input before it loses changes, and makes a new context.
 void TestNewStage() {
   auto &manager = ED_NS::ContextManager::GetInstance();
   const TfType type = TfType::FindByName("ed::NewStageAction");
   Context &ctx = manager.GetCurrentContext();
-  auto &dialog = ctx.Get<ED_NS::DialogState>();
   auto &actions = ctx.Get<ED_NS::ActionState>();
   const auto stage = ED_NS::GetValidStage(ctx);
   const auto next = [&] {
@@ -1431,17 +1358,22 @@ void TestNewStage() {
   TF_AXIOM(ED_NS::StageState::GetUnsavedLayers(stage).empty());
 
   TF_AXIOM(stage->DefinePrim(SdfPath("/Prim")));
-  dialog.Run(type);
-  TF_AXIOM(dialog.GetRequest() != nullptr);
-  TF_AXIOM(!dialog.GetRequest()->question.empty());
-  // A cancel changes nothing.
-  dialog.Close();
+  const ActionResult needs = actions.Run(Make(type));
+  TF_AXIOM(needs == ActionStatus::NeedsInput);
+  TF_AXIOM(needs.message.find("unsaved changes") != std::string::npos);
+  TF_AXIOM(next() == first);
+  // A box that is not checked does not discard.
+  TF_AXIOM(actions.GetActive()->action->SetParameter(
+      ED_NS::StageTokens->discard, VtValue(false)));
+  TF_AXIOM(actions.Execute() == ActionStatus::NeedsInput);
   TF_AXIOM(next() == first);
   TF_AXIOM(stage->GetPrimAtPath(SdfPath("/Prim")));
   TF_AXIOM(actions.GetCommandStack().CanUndo());
 
-  dialog.Run(type);
-  dialog.Accept();
+  TF_AXIOM(actions.GetActive()->action->SetParameter(
+      ED_NS::StageTokens->discard, VtValue(true)));
+  TF_AXIOM(actions.Execute() == ActionStatus::Done);
+  TF_AXIOM(actions.GetActive() == nullptr);
   // Not before the end of the iteration of the main loop.
   TF_AXIOM(manager.GetCurrentContext().GetId() == first);
   TF_AXIOM(next() != first);
@@ -1453,9 +1385,9 @@ void TestNewStage() {
   TF_AXIOM(!ED_NS::GetValidStage(fresh)->GetPrimAtPath(SdfPath("/Prim")));
   TF_AXIOM(!newActions.GetCommandStack().CanUndo());
   TF_AXIOM(newActions.Undo() == ActionStatus::Done);
-  // No change to lose: no question.
+  // No change to lose: done at once.
   const auto freshId = fresh.GetId();
-  fresh.Get<ED_NS::DialogState>().Run(type);
+  TF_AXIOM(newActions.Run(Make(type)) == ActionStatus::Done);
   TF_AXIOM(next() != freshId);
 }
 
@@ -1479,7 +1411,7 @@ void TestSaveStage() {
   };
   const auto add = [&] {
     TF_AXIOM(fixture.actions.Run(Make(ActionType("AddSphereAction"))) ==
-             ActionStatus::Done);
+             ActionStatus::Adjustable);
   };
   add();
   add();
@@ -1499,7 +1431,6 @@ void TestSaveStage() {
   const std::string before = text();
   for (const auto &[path, reason] :
        std::initializer_list<std::pair<std::string, std::string>>{
-           {std::string(), "must end with .usda"},
            {dir + "/stage.txt", "must end with .usda"},
            {dir + "/stage.usdc", "must end with .usda"},
            {dir + "/missing/stage.usda", "there is no such folder"},
@@ -1517,13 +1448,21 @@ void TestSaveStage() {
   }
   TF_AXIOM(!TfPathExists(file) && !TfPathExists(dir + "/missing"));
 
+  // Without a path, nothing is written: it needs one.
+  for (const Values &unset :
+       {Values{}, Values{{ED_NS::StageTokens->path, VtValue(std::string())}}}) {
+    TF_AXIOM(fixture.actions.Run(Make(type, unset)) ==
+             ActionStatus::NeedsInput);
+    TF_AXIOM(root->IsAnonymous() && text() == before);
+  }
+
   // The first save. No entry, and the redo stays.
   const auto commands = fixture.stack.GetCommands().size();
   TF_AXIOM(save(file) == ActionStatus::Done);
   TF_AXIOM(root->GetIdentifier() == file);
   TF_AXIOM(fixture.stage->GetRootLayer() == root);
   TF_AXIOM(!root->IsDirty());
-  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
+  TF_AXIOM(fixture.actions.GetActive() == nullptr);
   TF_AXIOM(fixture.stack.GetCommands().size() == commands);
   TF_AXIOM(fixture.stack.CanRedo());
   std::string written;
@@ -1622,6 +1561,25 @@ void TestSaveStage() {
   TF_AXIOM(saveNew(dir + "/broken.usda") == real + "/broken.usda");
   TF_AXIOM(doc(dir + "/broken.usda").empty());
 
+  // After a partial failure, the layer has its file: the same relative path,
+  // or one through a link, is still its file.
+  TF_AXIOM(TfSymlink(dir + "/ext", dir + "/to_ext"));
+  for (const std::string &path :
+       {std::string("again.usda"), dir + "/to_ext/linked.usda"}) {
+    const Fixture other;
+    other.stage->GetRootLayer()->InsertSubLayerPath(memory->GetIdentifier());
+    std::filesystem::current_path(dir);
+    const TfErrorMark mark;
+    TF_AXIOM(other.actions.Run(Make(type)) == ActionStatus::NeedsInput);
+    TF_AXIOM(other.actions.GetActive()->action->SetParameter(
+        ED_NS::StageTokens->path, VtValue(path)));
+    CheckFailure(other.actions.Execute(), mark, "these layers are not saved");
+    mark.Clear();
+    CheckFailure(other.actions.Execute(), mark, "these layers are not saved");
+    mark.Clear();
+    std::filesystem::current_path(cwd);
+  }
+
   TF_AXIOM(ArchChmod((dir + "/locked").c_str(), 0700) == 0);
   TfRmTree(dir);
 }
@@ -1629,16 +1587,13 @@ void TestSaveStage() {
 // A click asks an action of a plugin that is not loaded whether it can run.
 void TestLazyPlugin() {
   Fixture fixture;
-  auto &dialog = fixture.ctx.Get<ED_NS::DialogState>();
   TF_AXIOM(
       !PlugRegistry::GetInstance().RegisterPlugins(ED_LAZY_PLUGINFO).empty());
   const TfType type = TfType::FindByName("LazyAction");
   // The UI draws its button enabled: it does not load the plugin for that.
   TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
-  dialog.Run(type);
+  TF_AXIOM(!ED_NS::ActionRegistry::CanExecute(fixture.ctx, type));
   TF_AXIOM(!ED_NS::CanExecute(fixture.ctx, type));
-  TF_AXIOM(fixture.stack.GetCommands().empty());
-  TF_AXIOM(fixture.actions.GetLastRun() == nullptr);
 }
 
 } // namespace
@@ -1653,23 +1608,17 @@ int main() {
   TestObsolete();
   TestSpheres();
   TestManySpheres();
-  TestSphereUpdate();
-  TestManySpheresUpdate();
   TestLockedLayer();
-  TestParameters();
-  for (const Way way : {Way::InPlace, Way::ExecuteAgain}) {
-    TestUpdate(way);
-    TestUpdateEmpty(way);
-    TestUpdateMissed(way);
-  }
-  TestUpdateLayers();
-  TestUpdateRefused();
-  TestUpdateGivesUp();
-  TestUpdateRemovedLayer();
-  TestUpdateLocked();
-  TestLastRun();
+  TestStatuses();
+  TestExecute();
+  TestExecuteEmpty();
+  TestRelease();
+  TestExecuteMissed();
+  TestExecuteRemovedLayer();
+  TestSphereExecute();
+  TestSpheresLeftLayer();
+  TestManySpheresExecute();
   TestCanExecute();
-  TestDialog();
   TestLazyPlugin();
   TestNewStage();
   TestSaveStage();

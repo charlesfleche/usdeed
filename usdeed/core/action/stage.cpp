@@ -30,7 +30,7 @@ ED_NAMESPACE_OPEN_SCOPE
 
 // The macro of OpenUSD declares it so.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-TF_DEFINE_PUBLIC_TOKENS(StageTokens, (path));
+TF_DEFINE_PUBLIC_TOKENS(StageTokens, (path)(discard));
 
 namespace {
 
@@ -119,38 +119,35 @@ public:
   SaveStageAction() {
     AddParameter({.name = StageTokens->path,
                   .text = "Path (.usda)",
-                  .type = TfType::Find<std::string>(),
-                  .requirement = Requirement::Required});
+                  .type = TfType::Find<std::string>()});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
-  // A layer with a file needs no path: Execute() takes the one of the file, so
-  // the dialog asks for it only for the first save.
-  [[nodiscard]] bool NeedsValue(Context &ctx,
-                                const Parameter &parameter) const override {
-    return ActionBase::NeedsValue(ctx, parameter) &&
-           GetValidStage(ctx)->GetRootLayer()->IsAnonymous();
-  }
-  // A change of the path in a dialog would save to each part of the name.
-  [[nodiscard]] bool CanUpdate() const override { return false; }
   ActionResult Execute(Context &ctx) override;
 };
 
 ActionResult SaveStageAction::Execute(Context &ctx) {
   const auto stage = GetValidStage(ctx);
   const SdfLayerHandle root = stage->GetRootLayer();
-  if (FindParameter(StageTokens->path)->GetValue().IsEmpty()) {
-    SetParameter(
-        StageTokens->path,
-        VtValue(root->IsAnonymous() ? std::string() : root->GetIdentifier()));
+  const VtValue &given = FindParameter(StageTokens->path)->GetValue();
+  if (root->IsAnonymous() &&
+      (given.IsEmpty() || given.UncheckedGet<std::string>().empty())) {
+    return ActionResult::NeedsInput("The stage has no file: give its path.");
   }
-  const auto &path = Get<std::string>(StageTokens->path);
-  // There is no "Save as": do not save to an other file without a word.
-  if (!root->IsAnonymous() && path != root->GetIdentifier()) {
-    return ActionResult::Failed("the stage is saved to \"" +
-                                root->GetIdentifier() + "\", not to \"" + path +
-                                "\"");
+  // A layer with a file needs no path. There is no "Save as": do not save to
+  // an other file without a word. The path that gave the file, for example a
+  // relative one, stays right after a failure.
+  if (!root->IsAnonymous() && !given.IsEmpty()) {
+    const auto &path = given.UncheckedGet<std::string>();
+    if (!path.empty() && path != root->GetIdentifier() &&
+        AbsolutePath(path) != root->GetIdentifier()) {
+      return ActionResult::Failed("the stage is saved to \"" +
+                                  root->GetIdentifier() + "\", not to \"" +
+                                  path + "\"");
+    }
   }
-  ActionResult saved = root->IsAnonymous() ? SaveAs(root, path) : Save(root);
+  ActionResult saved = root->IsAnonymous()
+                           ? SaveAs(root, given.UncheckedGet<std::string>())
+                           : Save(root);
   if (saved != ActionStatus::Done) {
     return saved;
   }
@@ -171,16 +168,23 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
 // with the old one.
 class NewStageAction final : public ActionBase {
 public:
-  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
-  [[nodiscard]] std::string GetQuestion(Context &ctx) const override {
-    return StageState::GetUnsavedLayers(GetValidStage(ctx)).empty()
-               ? ""
-               : "The stage has unsaved changes. A new stage loses them.";
+  NewStageAction() {
+    AddParameter({.name = StageTokens->discard,
+                  .text = "Discard unsaved changes",
+                  .type = TfType::Find<bool>()});
   }
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   // The same context as the one of the start of the app. The main loop takes it
   // between two iterations, and then destroys the old one.
-  ActionResult Execute(Context & /*ctx*/) override {
+  ActionResult Execute(Context &ctx) override {
+    const VtValue &discard = FindParameter(StageTokens->discard)->GetValue();
+    // A script cannot lose changes without saying so.
+    if (!(discard.IsHolding<bool>() && discard.UncheckedGet<bool>()) &&
+        !StageState::GetUnsavedLayers(GetValidStage(ctx)).empty()) {
+      return ActionResult::NeedsInput(
+          "The stage has unsaved changes. A new stage loses them.");
+    }
     ContextManager::GetInstance().SetNextContext(std::make_unique<Context>());
     return ActionResult::Done();
   }

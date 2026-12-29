@@ -2,18 +2,17 @@
 // file. It reports this as a finding, which fails tools/check.sh.
 // cppcheck-suppress-file normalCheckLevelMaxBranches
 
-#include "usdeed/core/context/dialog.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
+#include <usdeed/base/action/base.h>
 #include <usdeed/base/action/parameter.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
 #include <pxr/base/gf/vec3d.h>
-#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
@@ -24,7 +23,6 @@
 #include <algorithm>
 #include <optional>
 #include <string>
-#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -70,14 +68,6 @@ template <typename T>
     return VtValue(GfVec3d(0.0));
   }
   return {};
-}
-
-// The types that Widget() has a widget for.
-[[nodiscard]] bool HasWidget(const Parameter &parameter) {
-  const VtValue value = Shown(parameter);
-  return value.IsHolding<bool>() || value.IsHolding<int>() ||
-         value.IsHolding<double>() || value.IsHolding<std::string>() ||
-         value.IsHolding<GfVec3d>();
 }
 
 // A slider over the soft limits, or else a field to drag. Ctrl+click types a
@@ -139,42 +129,42 @@ template <typename T>
   return std::nullopt;
 }
 
-// What an action asks before its run: its question, and its required values.
-void DrawRequest(DialogState &dialog, DialogState::Request &request) {
-  if (!request.question.empty()) {
+// The parameters of the active action. An adjustable one executes again at each
+// change, and one that needs input when the user says so.
+void DrawActive(ActionState &actions, const ActionState::ActiveAction &active) {
+  ActionBase &action = *active.action;
+  if (!active.message.empty()) {
     ImGui::PushTextWrapPos();
-    ImGui::TextUnformatted(request.question.c_str());
+    ImGui::TextUnformatted(active.message.c_str());
     ImGui::PopTextWrapPos();
   }
-  for (const TfToken &name : request.missing) {
-    const Parameter &parameter = *request.action->FindParameter(name);
-    VtValue value = Shown(parameter);
-    // "Run" gives the values as the panel shows them: also the ones that the
-    // user did not change. Without a widget, the user cannot give one: no
-    // default for it, and Run() says that it needs a value.
-    const auto changed = Widget(parameter, value);
-    if (changed && (*changed || parameter.GetValue().IsEmpty())) {
-      request.action->SetParameter(name, value);
-    }
-  }
-  if (ImGui::Button("Run")) {
-    dialog.Accept();
-  } else if (ImGui::Button("Cancel")) {
-    dialog.Close();
-  }
-}
-
-// The parameters of the last run: each change updates it.
-void DrawRun(ActionState &actions, const ActionState::RunInfo &run) {
-  // A copy: an update can replace the action of the run.
-  const std::vector<Parameter> parameters = run.action->GetParameters();
-  for (const Parameter &parameter : parameters) {
-    // The value of the run at each frame: it stays after a failed update.
+  bool changed = false;
+  for (const Parameter &parameter : action.GetParameters()) {
     VtValue value = Shown(parameter);
     if (Widget(parameter, value).value_or(false)) {
-      // Update() reports a failure itself.
-      static_cast<void>(actions.Update({{parameter.GetName(), value}}));
+      action.SetParameter(parameter.GetName(), value);
+      changed = true;
     }
+  }
+  bool execute = changed;
+  if (active.status == ActionStatus::NeedsInput) {
+    execute = ImGui::Button("Run");
+    if (execute) {
+      // The values as the panel shows them: also the ones that the user did not
+      // change. Without a widget, there is none.
+      for (const Parameter &parameter : action.GetParameters()) {
+        if (parameter.GetValue().IsEmpty()) {
+          action.SetParameter(parameter.GetName(), Shown(parameter));
+        }
+      }
+    } else if (ImGui::Button("Cancel")) {
+      actions.Release();
+    }
+  }
+  // After all the widgets: it can release the action. It reports a failure
+  // itself.
+  if (execute) {
+    static_cast<void>(actions.Execute());
   }
 }
 
@@ -187,15 +177,9 @@ public:
 };
 
 void DialogPanel::Draw(Context &ctx) {
-  auto &dialog = ctx.Get<DialogState>();
-  DialogState::Request *request = dialog.GetRequest();
-  const ActionState::RunInfo *run = dialog.GetRun();
-  // A run without a widget has nothing to change: no window.
-  if (request == nullptr &&
-      (run == nullptr || std::ranges::none_of(run->action->GetParameters(),
-                                              [](const Parameter &parameter) {
-                                                return HasWidget(parameter);
-                                              }))) {
+  auto &actions = ctx.Get<ActionState>();
+  const ActionState::ActiveAction *active = actions.GetActive();
+  if (active == nullptr) {
     return;
   }
 
@@ -203,19 +187,14 @@ void DialogPanel::Draw(Context &ctx) {
       .left = 0.3F, .top = 0.35F, .width = 0.35F, .height = 0.3F};
   SetNextWindowDefaultRect(DefaultRect);
   // The same window for all the actions: the text before ### is only shown.
-  const std::string title =
-      (request != nullptr ? request->label : run->label) + "###Parameters";
+  const std::string title = active->label + "###Parameters";
   bool open = true;
   if (ImGui::Begin(title.c_str(), &open)) {
-    if (request != nullptr) {
-      DrawRequest(dialog, *request);
-    } else {
-      DrawRun(ctx.Get<ActionState>(), *run);
-    }
+    DrawActive(actions, *active);
   }
   ImGui::End();
   if (!open) {
-    dialog.Close();
+    actions.Release();
   }
 }
 
