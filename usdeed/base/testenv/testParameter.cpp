@@ -34,7 +34,7 @@ public:
                   .hard = {.min = 0.0, .max = 10.0}});
   }
   ED_NS::ActionResult Execute(ED_NS::Context & /*ctx*/) override {
-    return ED_NS::ActionResult::Success();
+    return ED_NS::ActionResult::Done();
   }
 };
 

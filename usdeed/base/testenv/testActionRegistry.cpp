@@ -33,7 +33,7 @@ public:
 
   ED_NS::ActionResult Execute(ED_NS::Context &ctx) override {
     _executedOn = ctx.GetId();
-    return ED_NS::ActionResult::Success();
+    return ED_NS::ActionResult::Done();
   }
 
   [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
@@ -110,7 +110,7 @@ int main() {
                              .type = TfType::Find<int>(),
                              .requirement = ED_NS::Requirement::Required})));
   TF_AXIOM(action->GetQuestion(ctx).empty() && action->CanUpdate());
-  TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Success);
+  TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Done);
   TF_AXIOM(!action->Update(ctx));
   TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;

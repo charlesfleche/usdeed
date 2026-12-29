@@ -40,7 +40,7 @@ public:
   //
   // In another action, the edits are a part of the run of the outer one, which
   // gets the result and decides: after a Failed or Cancelled inner action, its
-  // edits stay unless the outer one does not return Success either.
+  // edits stay unless the outer one does not return Done either.
   ActionResult Run(std::unique_ptr<ActionBase> action);
 
   // Changes some parameters of the last run, and keeps its one entry of the
@@ -57,7 +57,7 @@ public:
   // from before. An update after which the run changes nothing keeps its entry.
   ActionResult Update(const ParameterValues &values);
 
-  // Undoes or redoes one entry of the stack, with Success, also when there is
+  // Undoes or redoes one entry of the stack, with Done, also when there is
   // none, or when the layers changed and the entry was removed with a warning.
   //
   // In an action, only before its first edit: else Failed, and nothing

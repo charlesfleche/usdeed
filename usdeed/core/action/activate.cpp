@@ -102,7 +102,7 @@ ActionResult ActivateAction::Execute(Context &ctx) {
       }
     }
   }
-  return ActionResult::Success();
+  return ActionResult::Done();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

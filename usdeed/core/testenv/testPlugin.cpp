@@ -111,7 +111,7 @@ int main() {
                              [&](const auto &parameter) {
                                return action->NeedsValue(ctx, parameter);
                              })) {
-      TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Success);
+      TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Done);
     }
   }
 

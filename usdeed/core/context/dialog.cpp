@@ -82,7 +82,7 @@ void DialogState::Start(std::unique_ptr<ActionBase> action, DialogMode mode) {
   }
   _request.reset();
   _run = 0;
-  if (result != ActionStatus::Success) {
+  if (result != ActionStatus::Done) {
     return;
   }
   const ActionState::RunInfo *run = actions.GetLastRun();

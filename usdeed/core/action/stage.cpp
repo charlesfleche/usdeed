@@ -83,7 +83,7 @@ namespace {
 }
 
 [[nodiscard]] ActionResult Save(const SdfLayerHandle &layer) {
-  return layer->Save() ? ActionResult::Success()
+  return layer->Save() ? ActionResult::Done()
                        : ActionResult::Failed("cannot save \"" +
                                               layer->GetIdentifier() + "\"");
 }
@@ -151,7 +151,7 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
                                 "\"");
   }
   ActionResult saved = root->IsAnonymous() ? SaveAs(root, path) : Save(root);
-  if (saved != ActionStatus::Success) {
+  if (saved != ActionStatus::Done) {
     return saved;
   }
   // The other layers. Save() returns nothing, and only warns about a layer in
@@ -162,7 +162,7 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
     unsaved += " " + layer->GetIdentifier();
   }
   return unsaved.empty()
-             ? ActionResult::Success()
+             ? ActionResult::Done()
              : ActionResult::Failed("these layers are not saved:" + unsaved);
 }
 
@@ -182,7 +182,7 @@ public:
   // between two iterations, and then destroys the old one.
   ActionResult Execute(Context & /*ctx*/) override {
     ContextManager::GetInstance().SetNextContext(std::make_unique<Context>());
-    return ActionResult::Success();
+    return ActionResult::Done();
   }
 };
 

@@ -19,7 +19,7 @@ ED_NAMESPACE_OPEN_SCOPE
 class Context;
 
 enum class ActionStatus : std::uint8_t {
-  Success,
+  Done,
   // The edits of the run are rolled back, and an error says why.
   Failed,
   // The edits of the run are rolled back, without a message.
@@ -36,7 +36,7 @@ struct [[nodiscard]] ActionResult final {
   // For the user: why it failed. Empty for the other statuses.
   std::string message;
 
-  static ActionResult Success() { return {ActionStatus::Success, {}}; }
+  static ActionResult Done() { return {ActionStatus::Done, {}}; }
   static ActionResult Failed(std::string reason) {
     return {ActionStatus::Failed, std::move(reason)};
   }

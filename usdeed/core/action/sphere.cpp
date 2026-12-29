@@ -136,7 +136,7 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
   sphere.CreateRadiusAttr(FindParameter(SphereTokens->radius)->GetValue());
   sphere.AddTranslateOp().Set(
       FindParameter(SphereTokens->position)->GetValue());
-  return ActionResult::Success();
+  return ActionResult::Done();
 }
 
 // The same sphere, with the two attributes set again.
@@ -147,7 +147,7 @@ std::optional<ActionResult> AddSphereAction::Update(Context &ctx) const {
                    prim.GetAttribute(UsdGeomXformOp::GetOpName(
                                          UsdGeomXformOp::TypeTranslate))
                        .Set(FindParameter(SphereTokens->position)->GetValue());
-  return set ? ActionResult::Success()
+  return set ? ActionResult::Done()
              : ActionResult::Failed("cannot change " + _path.GetString());
 }
 
@@ -202,7 +202,7 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
   for (const SdfPath &path : paths) {
     DefineSphere(target.GetLayer(), path, radius, RandomPosition(rng));
   }
-  return ActionResult::Success();
+  return ActionResult::Done();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

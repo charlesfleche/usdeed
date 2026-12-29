@@ -79,7 +79,7 @@ ActionResult SelectAction::Execute(Context &ctx) {
   }
   // No edit, so no entry in the undo stack.
   if (wanted == selected) {
-    return ActionResult::Success();
+    return ActionResult::Done();
   }
 
   if (!stage->GetSessionLayer()->PermissionToEdit()) {
@@ -89,7 +89,7 @@ ActionResult SelectAction::Execute(Context &ctx) {
   const bool set =
       StageState::MakeSelectionCollection(stage).GetIncludesRel().SetTargets(
           {wanted.begin(), wanted.end()});
-  return set ? ActionResult::Success()
+  return set ? ActionResult::Done()
              : ActionResult::Failed("USD refused the paths to select");
 }
 

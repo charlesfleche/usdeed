@@ -161,7 +161,7 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
   ActionResult result = action->Execute(ctx);
   LayerTracker::Record record = _tracker->Stop();
 
-  if (result != ActionStatus::Success) {
+  if (result != ActionStatus::Done) {
     RollBack(record, label);
     return Report(std::move(result), label);
   }
@@ -252,7 +252,7 @@ ActionResult ActionState::Update(const ParameterValues &values) {
     record = _tracker->Stop();
   }
   // A missed edit: the entry would not hold all of the update.
-  if (*result == ActionStatus::Success && !record.missed) {
+  if (*result == ActionStatus::Done && !record.missed) {
     Keep(run, std::move(record.diff));
     if (again) {
       run.info.action = std::move(again);
@@ -262,7 +262,7 @@ ActionResult ActionState::Update(const ParameterValues &values) {
   // Back to the previous result.
   RollBack(record, run.info.label);
   CopyValues(before, *run.info.action);
-  if (*result == ActionStatus::Success) {
+  if (*result == ActionStatus::Done) {
     return failed("an edit was not recorded");
   }
   return Report(*std::move(result), run.info.label);
@@ -297,7 +297,7 @@ ActionResult ActionState::Step(Direction direction) {
   if (inRun) {
     _tracker->Start();
   }
-  return ActionResult::Success();
+  return ActionResult::Done();
 }
 
 ED_NAMESPACE_CLOSE_SCOPE
