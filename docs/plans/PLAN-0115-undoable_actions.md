@@ -10,19 +10,19 @@ The user starts an action, for example from a button. The action edits the stage
 
 A plugin author writes one small class for a new action.
 
-This is a prototype. The maintainer approved this plan on 2026-12-27, after an interactive session.
+This is a prototype. The maintainer approved this plan on 2026-12-27, after an interactive session. A second session, on 2026-12-29, changed the actions and their parameters: Tasks 14 to 16 replace a part of what Tasks 7, 8, 12, and 13 made.
 
 ## Concepts
 
 | Concept | Role | Library |
 |---|---|---|
 | Action | What the user starts: a name, a description, parameters, and the code that edits the stage | `usdeed_base` |
-| Run | One execution of an action: its action object, its parameter values, and its undo entry | `usdeedCore` |
+| Active action | The last action, while the user can still change its parameters: its object, its last result, and its undo entry | `usdeedCore` |
 | Recorder | The state delegate of one layer. It reads the old values before each edit | `usdeedCore` |
-| Diff | The old and the new values of all that a run changed, in all the layers | `usdeedCore` |
-| Command | One entry of the undo stack. The command of a run holds its diff | `usdeed_base` |
+| Diff | The old and the new values of all that an action changed, in all the layers | `usdeedCore` |
+| Command | One entry of the undo stack. The command of an action holds its diff | `usdeed_base` |
 
-A Tool, such as a transform widget, is a separate concept, for later. It will call `Update` during a drag.
+A Tool, such as a transform widget, is a separate concept, for later. During a drag, it will set the parameters of the active action and execute it again. At the release of the mouse, it will release the action.
 
 ## Design decisions
 
@@ -52,38 +52,58 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 
 ### Actions
 
-- **`Execute` returns an enum**: `Success`, `Failed` (roll back, and report), or `Cancelled` (roll back silently). A USD error alone does not roll back.
-- **Each run has its own action object.** `ActionRegistry::GetAction()`, which shares one object, becomes `CreateAction()`. The action can then keep in its members what `Execute` made, for `Update`.
-- **`Prepare` is optional.** It sets the first parameter values, once, before the first `Execute`. A random position is drawn there: a later run with the same parameters gives the same result.
-- **`GetQuestion` is optional.** It gives the question that the UI asks before the run, or nothing. The action does not draw. New Stage uses it.
-- **`CanUpdate` is optional.** False when the values must not change after the run: no dialog then stays open. Save Stage uses it.
-- **`Update` is optional.** It applies new parameter values after `Execute`. By default, the editor rolls the run back and calls `Execute` again. An action can override it to edit in place, which is faster.
-  - The rule: `Update` gives the same result as a roll back and a new `Execute` with the same values. A test checks it for each action that overrides it.
-  - If the new values fail, the editor restores the previous result.
-  - An update with a missed edit fails too: the entry would not hold all of it. The missed edit stays.
-  - `Update` is `const`, and a new execution uses a new action object: only `Execute` sets members, so a failure leaves no wrong one.
-  - A new execution is recorded together with the undo of the old diff. The diff of the update then goes from the previous result to the new one, as for an update in place.
-  - A run can be updated after it succeeded, also without an edit: the entry then comes with the first edit. A run whose update removes all its edits keeps its empty entry: the stack has no way to remove one, and an update can fill it again.
-  - A run that missed an edit, or called `Undo` or `Redo`, cannot be updated.
-  - This is what Blender does: its redo panel runs the operator again, and a drag of an object edits it in place, always from the original position. Take the ideas only: the code of Blender is GPL.
-  - Rejected: only the new execution, which makes the object again on each move of a slider. Only an `Update` that each author must write.
-- **All the changes of a run are one undo entry.** The run ends when another action starts (a selection is an action too), when its dialog closes, or on undo or redo. The release of the mouse does not end it. Undo removes all the result. Redo restores the last version, without the dialog.
-- **An edit is recorded only during a run.** One run lasts for one call of `Execute` or `Update`: nothing stays open between two frames.
+- **The action knows all about itself.** It holds its parameters, and its result says what comes next. A caller makes the action, sets its parameters, and gives it to `ActionState::Run`. It does not say which UI the action needs.
+  - Before, the state of a run was in `ActionState`, in `DialogState`, and in the caller. `Prepare`, `Update`, `CanUpdate`, `GetQuestion`, `Requirement`, `ParameterValues`, `Parameters`, `DialogState`, and `DialogMode` go away.
+- **`Execute` returns a struct**: a status, and a message for `NeedsInput` and `Failed`. A USD error alone does not roll back.
+
+  | Status | Edits of this `Execute` | In the UI | For a script |
+  |---|---|---|---|
+  | `Done` | Kept | No panel | Success |
+  | `Adjustable` | Kept | The panel: each change of a parameter executes again | Success |
+  | `NeedsInput` | None: an edit is rolled back, with an error | The panel, with the message: its "Run" button executes again | An error |
+  | `Failed` | Rolled back, with an error | An open panel stays, with the message | An error |
+  | `Cancelled` | Rolled back, without a message | The panel closes | It stops |
+
+  - Rejected: flags, which allow combinations without a meaning, such as failed and done.
+  - `NeedsInput` and `Adjustable` are not the same: an execution at each change would save a file at each key press in its path.
+- **`ActionState` holds the active action.** `Run` takes the ownership of an action, and executes it once. After `Adjustable` or `NeedsInput`, it becomes the active action. The panel shows the active action, and nothing else tells it to open.
+  - The active action is released after `Done` or `Cancelled`, when its panel closes, on undo or redo, at the start of another action from outside (a selection is an action too), also if that one fails, and when an edit from outside changed what it edited.
+  - After a first `Execute` that failed, nothing becomes active.
+  - An action that runs in another one never becomes active: the outer one gets its result.
+  - An action that called `Undo` or `Redo`, or that missed an edit, never becomes active.
+- **`Execute` runs again on the result of the last one.** The editor does not roll back before. The action keeps in its members what it needs to change its result.
+  - Rejected: a roll back before each `Execute`, as Blender does. The author has less to write, but the notices and the recomposition of the stage are expensive.
+  - The rule: the result is the same as one `Execute` of a new action with the same values, on the first stage. A test checks it for each action that returns `Adjustable`.
+  - The rule: an action changes its members only when nothing can fail any more. After `Failed`, the editor rolls back the edits of this `Execute` only, the last result stays, and the action stays active. The parameters keep the values of the user, and the panel its kind (`Adjustable` or `NeedsInput`).
+  - If the roll back is not complete, or if an edit was missed, the action is released: its members can be wrong.
+- **All the edits of the active action are one undo entry.** It is the session of the undo: each `Execute` merges its edits in the entry. The entry comes with the first edit. An entry that becomes empty stays: the stack has no way to remove one.
+  - Rejected: an id on each command, as in `QUndoCommand`, with an RAII object that gives the id. Only the active action merges, and it knows its entry. Several actions in one entry can need more, later.
+  - The release of the mouse does not end it. Undo removes all the result. Redo restores the last version, without the panel.
+- **An edit is recorded only during an `Execute`.** Nothing stays open between two frames.
+- **`CreateAction` returns null** for a type that is not an action.
+- **`CanExecute` is static**, and gets only the context. It says if the user can start the action from a button, before any parameter is set. The UI calls it at each frame, so it must not make an action and its parameters.
+  - `ActionFactory<T>` calls `T::CanExecute`: the factory is already registered for the `TfType` of the action.
+  - Each action must write it, also when it only returns true. `ActionBase` has no default, and a concept on `T` in `ActionFactory` makes a missing or wrong `CanExecute` a compile error.
+  - Rejected: a pure virtual function, which gives the same guarantee but needs an object. A default in `ActionBase`: a wrong name would compile, and the default would be used.
+  - Rejected: a map in `ActionRegistry` from the `TfType` to the function. It is a second registration of the same type, to keep the same as the first.
+  - `Run` does not call it: Activate can run on given prims without a selection. `Execute` checks what it needs, and returns `Failed` with a reason.
+- **All the panels are generated** from the parameters. Later, a plugin will register its own UI for an action, apart from the action: `usdeed_base` stays without ImGui.
+- **The panel executes after it has drawn all the parameters**: `Execute` can release the action.
 
 ### Parameters
 
 - **The names are `TfToken`**, declared by the action with `TF_DECLARE_PUBLIC_TOKENS` in a small header, so that a wrong name does not compile.
-- **The values are given to `Run()` and `Update()` by name**, in a map from `TfToken` to `VtValue`. The caller gives only some of them. The author always gets all of them, checked.
-  - Rejected: `VtDictionary`, whose keys are text.
-- **A parameter is a small description in C++**: a name, a text, a default `VtValue`, and optional soft and hard limits. The type is the type of the default value.
+- **A parameter is a class**: a name, a text, a `TfType`, optional soft and hard limits, and a `VtValue`. The setter checks the type, the hard limits, and that a number is not a NaN. A wrong value is refused, with an error.
   - Rejected: `UsdAttribute`, which needs a stage. `plugInfo.json`: the name of an action never loads its plugin, but its parameters can.
+  - The enums of the parameters must be registered with `TfType`.
+- **An empty value means "not set".** `Execute` decides what to do with it: it returns `NeedsInput`, or it sets the value. A random position is drawn there, and stays the same in each later `Execute`. The parameters of the action are the only place of the values.
+- **"Run" sets the values as the panel shows them**: a box that is not checked becomes false. A parameter without a widget stays empty.
 - **`usdeed_base` links `vt`**, for `VtValue`. Measure the start before and after. `usdeedCore` already loads `vt` at the start.
-- **A required parameter without a value** is asked before the action runs.
 - **No memory of the last values** in this prototype.
 
 ### Lazy loading
 
-`CanExecute` needs the code of the action. The UI calls it only when the plugin is loaded. Else the action looks available, and `CanExecute` is called on the click.
+`CanExecute` needs the code of the action. The UI calls it only when the plugin is loaded. Else the action looks available, and the button calls `CanExecute` on the click, before it makes the action.
 
 ### Commands
 
@@ -96,11 +116,12 @@ A Tool, such as a transform widget, is a separate concept, for later. It will ca
 
 ### Stages
 
-- **New Stage** makes a new context, so the undo history is lost. It asks for a confirmation only if a layer other than a session layer has unsaved changes.
-- **Save Stage** never asks for a confirmation. It asks for a path only if the root layer has none, in a text field, and overwrites an existing file. For a layer in memory, it checks the path, writes the file with `Export`, gives the path to the layer with `SetIdentifier`, then saves it: the stage and the undo history stay. Only `.usda` works: `SetIdentifier` refuses the other formats for a layer in memory. Then `UsdStage::Save` saves the other layers with unsaved changes, also the referenced ones, but not the session layers. The action fails if a layer still has unsaved changes, for example a sublayer in memory: it has no file.
+- **New Stage** makes a new context, so the undo history is lost. Its parameter "Discard unsaved changes" is a `bool`, empty by default. If a layer other than a session layer has unsaved changes, and the parameter is not true, the result is `NeedsInput`. Else it is `Done`. So a script cannot lose changes without saying so.
+- **Save Stage** never asks for a confirmation. If the root layer has no file and the path is empty, the result is `NeedsInput`. It overwrites an existing file. For a layer in memory, it checks the path, writes the file with `Export`, gives the path to the layer with `SetIdentifier`, then saves it: the stage and the undo history stay. Only `.usda` works: `SetIdentifier` refuses the other formats for a layer in memory. Then `UsdStage::Save` saves the other layers with unsaved changes, also the referenced ones, but not the session layers. The action fails if a layer still has unsaved changes, for example a sublayer in memory: it has no file.
 
 ## Out of scope
 
+- A custom UI for an action, or for a type of parameter.
 - The transform widget, the tools, and modal operations.
 - Python.
 - Keyboard shortcuts, and the searchable menu.
@@ -128,6 +149,9 @@ In the order of implementation.
 | 11 | #231 Add the Activate action | Also in each row of the hierarchy | 9 |
 | 12 | #232 Add the New Stage action | With its confirmation | 4 |
 | 13 | #233 Add the Save Stage action | With its path | 8 |
+| 14 | Give a reason with the result of an action | `ActionResult` is a struct, with a status and a message | 13 |
+| 15 | Keep the parameters in the action | The `Parameter` class and its checks, the enums in `TfType`, `Run` takes an action, and `CanExecute` is static. No `Prepare` | 14 |
+| 16 | Hold the active action in `ActionState` | `Adjustable` and `NeedsInput`, `Execute` again in place, and the panel. No `Update`, `CanUpdate`, `GetQuestion`, `DialogState`, or `DialogMode` | 15 |
 
 ## Facts
 
