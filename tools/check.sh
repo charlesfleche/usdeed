@@ -162,13 +162,25 @@ tidy_file() {
   local key status=0
   key=$(tidy_key "$1") && [[ -e $cache/passed/$key ]] && return 0
   echo "$1"
+  SECONDS=0
   # --config-file: see .clang-tidy.
   clang-tidy -p build/clang --config-file=.clang-tidy --quiet "$1" || status=$?
+  echo "$SECONDS" >"$cache/seconds/${1//\//%}"
   # The key again: a file that changed during the run did not pass.
   if ((status == 0)) && [[ -n $key && $key == "$(tidy_key "$1")" ]]; then
     : >"$cache/passed/$key"
   fi
   return "$status"
+}
+
+# The files of $1, the slowest first, so that none runs alone at the end: by the
+# time of their last run, and the new ones before, the largest first.
+slowest_first() {
+  local file seconds
+  while read -r file; do
+    seconds=$(cat "$cache/seconds/${file//\//%}" 2>/dev/null)
+    printf '%s\t%s\t%s\n' "${seconds:-999999}" "$(stat -c %s "$file")" "$file"
+  done <<<"$1" | sort -k 1,1nr -k 2,2nr | cut -f 3
 }
 
 # clang-tidy runs on each header too: misc-include-cleaner checks only the
@@ -187,10 +199,11 @@ check_tidy() {
   # shortcut: nothing removes the old entries, which are empty files. Delete
   # the folder if it gets large.
   cache=$(git rev-parse --git-common-dir)/tidy-cache || return 1
-  mkdir -p "$cache/passed" && tidy_inputs "$files" || return 1
+  mkdir -p "$cache/passed" "$cache/seconds" && tidy_inputs "$files" || return 1
   export logs cache
   export -f tidy_key tidy_file
-  xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'tidy_file "$1"' tidy_file <<<"$files"
+  slowest_first "$files" |
+    xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'tidy_file "$1"' tidy_file
 }
 
 # No unusedFunction: the users of base are not checked. cppcheck does not read
