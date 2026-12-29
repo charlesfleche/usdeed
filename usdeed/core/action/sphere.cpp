@@ -130,8 +130,8 @@ ActionResult AddSphereAction::Execute(Context &ctx, const Parameters &params) {
   if (!sphere) {
     return ActionResult::Failed;
   }
-  sphere.CreateRadiusAttr(VtValue(params.Get<double>(SphereTokens->radius)));
-  sphere.AddTranslateOp().Set(params.Get<GfVec3d>(SphereTokens->position));
+  sphere.CreateRadiusAttr(params.GetValue(SphereTokens->radius));
+  sphere.AddTranslateOp().Set(params.GetValue(SphereTokens->position));
   return ActionResult::Success;
 }
 
@@ -140,10 +140,10 @@ std::optional<ActionResult>
 AddSphereAction::Update(Context &ctx, const Parameters &params) const {
   const UsdPrim prim = GetValidStage(ctx)->GetPrimAtPath(_path);
   const bool set = prim.GetAttribute(UsdGeomTokens->radius)
-                       .Set(params.Get<double>(SphereTokens->radius)) &&
+                       .Set(params.GetValue(SphereTokens->radius)) &&
                    prim.GetAttribute(UsdGeomXformOp::GetOpName(
                                          UsdGeomXformOp::TypeTranslate))
-                       .Set(params.Get<GfVec3d>(SphereTokens->position));
+                       .Set(params.GetValue(SphereTokens->position));
   return set ? ActionResult::Success : ActionResult::Failed;
 }
 
