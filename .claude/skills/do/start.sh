@@ -38,6 +38,13 @@ if [[ ! -d $worktree ]]; then
   fi
 fi
 
+# For clangd. The clang build also has the UI tests. While this build is missing,
+# clangd ignores the link and uses build/compile_commands.json.
+database=$worktree/compile_commands.json
+if [[ ! -e $database && ! -L $database ]]; then
+  ln -s build/clang/compile_commands.json "$database"
+fi
+
 # The worktree can belong to another clone, so it fetches too.
 git -C "$worktree" fetch --quiet origin main
 if on_github; then
