@@ -104,7 +104,7 @@ Build:
 cmake --build build -j$(nproc)
 ```
 
-Each worktree has its own `build` directory. A full Debug rebuild takes about 20 seconds on the maintainer machine. Each build directory has its `compile_commands.json`. For clangd, a `compile_commands.json` at the root (ignored by Git) can be a link to one of them, for example `build/compile_commands.json`.
+Each worktree has its own `build` directory. A full Debug rebuild takes about 20 seconds on the maintainer machine. Each build directory has its `compile_commands.json`. For clangd, a `compile_commands.json` at the root (ignored by Git) can be a link to one of them. `/do` makes the link to `build/clang/compile_commands.json`, which also has the UI tests.
 
 Other dependencies: GLFW 3.4, OpenGL, mold (optional linker). CMake downloads Dear ImGui v1.92.7 with `FetchContent` (see `extern/CMakeLists.txt`).
 

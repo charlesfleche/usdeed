@@ -182,6 +182,8 @@ Start the implementer. Tell it these rules:
 - First, call the Skill tool with `ponytail:ponytail`. The user asked for ponytail for this agent.
 - Follow `CLAUDE.md` in the worktree, and the rules of this skill about `cd`, `git -C`, and absolute paths.
 - Configure a build directory in the worktree: `cmake -S <worktree> -B <worktree>/build -DCMAKE_BUILD_TYPE=Debug -DUSD_ROOT=<usd root>`. `<usd root>` is the most recent OpenUSD install: find it with `ls -d /home/charles/opt/OpenUSD-v*/ | sort -V | tail -1`. Build with `cmake --build <worktree>/build -j`. Fix all new compiler warnings. If tests exist, run them.
+- For clangd, also configure the `clang` preset, without a build: `cmake -S <worktree> --preset clang -DUSD_ROOT=<usd root>`. `start.sh` made the link to its `compile_commands.json`.
+- Find C++ symbols with the `LSP` tool (clangd) if it is available: definitions, references, callers. It does not see strings, `plugInfo.json`, or CMake files, and its results are incomplete, without a warning, while it builds its index. Before a rename, or a change of an interface, compare its references with a text search.
 - Commit as often as you want, with `git -C <worktree> add` and `git -C <worktree> commit`. Never push. Step 7 writes the commits again, so they do not have to follow "Commits" yet. Still give the agent the text of that section: each message has the `Issue` line, and the reasons in the messages are the only memory of this work for the later sessions.
 - When the issue is done, its last commit has the `Done: #<number>` line. If the issue needs no change, make this commit with `--allow-empty`, and say why in its message.
 - Address each answer and each review comment of the user that you receive.
