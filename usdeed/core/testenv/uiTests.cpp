@@ -52,8 +52,11 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <initializer_list>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -62,6 +65,23 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
+
+namespace {
+
+// NeedsInput for the first of these parameters that has no value, or nothing.
+[[nodiscard]] std::optional<ActionResult>
+NeedsInputFor(const ActionBase &action, std::initializer_list<TfToken> names) {
+  const auto *unset = std::ranges::find_if(names, [&](const TfToken &name) {
+    return action.FindParameter(name)->GetValue().IsEmpty();
+  });
+  if (unset == names.end()) {
+    return std::nullopt;
+  }
+  return ActionResult{.status = ActionStatus::NeedsInput,
+                      .message = "there is no value for " + unset->GetString()};
+}
+
+} // namespace
 
 // What no action of the app has: an adjustable action that needs a value, with
 // one parameter of each type. Only the UI tests declare its type. It writes its
@@ -91,7 +111,7 @@ public:
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
-    if (auto needs = NeedsInputFor({TfToken("name")})) {
+    if (auto needs = NeedsInputFor(*this, {TfToken("name")})) {
       return *needs;
     }
     GetValidStage(ctx)->GetRootLayer()->SetComment(
@@ -116,7 +136,7 @@ public:
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
-    if (auto needs = NeedsInputFor({TfToken("other")})) {
+    if (auto needs = NeedsInputFor(*this, {TfToken("other")})) {
       return *needs;
     }
     GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
@@ -147,8 +167,9 @@ public:
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 
   ActionResult Execute(Context &ctx) override {
-    if (auto needs = NeedsInputFor({TfToken("flag"), TfToken("least"),
-                                    TfToken("most"), TfToken("point")})) {
+    if (auto needs =
+            NeedsInputFor(*this, {TfToken("flag"), TfToken("least"),
+                                  TfToken("most"), TfToken("point")})) {
       return *needs;
     }
     GetValidStage(ctx)->GetRootLayer()->SetComment(

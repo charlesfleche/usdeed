@@ -9,8 +9,6 @@
 #include <pxr/pxr.h>
 
 #include <cstdint>
-#include <initializer_list>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -104,10 +102,6 @@ protected:
   void AddParameter(ParameterDescription description) {
     _parameters.emplace_back(std::move(description));
   }
-
-  // NeedsInput for the first of these parameters that has no value, or nothing.
-  [[nodiscard]] std::optional<ActionResult>
-  NeedsInputFor(std::initializer_list<PXR_NS::TfToken> names) const;
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionBase);

@@ -1,5 +1,4 @@
 ed::ActionBase::FindParameter(pxr::TfToken const&) const
-ed::ActionBase::NeedsInputFor(std::initializer_list<pxr::TfToken>) const
 ed::ActionBase::SetParameter(pxr::TfToken const&, pxr::VtValue const&)
 ed::ActionBase::~ActionBase()
 ed::ActionRegistry::CanExecute(ed::Context&, pxr::TfType const&)

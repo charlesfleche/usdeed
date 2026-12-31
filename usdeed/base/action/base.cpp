@@ -10,8 +10,6 @@
 #include <pxr/pxr.h>
 
 #include <algorithm>
-#include <initializer_list>
-#include <optional>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -36,18 +34,6 @@ bool ActionBase::SetParameter(const TfToken &name, const VtValue &value) {
     return false;
   }
   return found->Set(value);
-}
-
-std::optional<ActionResult>
-ActionBase::NeedsInputFor(std::initializer_list<TfToken> names) const {
-  for (const TfToken &name : names) {
-    if (FindParameter(name)->GetValue().IsEmpty()) {
-      return ActionResult{.status = ActionStatus::NeedsInput,
-                          .message =
-                              "there is no value for " + name.GetString()};
-    }
-  }
-  return std::nullopt;
 }
 
 ED_NAMESPACE_CLOSE_SCOPE
