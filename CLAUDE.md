@@ -302,7 +302,7 @@ The plugin system uses only OpenUSD `Plug` and `TfType`. Each extension type is 
 Libraries:
 
 - `usdeed/base`: shared library `usdeed_base`. It holds the extension points and their registries. It links only `tf`, `plug`, and `vt` (the values of the parameters).
-- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, and context states, and the record of the edits for undo. It links ImGui, Hydra, and `usdImaging`.
+- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, tools, and context states, and the record of the edits for undo. It links ImGui, Hydra, and `usdImaging`.
 - `usdeed/bin`: the `usdeed` executable. It registers the plugins and runs the systems.
 - `usdeed/scratch`: experiments. They are not in the build.
 
@@ -314,9 +314,10 @@ Extension points in `usdeed/base`:
 | Panel | `PanelBase` | `REGISTER_PANEL` | Draws one ImGui window. |
 | Action | `ActionBase` | `REGISTER_ACTION` | What the user starts. It holds its parameters, edits the stage, and returns an `ActionResult`. |
 | Command | `CommandBase` | None: the code that pushes a command makes it | One entry of the undo stack, with `Redo()` and `Undo()`. |
+| Tool | `ToolBase` | `REGISTER_TOOL` | What the user works with in the viewport. A context has one active tool, or none. It is updated once in each frame. The action Set Active Tool sets it. |
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
-A `Context` holds the editor state (stage, selection, UI, actions and their undo stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+A `Context` holds the editor state (stage, selection, active tool, UI, actions and their undo stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
 
 An action holds its parameters, and `Execute()` says what comes next: `Done`, `Adjustable`, `NeedsInput`, `Failed`, or `Cancelled`. `ActionState` (`usdeed/core/context/action.h`) runs the actions, records their edits, and holds the active action: the one that the user can still change. The panel `DialogPanel` shows it: after `Adjustable`, each change executes it again, in place, and after `NeedsInput`, only its "Run" button. All the `Execute()` of the active action are one undo entry.
 

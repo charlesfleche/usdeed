@@ -38,6 +38,10 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Plugin"
                     },
+                    "ed::ToolPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Tools"
+                    },
                     "ed::UndoPanel": {
                         "bases": ["ed::PanelBase"],
                         "displayName": "Undo"
@@ -77,6 +81,10 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Select"
                     },
+                    "ed::SetActiveToolAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Set Active Tool"
+                    },
                     "ed::UndoAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Undo"
@@ -95,6 +103,10 @@
                     "ed::StageState": {
                       "bases": ["ed::ContextStateBase"],
                       "displayName": "StageState"
+                    },
+                    "ed::ToolState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "ToolState"
                     },
                     "ed::UiState": {
                         "bases": ["ed::ContextStateBase"],

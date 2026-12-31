@@ -12,6 +12,8 @@ add_library(usdeedCoreObjects
   action/sphere.h
   action/stage.cpp
   action/stage.h
+  action/tool.cpp
+  action/tool.h
   action/types.cpp
   action/types.h
   action/undo.cpp
@@ -22,6 +24,8 @@ add_library(usdeedCoreObjects
   context/selection.h
   context/stage.cpp
   context/stage.h
+  context/tool.cpp
+  context/tool.h
   context/ui.cpp
   context/ui.h
 
@@ -66,6 +70,7 @@ add_library(usdeedCore
   panel/plugin.cpp
   panel/select.cpp
   panel/select.h
+  panel/tool.cpp
   panel/undo.cpp
 
   system/ui.cpp
@@ -128,7 +133,10 @@ ed_add_test(testTracker usdeedCoreObjects)
 # The runs of the actions.
 ed_add_test(testRun usdeedCoreObjects)
 
-# A plugin that testRun loads, in a folder of its own for its plugInfo.json.
+# The active tool, and the action that sets it.
+ed_add_test(testTool usdeedCoreObjects)
+
+# A plugin that testRun and testTool load, in a folder of its own for its plugInfo.json.
 add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)
 set_target_properties(testLazyPlugin
   PROPERTIES
@@ -141,8 +149,10 @@ file(GENERATE
   OUTPUT $<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json
   INPUT ${CMAKE_CURRENT_SOURCE_DIR}/testenv/lazyPlugInfo.json
 )
-add_dependencies(testRun testLazyPlugin)
-target_compile_definitions(testRun
-  PRIVATE
-    ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
-)
+foreach (test testRun testTool)
+  add_dependencies(${test} testLazyPlugin)
+  target_compile_definitions(${test}
+    PRIVATE
+      ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
+  )
+endforeach ()

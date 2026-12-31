@@ -5,6 +5,7 @@
 
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
+#include "usdeed/core/context/tool.h"
 #include "usdeed/core/context/ui.h"
 
 #include "usdeed/ed.h"
@@ -12,6 +13,8 @@
 #include <usdeed/base/context/manager.h>
 #include <usdeed/base/system/registry.h>
 #include <usdeed/base/system/system.h>
+#include <usdeed/base/tool/base.h>
+#include <usdeed/base/tool/registry.h>
 
 #include <pxr/base/gf/vec2i.h>
 #include <pxr/base/tf/diagnostic.h>
@@ -179,6 +182,20 @@ public:
         TfStringify(Get<GfVec3d>(TfToken("point"))));
     return {.status = ActionStatus::Done};
   }
+};
+
+// How many times the app updated UiTestTool.
+[[nodiscard]] int &ToolUpdates() {
+  static int updates = 0;
+  return updates;
+}
+
+} // namespace
+
+// A tool that records what it gets. Only the UI tests declare its type.
+class UiTestTool final : public ToolBase {
+public:
+  void Update(Context & /*ctx*/) override { ++ToolUpdates(); }
 };
 
 namespace {
@@ -748,6 +765,30 @@ void RegisterStageTests(ImGuiTestEngine *engine) {
   };
 }
 
+void RegisterToolTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "activates");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    const char *button = "//Tools/ed::UiTestTool";
+    const auto active = [] {
+      return CurrentContext().Get<ToolState>().GetActiveType();
+    };
+    IM_CHECK(active().IsUnknown());
+
+    ctx->ItemClick(button);
+    IM_CHECK(active() == TfType::Find<UiTestTool>());
+    // Once in each frame.
+    const int updates = ToolUpdates();
+    const int frame = ImGui::GetFrameCount();
+    ctx->Yield(3);
+    IM_CHECK_EQ(ToolUpdates() - updates, ImGui::GetFrameCount() - frame);
+
+    // A click on the active tool turns it off.
+    ctx->ItemClick(button);
+    IM_CHECK(active().IsUnknown());
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -913,6 +954,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterActivateTests(engine);
   RegisterViewportTests(engine);
   RegisterStageTests(engine);
+  RegisterToolTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs
@@ -1071,6 +1113,8 @@ TF_REGISTRY_FUNCTION(TfType) {
         .SetFactory<ED_NS::ActionFactory<ED_NS::UiNoWidgetAction>>();
     TfType::Define<ED_NS::UiUnsetAction, TfType::Bases<ED_NS::ActionBase>>()
         .SetFactory<ED_NS::ActionFactory<ED_NS::UiUnsetAction>>();
+    TfType::Define<ED_NS::UiTestTool, TfType::Bases<ED_NS::ToolBase>>()
+        .SetFactory<ED_NS::ToolFactory<ED_NS::UiTestTool>>();
   }
 }
 
