@@ -501,6 +501,10 @@ void TestSpheres() {
                mark, "cannot hold new root prims");
   mark.Clear();
   TF_AXIOM(!fixture.Has("/Sphere3"));
+  CheckFailure(fixture.actions.Run(Make(ActionType("CylinderAction"))), mark,
+               "cannot define /Cylinder");
+  mark.Clear();
+  TF_AXIOM(!fixture.Has("/Cylinder1"));
 }
 
 // "Add cylinders" leaves the prims that the stage already has as they are.
