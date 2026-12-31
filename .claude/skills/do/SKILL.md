@@ -230,7 +230,7 @@ Run `next.sh` only after work on an issue. Without this work, the sessions would
 
 ### 5. Reviews
 
-The reviews happen one time for each round, just before the push. They cover all the commits after the floor, with all the issues together. First, look for a conflict (see "Conflicts with main"), so that the reviewers see the final code.
+The reviews happen one time for each round, just before the push. They cover all the commits after the floor, with all the issues together. First, look for a conflict and for old checks (see "Conflicts with main"), so that the reviewers see the final code, and the push does not repeat the static checks.
 
 If the newest end comment of the pull request says "not reviewed since <sha>" (see "Failed checks"), the reviews start there: in steps 5 and 6, use this `<sha>` as `<floor>`. Step 7 still uses the floor of `floor.sh`.
 
@@ -456,16 +456,19 @@ This is for a pull request to `main`. Look for a conflict with the local branch,
 ```sh
 git -C <worktree> fetch origin main
 git -C <worktree> merge-tree --write-tree --name-only origin/main HEAD
+git -C <worktree> log --oneline HEAD..origin/main -- tools/check.sh tools/githooks
 ```
 
-The exit code is 1 if there is a conflict. If there is none, do nothing: the squash merge does not need a recent branch.
+The exit code of the second command is 1 if there is a conflict. The third command prints something if the checks of the branch are old. The push runs the `tools/check.sh` of the branch, not the one of `main`: an old one can ignore `static`, and check again at the push the code that already passed.
 
-Tell the implementer to fix the conflict and to build:
+If there is no conflict and the checks are not old, do nothing: the squash merge does not need a recent branch.
+
+Else, tell the implementer to bring `main` into the branch, to fix the conflict if there is one, and to build:
 
 - **No commit of the work is on GitHub** (the floor is a commit of `main`): `git -C <worktree> rebase origin/main`.
 - **Else**, the history on GitHub must stay. The merge of `main` goes directly on the commits that are on GitHub, and the local commits go on top of it:
   1. Write down the last commit: `git -C <worktree> rev-parse HEAD` gives `<old>`.
-  2. `git -C <worktree> reset --hard origin/<branch>`, then `git -C <worktree> merge origin/main`. The message of the merge says what was in conflict, and how it was solved.
+  2. `git -C <worktree> reset --hard origin/<branch>`, then `git -C <worktree> merge origin/main`. The message of the merge says why it was necessary: what was in conflict and how it was solved, or that the checks were old.
   3. If there were local commits: `git -C <worktree> cherry-pick origin/<branch>..<old>`.
 
 If the round has only this merge, skip step 7. If its conflicts needed more than a mechanical fix, the reviewers of step 5 look at the merge: `git -C <worktree> show --remerge-diff HEAD`. Then do step 8.
