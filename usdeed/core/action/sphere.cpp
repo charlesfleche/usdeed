@@ -212,6 +212,12 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
   if (!_paths.empty() && !stage->HasLocalLayer(layer)) {
     return {.status = ActionStatus::Failed, .message = LeftStage};
   }
+  // The stage does not see a muted layer: the names that are free there can be
+  // taken in it. The layer is null when the muting destroyed it.
+  if (!layer || stage->IsLayerMuted(layer->GetIdentifier())) {
+    return {.status = ActionStatus::Failed,
+            .message = "the layer of the edit target is muted"};
+  }
   // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
   if (!layer->PermissionToEdit()) {
     return {.status = ActionStatus::Failed,

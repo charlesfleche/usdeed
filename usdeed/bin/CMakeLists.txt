@@ -64,5 +64,7 @@ if (UNIX AND NOT APPLE)
   set_tests_properties(testApp.start.valgrind PROPERTIES
     LABELS valgrind
     TIMEOUT 300
-    ENVIRONMENT "OFFSCREEN_TIMEOUT=280")
+    # Not the GPU: valgrind does not know the memory that its driver shares with
+    # the kernel, and tools/valgrind.supp is for the software driver.
+    ENVIRONMENT "OFFSCREEN_TIMEOUT=280;OFFSCREEN_SOFTWARE=1")
 endif ()
