@@ -1281,6 +1281,72 @@ void RegisterRotateTests(ImGuiTestEngine *engine) {
   };
 }
 
+// The scale handles of the Transform tool.
+void RegisterScaleTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "scales");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+    const auto entries = [] { return Actions().GetCommandStack().GetSize(); };
+    ctx->ItemClick("//Tools/Transform");
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+
+    // A drag of the box of X scales on this axis only.
+    const auto start = RootLayerText();
+    const auto count = entries();
+    const Gizmo gizmo = CurrentGizmo();
+    ctx->MouseMoveToPos(OnAxis(gizmo, 0, 0.725));
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(OnAxis(gizmo, 0, 1.45));
+    IM_CHECK(!DialogShown(ctx));
+    IM_CHECK_GT(ValuesOf(sphere).scale[0], 1.8F);
+    IM_CHECK_LT(ValuesOf(sphere).scale[0], 2.2F);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK_EQ(ValuesOf(sphere).scale[1], 1.0F);
+    IM_CHECK_EQ(ValuesOf(sphere).scale[2], 1.0F);
+    IM_CHECK(ValuesOf(sphere).translate == GfVec3d(0.0));
+    IM_CHECK_EQ(entries(), count + 1);
+    // One undo takes all of the drag back.
+    Undo(1);
+    IM_CHECK(RootLayerText() == start);
+
+    // Two prims: each one scales around its own pivot, and the panel shows the
+    // factors. A drag through the center stops at a small positive value.
+    const SdfPath second("/UiSecond");
+    AddSelectedSphere(ctx, second);
+    IM_CHECK(ValuesOf(second).translate == GfVec3d(2, 0, 0));
+    const auto two = RootLayerText();
+    const Gizmo both = CurrentGizmo();
+    ctx->MouseMoveToPos(OnAxis(both, 1, 0.725));
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(OnAxis(both, 1, -0.5));
+    IM_CHECK(!LineWith(FrameText(ctx), "Scale: 1.0000 0.0010 1.0000").empty());
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK_EQ(ValuesOf(sphere).scale[1], 0.001F);
+    IM_CHECK_EQ(ValuesOf(second).scale[1], 0.001F);
+    IM_CHECK(ValuesOf(sphere).translate == GfVec3d(0.0));
+    IM_CHECK(ValuesOf(second).translate == GfVec3d(2, 0, 0));
+    Undo(1);
+    IM_CHECK(RootLayerText() == two);
+
+    ctx->ItemClick("//Tools/Transform");
+    // The two selections: the next test starts without one.
+    Undo(2);
+    IM_CHECK(Selected().empty());
+    IM_CHECK(stage->RemovePrim(second));
+    IM_CHECK(stage->RemovePrim(sphere));
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
 // The Transform tool: the move handles of its gizmo, and its panel.
 void RegisterTransformTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "transforms");
@@ -1602,6 +1668,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterToolTests(engine);
   RegisterMeasureTests(engine);
   RegisterTransformTests(engine);
+  RegisterScaleTests(engine);
   RegisterRotateTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a

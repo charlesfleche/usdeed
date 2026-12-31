@@ -1,9 +1,9 @@
 // The default check level of cppcheck does not follow all the branches of this
 // file. It reports this as a finding, which fails tools/check.sh.
 // cppcheck-suppress-file normalCheckLevelMaxBranches
-// The Transform tool: the user moves and rotates the selected prims with a
-// gizmo. It edits with the action Transform only, so one drag is one undo
-// entry.
+// The Transform tool: the user moves, rotates, and scales the selected prims
+// with a gizmo. It edits with the action Transform only, so one drag is one
+// undo entry.
 
 #include "usdeed/core/action/transform.h"
 #include "usdeed/core/action/types.h"
@@ -61,7 +61,7 @@ private:
     Gizmo gizmo;
     Handle handle;
     PXR_NS::GfVec2d press;
-    // The `move` or the `rotate` of the action, so far.
+    // The `move`, `rotate`, or `scale` of the action, so far.
     PXR_NS::GfVec3d value{0.0};
     // Of a ring: the degrees that the mouse turned, and where it was then.
     double turned = 0.0;
@@ -102,6 +102,7 @@ void TransformTool::Update(Context &ctx) {
     _drag = Drag{.gizmo = *gizmo,
                  .handle = *lit,
                  .press = mouse.position,
+                 .value = GfVec3d(IsScale(*lit) ? 1.0 : 0.0),
                  .last = mouse.position};
     _message.clear();
   }
@@ -127,7 +128,9 @@ void TransformTool::Update(Context &ctx) {
   // Hydra draws it over the scene. It is made of prims for Hydra only, in no
   // stage. All the meshes of the viewport are the ones of this tool.
   if (gizmo) {
-    DrawGizmo(viewport, *gizmo, lit);
+    // The boxes of the scale handles follow the mouse during their drag.
+    DrawGizmo(viewport, *gizmo, lit,
+              _drag && IsScale(_drag->handle) ? _drag->value : GfVec3d(1.0));
   } else {
     viewport.ClearMeshes();
   }
@@ -153,22 +156,25 @@ bool TransformTool::Move(Context &ctx) {
           static_cast<double>(ImGui::GetIO().MouseDragThreshold)) {
     return false;
   }
-  const bool rotation = IsRotation(drag.handle);
   std::optional<GfVec3d> value;
-  if (rotation) {
+  TfToken parameter;
+  if (IsRotation(drag.handle)) {
     // Step by step, to count the turns.
     drag.turned += DragTurn(drag.gizmo, drag.handle, drag.last, position);
     drag.last = position;
     value = DragRotate(drag.gizmo, drag.handle, drag.turned);
+    parameter = TransformTokens->rotate;
+  } else if (IsScale(drag.handle)) {
+    value = DragScale(drag.gizmo, drag.handle, drag.press, position);
+    parameter = TransformTokens->scale;
   } else {
     value = DragMove(drag.gizmo, drag.handle, drag.press, position);
+    parameter = TransformTokens->move;
   }
   // A mouse that does not move changes nothing: no need to run again.
   if (!value || (drag.action != nullptr && *value == drag.value)) {
     return false;
   }
-  const TfToken &parameter =
-      rotation ? TransformTokens->rotate : TransformTokens->move;
 
   auto &actions = ctx.Get<ActionState>();
   const auto ours = [&] {
@@ -216,17 +222,22 @@ void TransformTool::DrawPanel(
   SetNextWindowDefaultRect(DefaultRect);
   if (ImGui::Begin("Transform", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
     if (!target) {
-      Text("Select a prim to move or rotate it.");
+      Text("Select a prim to move, rotate, or scale it.");
     } else {
       if (target->prims.size() == 1) {
         Text("Translation: " + NumbersText(target->translate));
         Text("Rotation: " + NumbersText(target->rotate));
         Text("Scale: " + NumbersText(target->scale));
       } else {
-        // Along the axes of the world.
-        const bool rotation = _drag && IsRotation(_drag->handle);
-        Text((rotation ? "Rotate: " : "Move: ") +
-             NumbersText(_drag ? _drag->value : GfVec3d(0.0)));
+        // A move and a rotation are on the axes of the world. A scale is on the
+        // axes of each prim.
+        const char *label = "Move: ";
+        if (_drag && IsRotation(_drag->handle)) {
+          label = "Rotate: ";
+        } else if (_drag && IsScale(_drag->handle)) {
+          label = "Scale: ";
+        }
+        Text(label + NumbersText(_drag ? _drag->value : GfVec3d(0.0)));
       }
       if (!_message.empty() && _refused == target->prims) {
         // In heights of the font.

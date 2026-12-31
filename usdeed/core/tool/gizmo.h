@@ -23,8 +23,8 @@ ED_NAMESPACE_OPEN_SCOPE
 
 // The move handles: a cone for each axis, and the circle that moves in the
 // plane of the screen. Then the rotate handles: half a ring around each axis,
-// and the outer ring, which rotates around the view direction. HandleTable says
-// what each one is.
+// and the outer ring, which rotates around the view direction. Then the scale
+// handles: a line with a box for each axis. HandleTable says what each one is.
 enum class Handle : std::uint8_t {
   X,
   Y,
@@ -33,10 +33,13 @@ enum class Handle : std::uint8_t {
   RotateX,
   RotateY,
   RotateZ,
-  RotateView
+  RotateView,
+  ScaleX,
+  ScaleY,
+  ScaleZ
 };
 
-enum class HandleKind : std::uint8_t { Move, Rotate };
+enum class HandleKind : std::uint8_t { Move, Rotate, Scale };
 
 // The axis of a handle that is on none of the three: it turns with the camera.
 inline constexpr std::size_t NoAxis = 3;
@@ -51,8 +54,9 @@ struct HandleInfo final {
 };
 
 // All the handles. At the same distance from the mouse, the last one wins: a
-// ring seen from its side crosses the center circle.
-inline constexpr std::array<HandleInfo, 8> HandleTable{{
+// ring seen from its side crosses the center circle, and lies on the line of a
+// scale handle.
+inline constexpr std::array<HandleInfo, 11> HandleTable{{
     {.handle = Handle::RotateView,
      .name = "RotateView",
      .kind = HandleKind::Rotate,
@@ -69,6 +73,18 @@ inline constexpr std::array<HandleInfo, 8> HandleTable{{
      .name = "RotateZ",
      .kind = HandleKind::Rotate,
      .axis = 2},
+    {.handle = Handle::ScaleX,
+     .name = "ScaleX",
+     .kind = HandleKind::Scale,
+     .axis = 0},
+    {.handle = Handle::ScaleY,
+     .name = "ScaleY",
+     .kind = HandleKind::Scale,
+     .axis = 1},
+    {.handle = Handle::ScaleZ,
+     .name = "ScaleZ",
+     .kind = HandleKind::Scale,
+     .axis = 2},
     {.handle = Handle::X, .name = "X", .kind = HandleKind::Move, .axis = 0},
     {.handle = Handle::Y, .name = "Y", .kind = HandleKind::Move, .axis = 1},
     {.handle = Handle::Z, .name = "Z", .kind = HandleKind::Move, .axis = 2},
@@ -84,6 +100,10 @@ inline constexpr std::array<HandleInfo, 8> HandleTable{{
 
 [[nodiscard]] constexpr bool IsRotation(Handle handle) {
   return InfoOf(handle).kind == HandleKind::Rotate;
+}
+
+[[nodiscard]] constexpr bool IsScale(Handle handle) {
+  return InfoOf(handle).kind == HandleKind::Scale;
 }
 
 // A gizmo in the view of a camera.
@@ -131,6 +151,15 @@ MakeGizmo(const PXR_NS::GfVec3d &center,
 DragMove(const Gizmo &gizmo, Handle handle, const PXR_NS::GfVec2d &press,
          const PXR_NS::GfVec2d &mouse);
 
+// The `scale` of the action Transform, a factor along each axis, for a drag of
+// a scale handle from `press`, on this handle, to `mouse`. It is the distance
+// of the mouse from the center along the axis, divided by the one of the press.
+// It stops at MinTransformScale, also past the center. Nothing as for
+// DragMove().
+[[nodiscard]] std::optional<PXR_NS::GfVec3d>
+DragScale(const Gizmo &gizmo, Handle handle, const PXR_NS::GfVec2d &press,
+          const PXR_NS::GfVec2d &mouse);
+
 // The degrees that the mouse turns a ring, from `from` to `until`: its turn
 // around the center of the gizmo, positive as the rotation of the ring. Add the
 // steps of a drag: they can make more than one turn, but each step is less than
@@ -147,7 +176,10 @@ DragMove(const Gizmo &gizmo, Handle handle, const PXR_NS::GfVec2d &press,
 
 // Gives the meshes of the gizmo to the viewport, with `lit` in a lighter color.
 // Call it in each frame: a move of the gizmo only changes their matrices.
+// `scale` is the one of the current drag: each box is at this factor of its
+// distance from the center.
 void DrawGizmo(ViewportState &viewport, const Gizmo &gizmo,
-               std::optional<Handle> lit);
+               std::optional<Handle> lit,
+               const PXR_NS::GfVec3d &scale = PXR_NS::GfVec3d(1.0));
 
 ED_NAMESPACE_CLOSE_SCOPE

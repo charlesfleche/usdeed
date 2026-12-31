@@ -1,6 +1,7 @@
 // What the gizmo of the Transform tool computes: its size, the handle under the
 // mouse, the move of a drag, and its meshes. No window.
 
+#include "usdeed/core/action/transform.h"
 #include "usdeed/core/context/viewport.h"
 #include "usdeed/core/tool/gizmo.h"
 #include "usdeed/ed.h"
@@ -109,7 +110,8 @@ void TestHandles() {
 void TestRings() {
   const Gizmo gizmo = Made();
   // X and Y are seen from their side: a line through the center.
-  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0, 0.6)) == Handle::RotateX);
+  // Between the end of the scale handle of Y and the end of the ring.
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0, 0.9)) == Handle::RotateX);
   TF_AXIOM(ED_NS::HandleAt(gizmo, Over(-0.6, 0)) == Handle::RotateY);
   // Z faces the camera: its right half only.
   TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0.707, 0.707)) == Handle::RotateZ);
@@ -128,6 +130,36 @@ void TestRings() {
   TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateX, 0), {0, 0, 1}));
   TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateY, 0), {0, 0, 1}));
   TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateView, 0), {1.2, 0, 0}));
+}
+
+void TestScaleHandles() {
+  const Gizmo gizmo = Made();
+  // The scale handles win over the rings that are seen from their side.
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0.5, 0)) == Handle::ScaleX);
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0, 0.725)) == Handle::ScaleY);
+  // Z points to the camera: no handle. Off the center of the image, it has one,
+  // which points to the middle of the image.
+  TF_AXIOM(!ED_NS::IsShown(gizmo, Handle::ScaleZ));
+  const Gizmo side = Made(GfVec3d(5, 0, 0));
+  TF_AXIOM(ED_NS::IsShown(side, Handle::ScaleZ));
+
+  // The factor is the ratio of the distances from the center, along the axis.
+  auto scale =
+      ED_NS::DragScale(gizmo, Handle::ScaleX, Over(0.5, 0), Over(1.5, 2));
+  TF_AXIOM(scale && Close(*scale, GfVec3d(3, 1, 1)));
+  scale = ED_NS::DragScale(gizmo, Handle::ScaleY, Over(0, 0.6), Over(0, 0.3));
+  TF_AXIOM(scale && Close(*scale, GfVec3d(1, 0.5, 1)));
+  // At the center and past it, it stops at a small positive value.
+  for (const double target : {0.0, -3.0}) {
+    scale =
+        ED_NS::DragScale(gizmo, Handle::ScaleX, Over(0.5, 0), Over(target, 0));
+    TF_AXIOM(scale && Close(*scale, GfVec3d(ED_NS::MinTransformScale, 1, 1)));
+  }
+  // Past the point where the axis goes to on the screen, as for a move.
+  const Gizmo far = Made(GfVec3d(0.0), {GfVec3d(1, 0, -1).GetNormalized(),
+                                        GfVec3d::YAxis(), GfVec3d::XAxis()});
+  TF_AXIOM(!ED_NS::DragScale(far, Handle::ScaleX, Over(0.5, 0), Over(20, 0)));
+  TF_AXIOM(!ED_NS::DragScale(far, Handle::ScaleX, Over(20, 0), Over(0.5, 0)));
 }
 
 void TestTurn() {
@@ -245,6 +277,26 @@ void TestMeshes() {
   // The one of the hidden axis has no size.
   TF_AXIOM(Matrix(viewport, "Z").GetRow3(0) == GfVec3d(0.0));
 
+  // A scale handle: the box ends at 0.775 units, and the line goes to it.
+  const auto along = [&](const char *name) {
+    return Matrix(viewport, name).ExtractTranslation()[0];
+  };
+  const auto length = [&] {
+    return Matrix(viewport, "ScaleXLine").GetRow3(0).GetLength();
+  };
+  TF_AXIOM(GfIsClose(along("ScaleX"), 0.725 * 2, 1e-9));
+  TF_AXIOM(GfIsClose(along("ScaleXLine"), 0.2 * 2, 1e-9));
+  TF_AXIOM(GfIsClose(length(), 0.475 * 2, 1e-9));
+  // During a drag, the box goes to the factor of the scale, and keeps its size.
+  ED_NS::DrawGizmo(viewport, gizmo, std::nullopt, GfVec3d(2, 1, 1));
+  TF_AXIOM(GfIsClose(along("ScaleX"), 1.45 * 2, 1e-9));
+  TF_AXIOM(
+      GfIsClose(Matrix(viewport, "ScaleX").GetRow3(0).GetLength(), 2.0, 1e-9));
+  TF_AXIOM(GfIsClose(length(), 1.2 * 2, 1e-9));
+  // Near the center, no line is left.
+  ED_NS::DrawGizmo(viewport, gizmo, std::nullopt, GfVec3d(0.1, 1, 1));
+  TF_AXIOM(length() == 0.0);
+
   // The color of the lit handle changes.
   const auto color = [&] {
     return viewport.GetSceneIndex()
@@ -265,6 +317,7 @@ int main() {
   TestSize();
   TestHandles();
   TestRings();
+  TestScaleHandles();
   TestTurn();
   TestDrag();
   TestMeshes();

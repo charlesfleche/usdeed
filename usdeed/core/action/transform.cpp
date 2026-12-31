@@ -66,9 +66,6 @@ TF_DEFINE_PUBLIC_TOKENS(TransformTokens, (paths)(move)(rotate)(scale));
 
 namespace {
 
-// After a scale of zero, no later scale brings the shape back.
-constexpr double MinScale = 0.001;
-
 // The ops of UsdGeomXformCommonAPI, as bits of a mask. The API applies them to
 // a point from the last to the first: it subtracts the pivot, scales, rotates,
 // adds the pivot, and translates.
@@ -700,7 +697,7 @@ ActionResult TransformAction::Execute(Context &ctx) {
                 .rotate = Get<GfVec3d>(TransformTokens->rotate),
                 .scale = Get<GfVec3d>(TransformTokens->scale)};
   for (std::size_t i = 0; i < 3; ++i) {
-    change.scale[i] = std::max(change.scale[i], MinScale);
+    change.scale[i] = std::max(change.scale[i], MinTransformScale);
   }
 
   // HasLocalLayer() is false for a layer that only a reference brings. So with

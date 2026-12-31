@@ -33,6 +33,10 @@ using PXR_NS::TfToken;
 TF_DECLARE_PUBLIC_TOKENS(TransformTokens, (paths)(move)(rotate)(scale));
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables,misc-non-private-member-variables-in-classes)
 
+// The smallest factor of `scale`: after a scale of zero, no later scale brings
+// the shape back.
+inline constexpr double MinTransformScale = 0.001;
+
 // What the action edits when it takes the selected prims, as they are now. The
 // Transform tool puts its gizmo there.
 struct TransformTarget final {

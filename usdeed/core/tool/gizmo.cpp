@@ -3,6 +3,7 @@
 // cppcheck-suppress-file normalCheckLevelMaxBranches
 #include "usdeed/core/tool/gizmo.h"
 
+#include "usdeed/core/action/transform.h"
 #include "usdeed/core/context/viewport.h"
 #include "usdeed/ed.h"
 
@@ -48,6 +49,11 @@ constexpr double HandleLineWidth = 2.0 / UnitPixels;
 constexpr double RingRadius = 1.0;
 constexpr double RingWidth = 3.0 / UnitPixels;
 constexpr double OuterRadius = 1.2;
+// The scale handles, along their axis: a line from ScaleFrom to a box, which
+// ends at 0.775.
+constexpr double ScaleFrom = 0.2;
+constexpr double BoxSize = 0.1;
+constexpr double BoxAt = 0.775 - (BoxSize / 2);
 // The segments of half a ring, in its mesh and for the mouse.
 constexpr int HalfSegments = 32;
 // The cosine of the smallest angle between the axis of a ring and the line from
@@ -157,11 +163,16 @@ constexpr double MaxAlignment = 0.95;
     }
     return nearest;
   }
+  // A cone or a scale handle: a thick segment of its axis.
+  const bool scale = IsScale(handle);
   const GfVec3d axis = gizmo.axes.at(Axis(handle)) * gizmo.unit;
-  const auto from = PixelOf(gizmo, gizmo.center + axis * ConeFrom);
-  const auto end = PixelOf(gizmo, gizmo.center + axis * ConeTo);
+  const auto from =
+      PixelOf(gizmo, gizmo.center + axis * (scale ? ScaleFrom : ConeFrom));
+  const auto end = PixelOf(
+      gizmo, gizmo.center + axis * (scale ? BoxAt + (BoxSize / 2) : ConeTo));
+  const double radius = scale ? BoxSize / 2 : ConeRadius;
   return from && end ? std::max(0.0, ToSegment(mouse, *from, *end) -
-                                         (ConeRadius * UnitPixels))
+                                         (radius * UnitPixels))
                      : Far;
 }
 
@@ -249,6 +260,55 @@ constexpr double MaxAlignment = 0.95;
   return mesh;
 }
 
+// A box with its edges along X, Y and Z, from the corner `low` to `high`.
+[[nodiscard]] ToolMesh Box(const GfVec3f &low, const GfVec3f &high) {
+  ToolMesh mesh;
+  // Bit 0 of the number of a corner is its X, bit 1 its Y, bit 2 its Z.
+  constexpr unsigned Corners = 8;
+  for (unsigned corner = 0; corner < Corners; ++corner) {
+    mesh.points.emplace_back((corner & 1U) != 0 ? high[0] : low[0],
+                             (corner & 2U) != 0 ? high[1] : low[1],
+                             (corner & 4U) != 0 ? high[2] : low[2]);
+  }
+  for (const int index : {0, 4, 6, 2, 1, 3, 7, 5, 0, 1, 5, 4,
+                          2, 6, 7, 3, 0, 2, 3, 1, 4, 5, 7, 6}) {
+    mesh.faceVertexIndices.push_back(index);
+  }
+  constexpr std::size_t Faces = 6;
+  mesh.faceVertexCounts.assign(Faces, 4);
+  return mesh;
+}
+
+// The point under the mouse on the plane where the drag of a handle is
+// measured, from the center of the gizmo.
+[[nodiscard]] std::optional<GfVec3d>
+OnDragPlane(const Gizmo &gizmo, Handle handle, const GfVec2d &mouse) {
+  // A plane through the center. In the plane of the screen, the one that faces
+  // the camera. On an axis, the plane that holds the axis and faces the camera
+  // the most.
+  GfVec3d normal = gizmo.camera.ComputeViewDirection();
+  if (handle != Handle::Screen) {
+    const GfVec3d &axis = gizmo.axes.at(Axis(handle));
+    const GfVec3d toCenter = gizmo.center - gizmo.camera.GetPosition();
+    normal = toCenter - axis * GfDot(toCenter, axis);
+  }
+  const GfRay ray = gizmo.camera.ComputePickRay(mouse);
+  double distance = 0.0;
+  // False when the plane is behind the eye on this ray.
+  if (!ray.Intersect(GfPlane(normal.GetNormalized(), gizmo.center),
+                     &distance)) {
+    return std::nullopt;
+  }
+  const GfVec3d point = ray.GetPoint(distance) - gizmo.center;
+  // Near the point where an axis goes to on the screen, a small move of the
+  // mouse is a move without bounds in the scene.
+  if (point.GetLength() >
+      MaxReach * (gizmo.center - gizmo.camera.GetPosition()).GetLength()) {
+    return std::nullopt;
+  }
+  return point;
+}
+
 // The shapes of the handles never change: they are made once, at the first
 // draw, and a drag only changes their matrices and colors. Their arrays are
 // shared with the copies, so SetMesh() sees in no time that the data is the
@@ -258,13 +318,26 @@ constexpr double MaxAlignment = 0.95;
   static const ToolMesh center = Circle(CircleRadius);
   static const ToolMesh outer = Circle(OuterRadius);
   static const ToolMesh ring = HalfRing();
+  static const ToolMesh box = Box(GfVec3f(static_cast<float>(-BoxSize / 2)),
+                                  GfVec3f(static_cast<float>(BoxSize / 2)));
   if (handle == Handle::Screen) {
     return center;
   }
   if (handle == Handle::RotateView) {
     return outer;
   }
-  return IsRotation(handle) ? ring : cones.at(Axis(handle));
+  if (IsRotation(handle)) {
+    return ring;
+  }
+  return IsScale(handle) ? box : cones.at(Axis(handle));
+}
+
+// The line of a scale handle, from 0 to 1 along X.
+[[nodiscard]] const ToolMesh &LineShape() {
+  constexpr auto Half = static_cast<float>(HandleLineWidth / 2);
+  static const ToolMesh line =
+      Box(GfVec3f(0.0F, -Half, -Half), GfVec3f(1.0F, Half, Half));
+  return line;
 }
 
 // #ff3352, #8bdc00, #2890ff, and a white that can still get lighter.
@@ -334,35 +407,9 @@ std::optional<Handle> HandleAt(const Gizmo &gizmo, const GfVec2d &mouse) {
 
 std::optional<GfVec3d> DragMove(const Gizmo &gizmo, Handle handle,
                                 const GfVec2d &press, const GfVec2d &mouse) {
-  // The mouse is on a plane through the center. In the plane of the screen,
-  // the one that faces the camera. On an axis, the plane that holds the axis
-  // and faces the camera the most.
   const bool screen = handle == Handle::Screen;
-  GfVec3d normal = gizmo.camera.ComputeViewDirection();
-  if (!screen) {
-    const GfVec3d &axis = gizmo.axes.at(Axis(handle));
-    const GfVec3d toCenter = gizmo.center - gizmo.camera.GetPosition();
-    normal = toCenter - axis * GfDot(toCenter, axis);
-  }
-  const GfPlane plane(normal.GetNormalized(), gizmo.center);
-  const auto point = [&](const GfVec2d &at) -> std::optional<GfVec3d> {
-    const GfRay ray = gizmo.camera.ComputePickRay(at);
-    double distance = 0.0;
-    // False when the plane is behind the eye on this ray.
-    if (!ray.Intersect(plane, &distance)) {
-      return std::nullopt;
-    }
-    const GfVec3d reached = ray.GetPoint(distance);
-    // Near the point where an axis goes to on the screen, a small move of the
-    // mouse is a move without bounds in the scene.
-    if ((reached - gizmo.center).GetLength() >
-        MaxReach * (gizmo.center - gizmo.camera.GetPosition()).GetLength()) {
-      return std::nullopt;
-    }
-    return reached;
-  };
-  const auto from = point(press);
-  const auto end = point(mouse);
+  const auto from = OnDragPlane(gizmo, handle, press);
+  const auto end = OnDragPlane(gizmo, handle, mouse);
   if (!from || !end) {
     return std::nullopt;
   }
@@ -373,6 +420,21 @@ std::optional<GfVec3d> DragMove(const Gizmo &gizmo, Handle handle,
   GfVec3d move(0.0);
   move[Axis(handle)] = GfDot(*end - *from, gizmo.axes.at(Axis(handle)));
   return move;
+}
+
+std::optional<GfVec3d> DragScale(const Gizmo &gizmo, Handle handle,
+                                 const GfVec2d &press, const GfVec2d &mouse) {
+  const auto from = OnDragPlane(gizmo, handle, press);
+  const auto end = OnDragPlane(gizmo, handle, mouse);
+  if (!from || !end) {
+    return std::nullopt;
+  }
+  // The press is on the handle, so away from the center: no division by zero.
+  const GfVec3d &axis = gizmo.axes.at(Axis(handle));
+  GfVec3d scale(1.0);
+  scale[Axis(handle)] =
+      std::max(GfDot(*end, axis) / GfDot(*from, axis), MinTransformScale);
+  return scale;
 }
 
 double DragTurn(const Gizmo &gizmo, Handle ring, const GfVec2d &from,
@@ -422,12 +484,50 @@ GfVec3d DragRotate(const Gizmo &gizmo, Handle ring, double degrees) {
 }
 
 void DrawGizmo(ViewportState &viewport, const Gizmo &gizmo,
-               std::optional<Handle> lit) {
+               std::optional<Handle> lit, const GfVec3d &scale) {
   for (const HandleInfo &info : HandleTable) {
     const Handle handle = info.handle;
     const bool screen = handle == Handle::Screen;
     const bool outer = handle == Handle::RotateView;
     ToolMesh mesh = Shape(handle);
+    // A matrix of zeros hides a mesh without a change of its data.
+    const double unit = IsShown(gizmo, handle) ? gizmo.unit : 0.0;
+    const SdfPath path = SdfPath("/Transform").AppendChild(TfToken(info.name));
+    GfVec3f color = Color(handle);
+    if (handle == lit) {
+      color = GfLerp(Lighter, color, GfVec3f(1.0F));
+    }
+    // A matrix takes a mesh to the world: its rows are where the X, Y and Z of
+    // the mesh go, and where its origin goes.
+    const auto place = [&](const SdfPath &meshPath, ToolMesh &placed,
+                           const std::array<GfVec3d, 3> &rows,
+                           const GfVec3d &origin) {
+      placed.color = color;
+      placed.matrix.SetIdentity();
+      for (int row = 0; row < 3; ++row) {
+        const GfVec3d axis = rows.at(static_cast<std::size_t>(row)) * unit;
+        placed.matrix.SetRow3(row, axis);
+      }
+      placed.matrix.SetTranslateOnly(origin);
+      viewport.SetMesh(meshPath, placed);
+    };
+    if (IsScale(handle)) {
+      // Two meshes, a line and a box, so that a drag only changes matrices: the
+      // line gets longer, and the box keeps its size. The line is along the X
+      // of its mesh, which goes to the axis of the handle.
+      const std::size_t index = Axis(handle);
+      const GfVec3d &axis = gizmo.axes.at(index);
+      const double boxAt = BoxAt * scale[index];
+      const double length = std::max(0.0, boxAt - (BoxSize / 2) - ScaleFrom);
+      const std::array<GfVec3d, 3> sides{gizmo.axes.at((index + 1) % 3),
+                                         gizmo.axes.at((index + 2) % 3)};
+      ToolMesh line = LineShape();
+      place(path.GetParentPath().AppendChild(TfToken(path.GetName() + "Line")),
+            line, {axis * length, sides[0], sides[1]},
+            gizmo.center + axis * (ScaleFrom * unit));
+      place(path, mesh, gizmo.axes, gizmo.center + axis * (boxAt * unit));
+      continue;
+    }
     // The cones are on the axes of the gizmo, the circles on those of the
     // camera: they face it. A half ring turns its front to the eye.
     std::array<GfVec3d, 3> axes = gizmo.axes;
@@ -436,20 +536,7 @@ void DrawGizmo(ViewportState &viewport, const Gizmo &gizmo,
     } else if (IsRotation(handle)) {
       axes = RingFrame(gizmo, handle);
     }
-    mesh.color = Color(handle);
-    if (handle == lit) {
-      mesh.color = GfLerp(Lighter, mesh.color, GfVec3f(1.0F));
-    }
-    // A matrix of zeros hides a mesh without a change of its data.
-    const double scale = IsShown(gizmo, handle) ? gizmo.unit : 0.0;
-    mesh.matrix.SetIdentity();
-    for (int row = 0; row < 3; ++row) {
-      const GfVec3d axis = axes.at(static_cast<std::size_t>(row)) * scale;
-      mesh.matrix.SetRow3(row, axis);
-    }
-    mesh.matrix.SetTranslateOnly(gizmo.center);
-    viewport.SetMesh(SdfPath("/Transform").AppendChild(TfToken(info.name)),
-                     mesh);
+    place(path, mesh, axes, gizmo.center);
   }
 }
 
