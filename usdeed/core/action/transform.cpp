@@ -49,6 +49,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -360,6 +361,30 @@ void Restore(const Drag &drag) {
 // error.
 constexpr const char *Locked = "the layer of the edit target cannot be edited";
 
+// The center of a rotation, and the axes of move and rotate, in the world.
+// `prims` is not empty.
+void SetFrame(const std::vector<Start> &prims, GfVec3d &center,
+              std::array<GfVec3d, 3> &axes) {
+  const GfVec3d pivots = std::accumulate(
+      prims.begin(), prims.end(), GfVec3d(0.0),
+      [](const GfVec3d &sum, const Start &start) {
+        return sum + start.parent.Transform(start.value.translate +
+                                            start.value.pivot);
+      });
+  center = pivots / static_cast<double>(prims.size());
+  axes = {GfVec3d::XAxis(), GfVec3d::YAxis(), GfVec3d::ZAxis()};
+  // With one prim, the axes are its own, without its scale.
+  if (prims.size() == 1) {
+    const Start &only = prims.front();
+    const GfMatrix4d rotation = RotationMatrix(only.order, only.value.rotate);
+    for (std::size_t i = 0; i < 3; ++i) {
+      axes.at(i) =
+          only.parent.TransformDir(rotation.TransformDir(GfVec3d::Axis(i)))
+              .GetNormalized();
+    }
+  }
+}
+
 // Why `layer`, the one of the edit target, cannot be written, or an empty
 // string.
 [[nodiscard]] std::string TargetRefusal(const UsdStageWeakPtr &stage,
@@ -383,7 +408,6 @@ constexpr const char *Locked = "the layer of the edit target cannot be edited";
   if (prims.empty()) {
     return "there is no prim to transform";
   }
-  GfVec3d pivots(0.0);
   for (const auto &[path, parent] : prims) {
     if (IsAnimated(UsdGeomXformable(stage->GetPrimAtPath(path)))) {
       return "the transform of " + path.GetString() + " is animated";
@@ -392,20 +416,9 @@ constexpr const char *Locked = "the layer of the edit target cannot be edited";
     if (!BackUp(start, drag)) {
       return "the edit target cannot hold " + path.GetString();
     }
-    pivots += start.parent.Transform(start.value.translate + start.value.pivot);
     drag.prims.push_back(start);
   }
-  drag.center = pivots / static_cast<double>(drag.prims.size());
-  // With one prim, the axes are its own, without its scale.
-  if (drag.prims.size() == 1) {
-    const Start &only = drag.prims.front();
-    const GfMatrix4d rotation = RotationMatrix(only.order, only.value.rotate);
-    for (std::size_t i = 0; i < 3; ++i) {
-      drag.axes.at(i) =
-          only.parent.TransformDir(rotation.TransformDir(GfVec3d::Axis(i)))
-              .GetNormalized();
-    }
-  }
+  SetFrame(drag.prims, drag.center, drag.axes);
   return {};
 }
 
@@ -616,6 +629,28 @@ enum class Shears : std::uint8_t { Known, Warn };
 }
 
 } // namespace
+
+std::optional<TransformTarget>
+ReadTransformTarget(const UsdStageWeakPtr &stage) {
+  const SdfPathSet selected = SelectedPaths(stage);
+  const ParentTransforms parents =
+      PrimsToEdit(stage, {selected.begin(), selected.end()});
+  if (parents.empty()) {
+    return std::nullopt;
+  }
+  TransformTarget target;
+  std::vector<Start> prims;
+  for (const auto &[path, parent] : parents) {
+    target.prims.push_back(path);
+    prims.push_back(ReadPrim(stage, path, parent));
+  }
+  SetFrame(prims, target.center, target.axes);
+  const Components &first = prims.front().value;
+  target.translate = first.translate;
+  target.rotate = first.rotate;
+  target.scale = first.scale;
+  return target;
+}
 
 // Moves, rotates, and scales prims, in the layer of the edit target.
 //

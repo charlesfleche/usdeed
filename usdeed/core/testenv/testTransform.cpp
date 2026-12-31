@@ -394,12 +394,13 @@ void TestSkewedParent() {
     const Fixture fixture;
     fixture.Define("/P").AddScaleOp().Set(GfVec3f(1, 3, 1));
     fixture.Define("/P/A").AddRotateXYZOp().Set(GfVec3f(0, 0, 30));
-    // The axes of the gizmo of one prim: its own, in the world.
+    fixture.Select({"/P/A"});
+    const ED_NS::TransformTarget target =
+        ED_NS::ReadTransformTarget(fixture.stage)
+            .value_or(ED_NS::TransformTarget{});
     GfMatrix3d axes(1.0);
     for (int row = 0; row < 3; ++row) {
-      axes.SetRow(row, fixture.World("/P/A")
-                           .TransformDir(GfVec3d::Axis(row))
-                           .GetNormalized());
+      axes.SetRow(row, target.axes.at(static_cast<std::size_t>(row)));
     }
     const GfVec3d world = GfVec3d(1, 1, 1).GetNormalized();
     const GfVec3d rotate = (world * axes.GetInverse()).GetNormalized() * 40;
@@ -754,6 +755,53 @@ void TestCannotWrite() {
   CheckFails(fixture, {Paths({"/A", "/B"}), Move(1, 0, 0)}, "cannot change /B");
 }
 
+// Where the Transform tool puts its gizmo.
+void TestTarget() {
+  const Fixture fixture;
+  TF_AXIOM(!ED_NS::ReadTransformTarget(fixture.stage));
+  // A Scope cannot be edited.
+  TF_AXIOM(fixture.stage->DefinePrim(SdfPath("/Scope"), TfToken("Scope")));
+  fixture.Select({"/Scope"});
+  TF_AXIOM(!ED_NS::ReadTransformTarget(fixture.stage));
+
+  // With one prim: its pivot, its axes, and its values.
+  const UsdGeomXform one = fixture.Define("/One");
+  const UsdGeomXformCommonAPI api(one.GetPrim());
+  TF_AXIOM(api.SetTranslate(GfVec3d(1, 2, 3)));
+  TF_AXIOM(api.SetPivot(GfVec3f(1, 0, 0)));
+  TF_AXIOM(api.SetRotate(GfVec3f(0, 0, 90)));
+  TF_AXIOM(api.SetScale(GfVec3f(2, 2, 2)));
+  fixture.Select({"/One"});
+  auto target = ED_NS::ReadTransformTarget(fixture.stage);
+  TF_AXIOM(target && target.value_or(ED_NS::TransformTarget{}).prims ==
+                         SdfPathVector{SdfPath("/One")});
+  TF_AXIOM(
+      Near(target.value_or(ED_NS::TransformTarget{}).center, GfVec3d(2, 2, 3)));
+  TF_AXIOM(Near(target.value_or(ED_NS::TransformTarget{}).axes[0],
+                GfVec3d(0, 1, 0)));
+  TF_AXIOM(Near(target.value_or(ED_NS::TransformTarget{}).axes[1],
+                GfVec3d(-1, 0, 0)));
+  TF_AXIOM(Near(target.value_or(ED_NS::TransformTarget{}).translate,
+                GfVec3d(1, 2, 3)));
+  TF_AXIOM(Near(target.value_or(ED_NS::TransformTarget{}).rotate,
+                GfVec3d(0, 0, 90)));
+  TF_AXIOM(
+      Near(target.value_or(ED_NS::TransformTarget{}).scale, GfVec3d(2, 2, 2)));
+
+  // With several: the average of the pivots, and the axes of the world. An
+  // animated prim counts: the action refuses it, with the reason.
+  const UsdGeomXform two = fixture.Define("/Two");
+  TF_AXIOM(two.AddTranslateOp().Set(GfVec3d(4, 0, 1), UsdTimeCode(1)));
+  fixture.Select({"/Two"});
+  target = ED_NS::ReadTransformTarget(fixture.stage);
+  TF_AXIOM(target &&
+           target.value_or(ED_NS::TransformTarget{}).prims.size() == 2);
+  TF_AXIOM(Near(target.value_or(ED_NS::TransformTarget{}).center,
+                GfVec3d(1, 1, 1.5)));
+  TF_AXIOM(target.value_or(ED_NS::TransformTarget{}).axes[0] ==
+           GfVec3d(1, 0, 0));
+}
+
 } // namespace
 
 int main() {
@@ -776,6 +824,7 @@ int main() {
   TestMutedLayer();
   TestRemovedPrim();
   TestCannotWrite();
+  TestTarget();
   TF_AXIOM(mark.IsClean());
 }
 
