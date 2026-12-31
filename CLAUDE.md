@@ -204,6 +204,7 @@ To add a test, register it in `RegisterTests`, as the tests there.
 - The tests run in the order of their registration, in one app: a test sees the stage and the commands of the tests before it. Make it independent of them.
 - Plain text of a panel has no item that the engine can find. Read it with `FrameText(ctx)`, which returns the text of all the panels.
 - The engine sends its events to ImGui, not to GLFW. To test a GLFW callback of the app, call it, as the test of the Escape key does.
+- `testApp.ui` fails on any error of OpenUSD, also on one that a `TfErrorMark` holds. A test that causes an error on purpose adds its text in `usdeed/bin/testenv/testApp.sh`.
 - All the frames of a test are drawn. If a new test makes OpenUSD keep new blocks, ASan reports them: see "ASan and UBSan".
 
 ### Coverage

@@ -105,7 +105,25 @@ iniNone)
   ;;
 ui)
   # The UI tests of the app: it exits by itself, with an error if one failed.
-  USDEED_UI_TESTS=1 OFFSCREEN_WAIT=1 "$offscreen" "$dir/image.png" "$@"
+  # TF_DEBUG makes OpenUSD print each error, also one that a delegate gets, as
+  # the one of the Diagnostic panel, or that a TfErrorMark holds.
+  TF_DEBUG=TF_PRINT_ALL_POSTED_ERRORS_TO_STDERR USDEED_UI_TESTS=1 \
+    OFFSCREEN_WAIT=1 "$offscreen" "$dir/image.png" "$@" 2>&1 | tee "$dir/log"
+  status=${PIPESTATUS[0]}
+  [[ $status == 0 ]] || exit "$status"
+  # Also no error of OpenUSD: a coding or runtime error, or one with another
+  # code, which has a source line, as a warning and a status have. A test that
+  # causes an error on purpose adds its text here.
+  if grep -E '(Coding|Runtime) Error( \(secondary thread\))?: |: in .* at line [0-9]+ of ' \
+    "$dir/log" |
+    grep -vE '^(Warning|Status)' |
+    grep -vF -e 'An error of the UI tests' \
+      -e 'ed::UiTestAction failed: the test fails' \
+      -e 'the name must end with .usda' >"$dir/errors"; then
+    echo "errors of OpenUSD in the UI tests:" >&2
+    cat "$dir/errors" >&2
+    exit 1
+  fi
   ;;
 signal)
   # Ctrl-C and SIGTERM quit the app as a closed window does: exit status 0, and
