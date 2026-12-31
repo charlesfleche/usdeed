@@ -80,6 +80,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -1188,6 +1189,98 @@ struct XformValues final {
   return values;
 }
 
+// The position of the mouse over a point of a ring of the gizmo.
+[[nodiscard]] ImVec2 OnRing(const Gizmo &gizmo, Handle ring, double angle) {
+  return OnScreen(RingPoint(gizmo, ring, angle));
+}
+
+// A second sphere at (2, 0, 0), added to the selection.
+void AddSelectedSphere(ImGuiTestContext *test, const SdfPath &path) {
+  const auto stage = GetValidStage(CurrentContext());
+  IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, path)));
+  IM_CHECK(UsdGeomXformCommonAPI(stage->GetPrimAtPath(path))
+               .SetTranslate(GfVec3d(2, 0, 0)));
+  test->Yield(2);
+  CtrlClickRow(test, path.GetName());
+  test->Yield(2);
+}
+
+// The rotate handles of the Transform tool.
+void RegisterRotateTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "rotates");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+    const auto entries = [] { return Actions().GetCommandStack().GetSize(); };
+    ctx->ItemClick("//Tools/Transform");
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+
+    // A drag along the ring of Y: the prim turns around this axis only, and its
+    // front follows the mouse.
+    const auto start = RootLayerText();
+    const auto count = entries();
+    const Gizmo gizmo = CurrentGizmo();
+    ctx->MouseMoveToPos(OnRing(gizmo, Handle::RotateY, 0.6));
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(OnRing(gizmo, Handle::RotateY, -0.3));
+    IM_CHECK(!DialogShown(ctx));
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK_EQ(ValuesOf(sphere).rotate[0], 0.0F);
+    IM_CHECK_LT(ValuesOf(sphere).rotate[1], -10.0F);
+    IM_CHECK_EQ(ValuesOf(sphere).rotate[2], 0.0F);
+    IM_CHECK(ValuesOf(sphere).translate == GfVec3d(0.0));
+    IM_CHECK_EQ(entries(), count + 1);
+    Undo(1);
+    IM_CHECK(RootLayerText() == start);
+
+    // Two prims rotate around their middle with the outer ring, here by more
+    // than one turn. The panel shows the angle.
+    const SdfPath second("/UiSecond");
+    AddSelectedSphere(ctx, second);
+    IM_CHECK(ValuesOf(second).translate == GfVec3d(2, 0, 0));
+    const auto two = RootLayerText();
+    const auto pair = entries();
+    const Gizmo both = CurrentGizmo();
+    ctx->MouseMoveToPos(OnRing(both, Handle::RotateView, 0.0));
+    ctx->MouseDown();
+    // Quarters of a turn: a step of half a turn or more has no direction.
+    for (int quarter = 1; quarter <= 5; ++quarter) {
+      ctx->MouseMoveToPos(
+          OnRing(both, Handle::RotateView, quarter * std::numbers::pi / 2.0));
+      ctx->Yield();
+    }
+    // The length of the vector of the panel is the angle.
+    const auto line = LineWith(FrameText(ctx), "Rotate: ");
+    std::istringstream numbers(line.substr(line.find(':') + 1));
+    GfVec3d shown(0.0);
+    numbers >> shown[0] >> shown[1] >> shown[2];
+    IM_CHECK(!numbers.fail());
+    IM_CHECK_GT(shown.GetLength(), 440.0);
+    IM_CHECK_LT(shown.GetLength(), 460.0);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK(GfIsClose(ValuesOf(sphere).translate + ValuesOf(second).translate,
+                       GfVec3d(2, 0, 0), 1e-4));
+    IM_CHECK_GT((ValuesOf(second).translate - GfVec3d(2, 0, 0)).GetLength(),
+                1.0);
+    IM_CHECK_EQ(entries(), pair + 1);
+    Undo(1);
+    IM_CHECK(RootLayerText() == two);
+
+    ctx->ItemClick("//Tools/Transform");
+    IM_CHECK(stage->RemovePrim(second));
+    IM_CHECK(stage->RemovePrim(sphere));
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
 // The Transform tool: the move handles of its gizmo, and its panel.
 void RegisterTransformTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "transforms");
@@ -1509,6 +1602,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterToolTests(engine);
   RegisterMeasureTests(engine);
   RegisterTransformTests(engine);
+  RegisterRotateTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs

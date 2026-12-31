@@ -1,8 +1,9 @@
 // The default check level of cppcheck does not follow all the branches of this
 // file. It reports this as a finding, which fails tools/check.sh.
 // cppcheck-suppress-file normalCheckLevelMaxBranches
-// The Transform tool: the user moves the selected prims with a gizmo. It edits
-// with the action Transform only, so one drag is one undo entry.
+// The Transform tool: the user moves and rotates the selected prims with a
+// gizmo. It edits with the action Transform only, so one drag is one undo
+// entry.
 
 #include "usdeed/core/action/transform.h"
 #include "usdeed/core/action/types.h"
@@ -60,8 +61,11 @@ private:
     Gizmo gizmo;
     Handle handle;
     PXR_NS::GfVec2d press;
-    // The `move` of the action, so far.
-    PXR_NS::GfVec3d move{0.0};
+    // The `move` or the `rotate` of the action, so far.
+    PXR_NS::GfVec3d value{0.0};
+    // Of a ring: the degrees that the mouse turned, and where it was then.
+    double turned = 0.0;
+    PXR_NS::GfVec2d last{0.0};
     // The active action that this drag runs. Null before the first real move:
     // a press alone edits nothing.
     const ActionBase *action = nullptr;
@@ -95,7 +99,10 @@ void TransformTool::Update(Context &ctx) {
   // A press outside of the handles is not used: it selects.
   if (mouse.pressed && gizmo && lit) {
     viewport.UsePress();
-    _drag = Drag{.gizmo = *gizmo, .handle = *lit, .press = mouse.position};
+    _drag = Drag{.gizmo = *gizmo,
+                 .handle = *lit,
+                 .press = mouse.position,
+                 .last = mouse.position};
     _message.clear();
   }
 
@@ -146,11 +153,22 @@ bool TransformTool::Move(Context &ctx) {
           static_cast<double>(ImGui::GetIO().MouseDragThreshold)) {
     return false;
   }
-  const auto move = DragMove(drag.gizmo, drag.handle, drag.press, position);
+  const bool rotation = IsRotation(drag.handle);
+  std::optional<GfVec3d> value;
+  if (rotation) {
+    // Step by step, to count the turns.
+    drag.turned += DragTurn(drag.gizmo, drag.handle, drag.last, position);
+    drag.last = position;
+    value = DragRotate(drag.gizmo, drag.handle, drag.turned);
+  } else {
+    value = DragMove(drag.gizmo, drag.handle, drag.press, position);
+  }
   // A mouse that does not move changes nothing: no need to run again.
-  if (!move || (drag.action != nullptr && *move == drag.move)) {
+  if (!value || (drag.action != nullptr && *value == drag.value)) {
     return false;
   }
+  const TfToken &parameter =
+      rotation ? TransformTokens->rotate : TransformTokens->move;
 
   auto &actions = ctx.Get<ActionState>();
   const auto ours = [&] {
@@ -161,14 +179,14 @@ bool TransformTool::Move(Context &ctx) {
   ActionResult result{.status = ActionStatus::Cancelled};
   if (drag.action == nullptr) {
     auto action = ActionRegistry::CreateAction(ActionTypeTokens->transform);
-    action->SetParameter(TransformTokens->move, VtValue(*move));
+    action->SetParameter(parameter, VtValue(*value));
     drag.action = action.get();
     result = actions.Run(std::move(action));
   } else if (const auto *active = ours()) {
-    active->action->SetParameter(TransformTokens->move, VtValue(*move));
+    active->action->SetParameter(parameter, VtValue(*value));
     result = actions.RunActiveAction();
   }
-  drag.move = *move;
+  drag.value = *value;
   _message = result.message;
   // Refused, or an edit from outside released the action: the drag is over. A
   // new action would move the prims once more.
@@ -198,7 +216,7 @@ void TransformTool::DrawPanel(
   SetNextWindowDefaultRect(DefaultRect);
   if (ImGui::Begin("Transform", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
     if (!target) {
-      Text("Select a prim to move it.");
+      Text("Select a prim to move or rotate it.");
     } else {
       if (target->prims.size() == 1) {
         Text("Translation: " + NumbersText(target->translate));
@@ -206,7 +224,9 @@ void TransformTool::DrawPanel(
         Text("Scale: " + NumbersText(target->scale));
       } else {
         // Along the axes of the world.
-        Text("Move: " + NumbersText(_drag ? _drag->move : GfVec3d(0.0)));
+        const bool rotation = _drag && IsRotation(_drag->handle);
+        Text((rotation ? "Rotate: " : "Move: ") +
+             NumbersText(_drag ? _drag->value : GfVec3d(0.0)));
       }
       if (!_message.empty() && _refused == target->prims) {
         // In heights of the font.

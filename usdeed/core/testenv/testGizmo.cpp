@@ -21,6 +21,8 @@
 #include <pxr/usd/sdf/path.h>
 
 #include <array>
+#include <cstddef>
+#include <numbers>
 #include <optional>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -88,7 +90,7 @@ void TestHandles() {
   // Near a cone, and too far from it.
   TF_AXIOM(ED_NS::HandleAt(gizmo, Over(1.5, 0.12)) == Handle::X);
   TF_AXIOM(!ED_NS::HandleAt(gizmo, Over(1.5, 0.2)));
-  TF_AXIOM(!ED_NS::HandleAt(gizmo, Over(0.8, 0)));
+  TF_AXIOM(!ED_NS::HandleAt(gizmo, Over(-0.4, 0.4)));
 
   // Off the center of the image, Z has a handle.
   const Gizmo side = Made(GfVec3d(5, 0, 0));
@@ -102,6 +104,87 @@ void TestHandles() {
       GfVec2i(50, 50));
   TF_AXIOM(low && ED_NS::IsShown(*low, Handle::X));
   TF_AXIOM(ED_NS::HandleAt(low.value_or(Gizmo{}), Over(0, 0)) != Handle::X);
+}
+
+void TestRings() {
+  const Gizmo gizmo = Made();
+  // X and Y are seen from their side: a line through the center.
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0, 0.6)) == Handle::RotateX);
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(-0.6, 0)) == Handle::RotateY);
+  // Z faces the camera: its right half only.
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0.707, 0.707)) == Handle::RotateZ);
+  TF_AXIOM(!ED_NS::HandleAt(gizmo, Over(-0.707, 0.707)));
+  // The outer ring, all around.
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(-1.2, 0)) == Handle::RotateView);
+  TF_AXIOM(ED_NS::HandleAt(gizmo, Over(0, -1.2)) == Handle::RotateView);
+
+  // Off the center of the image, the eye is on the left of the gizmo: so is the
+  // half of Z in front.
+  const Gizmo side = Made(GfVec3d(5, 0, 0));
+  TF_AXIOM(ED_NS::HandleAt(side, Over(4.293, 0.707)) == Handle::RotateZ);
+  TF_AXIOM(ED_NS::HandleAt(side, Over(5.707, 0.707)) != Handle::RotateZ);
+
+  // The middle of a half ring is its point nearest to the eye.
+  TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateX, 0), {0, 0, 1}));
+  TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateY, 0), {0, 0, 1}));
+  TF_AXIOM(Close(ED_NS::RingPoint(gizmo, Handle::RotateView, 0), {1.2, 0, 0}));
+}
+
+void TestTurn() {
+  const Gizmo gizmo = Made();
+  const auto turn = [](const Gizmo &made, Handle ring, const GfVec2d &from,
+                       const GfVec2d &until) {
+    return ED_NS::DragTurn(made, ring, from, until);
+  };
+  // Five quarters of a turn, counterclockwise, add to more than one turn.
+  const std::array<GfVec2d, 4> around{Over(1, 0), Over(0, 1), Over(-1, 0),
+                                      Over(0, -1)};
+  double sum = 0.0;
+  for (std::size_t i = 0; i < 5; ++i) {
+    sum +=
+        turn(gizmo, Handle::RotateZ, around.at(i % 4), around.at((i + 1) % 4));
+  }
+  TF_AXIOM(GfIsClose(sum, 450.0, 1e-6));
+  // The distance to the center does not count.
+  TF_AXIOM(GfIsClose(turn(gizmo, Handle::RotateView, Over(3, 0), Over(0, 0.5)),
+                     90.0, 1e-6));
+  TF_AXIOM(GfIsClose(turn(gizmo, Handle::RotateZ, Over(0, 1), Over(1, 0)),
+                     -90.0, 1e-6));
+  // An axis that points away from the eye turns the other way.
+  const Gizmo behind = Made(
+      GfVec3d(0.0), {GfVec3d::XAxis(), -GfVec3d::YAxis(), -GfVec3d::ZAxis()});
+  TF_AXIOM(GfIsClose(turn(behind, Handle::RotateZ, Over(1, 0), Over(0, 1)),
+                     -90.0, 1e-6));
+
+  // Seen from its side, X points to the right: a positive rotation moves its
+  // front down. A move by the radius is one radian.
+  const double radian = 180.0 / std::numbers::pi;
+  TF_AXIOM(GfIsClose(turn(gizmo, Handle::RotateX, Over(0, 0.5), Over(0, -0.5)),
+                     radian, 1e-6));
+  // Across the line, nothing turns.
+  TF_AXIOM(GfIsClose(turn(gizmo, Handle::RotateX, Over(0, 0), Over(1, 0)), 0.0,
+                     1e-6));
+  // A long move makes more than one turn too.
+  TF_AXIOM(GfIsClose(turn(gizmo, Handle::RotateX, Over(0, 4), Over(0, -4)),
+                     8 * radian, 1e-6));
+
+  // The parameter of the action.
+  TF_AXIOM(Close(ED_NS::DragRotate(gizmo, Handle::RotateY, 450), {0, 450, 0}));
+  TF_AXIOM(
+      Close(ED_NS::DragRotate(gizmo, Handle::RotateView, -30), {0, 0, -30}));
+  // The view direction, in turned axes.
+  const Gizmo turned = Made(
+      GfVec3d(0.0), {GfVec3d::ZAxis(), GfVec3d::XAxis(), GfVec3d::YAxis()});
+  TF_AXIOM(
+      Close(ED_NS::DragRotate(turned, Handle::RotateView, 30), {30, 0, 0}));
+  // With axes that are not at right angles, the length is still the angle.
+  const Gizmo skewed = Made(GfVec3d(0.0), {GfVec3d::XAxis(), GfVec3d::YAxis(),
+                                           GfVec3d(1, 0, 1).GetNormalized()});
+  const GfVec3d rotate = ED_NS::DragRotate(skewed, Handle::RotateView, 30);
+  TF_AXIOM(GfIsClose(rotate.GetLength(), 30.0, 1e-9));
+  TF_AXIOM(Close(
+      (skewed.axes[0] * rotate[0] + skewed.axes[2] * rotate[2]).GetNormalized(),
+      {0, 0, 1}));
 }
 
 void TestDrag() {
@@ -153,7 +236,8 @@ void TestMeshes() {
   const Gizmo gizmo = Made(GfVec3d(0, 0, -10));
   ED_NS::DrawGizmo(viewport, gizmo, std::nullopt);
   // Each mesh is at the center, with the size of the gizmo.
-  for (const char *name : {"X", "Y", "Screen"}) {
+  for (const char *name :
+       {"X", "Y", "Screen", "RotateX", "RotateY", "RotateZ", "RotateView"}) {
     const GfMatrix4d matrix = Matrix(viewport, name);
     TF_AXIOM(Close(matrix.ExtractTranslation(), gizmo.center));
     TF_AXIOM(GfIsClose(matrix.GetRow3(0).GetLength(), 2.0, 1e-9));
@@ -180,6 +264,8 @@ int main() {
   const TfErrorMark mark;
   TestSize();
   TestHandles();
+  TestRings();
+  TestTurn();
   TestDrag();
   TestMeshes();
   TF_AXIOM(mark.IsClean());
