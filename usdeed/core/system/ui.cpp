@@ -40,9 +40,9 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-enum UsdeedErrorCodes : std::uint8_t { GenericError };
+enum class UsdeedErrorCodes : std::uint8_t { GenericError };
 
-enum GlfwErrorCodes {
+enum class GlfwErrorCodes {
   GlfwNoError = GLFW_NO_ERROR,
   GlfwNotIinitialized = GLFW_NOT_INITIALIZED,
   GlfwNoCurrentContext = GLFW_NO_CURRENT_CONTEXT,

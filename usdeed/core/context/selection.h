@@ -11,6 +11,8 @@
 #include <pxr/usd/usd/notice.h>
 
 ED_NAMESPACE_OPEN_SCOPE
+// TfNotice only calls a class that derives from TfWeakBase, which has data.
+// NOLINTNEXTLINE(misc-multiple-inheritance)
 class SelectionState final : public ContextStateBase,
                              public PXR_NS::TfWeakBase {
 public:

@@ -222,12 +222,15 @@ void TestManyLayers() {
                                            other};
   const SdfPath path("/P");
   TF_AXIOM(SdfCreatePrimInLayer(weak, path));
+  // Made here: in the lambda, clang-analyzer reports a false leak in the
+  // constructor of the handle.
+  const SdfLayerHandle strongHandle = strong;
 
   // Edits that move between two sublayers, the session layer, and an other
   // sublayer.
   LayersDiff first = Check(fixture, layers, [&] {
     weak->RemoveRootPrim(weak->GetPrimAtPath(path));
-    TF_AXIOM(SdfCreatePrimInLayer(strong, path));
+    TF_AXIOM(SdfCreatePrimInLayer(strongHandle, path));
     {
       const UsdEditContext context(fixture.stage, session);
       TF_AXIOM(fixture.stage->OverridePrim(path).SetActive(false));

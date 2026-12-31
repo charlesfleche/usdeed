@@ -35,9 +35,8 @@ public:
   // True if the layer was edited through this delegate since Start().
   [[nodiscard]] bool WasEdited() const;
 
-private:
-  Recorder() = default;
-
+  // Protected, as in the base class: an override keeps the access.
+protected:
   // OpenUSD gives these names to the functions to override.
   // NOLINTBEGIN(bugprone-reserved-identifier)
   bool _IsDirty() override;
@@ -76,6 +75,9 @@ private:
   void _OnPopChild(const PXR_NS::SdfPath &parent, const PXR_NS::TfToken &field,
                    const PXR_NS::SdfPath &oldValue) override;
   // NOLINTEND(bugprone-reserved-identifier)
+
+private:
+  Recorder() = default;
 
   // Each edit makes the layer dirty.
   void Edited();

@@ -950,7 +950,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
       TF_STATUS("A row of the limit test");
     }
     ctx->Yield(3);
-    ImGuiWindow *window = ctx->GetWindowByRef("//Diagnostic");
+    const ImGuiWindow *window = ctx->GetWindowByRef("//Diagnostic");
     IM_CHECK(window != nullptr);
     const float full = window->ScrollMax.y;
     // A row of a table: its text, and the padding above and below it.

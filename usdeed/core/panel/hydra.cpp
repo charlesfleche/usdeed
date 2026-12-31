@@ -105,7 +105,7 @@ void HydraPanel::Draw(Context &ctx) {
   const auto &state = ctx.Get<UiState>();
   const auto &size = state.GetFramebufferSize();
   // A minimized window can have an empty framebuffer: no aspect ratio.
-  if (size[0] <= 0 || size[1] <= 0) {
+  if (size.x <= 0 || size.y <= 0) {
     return;
   }
 
@@ -113,7 +113,7 @@ void HydraPanel::Draw(Context &ctx) {
   proj.SetPerspective(fov, state.GetFramebufferAspectRatio(), nearClip,
                       farClip);
 
-  engine.SetRenderViewport(GfVec4d(0, 0, size[0], size[1]));
+  engine.SetRenderViewport(GfVec4d(0, 0, size.x, size.y));
   engine.SetCameraState(_view, proj.ComputeProjectionMatrix());
   engine.Render(ctx.Get<StageState>().GetStage()->GetPseudoRoot(), _params);
 
@@ -129,12 +129,12 @@ SdfPath HydraPanel::Pick(Context &ctx, const GfFrustum &camera) {
   const ImGuiIO &input = ImGui::GetIO();
   const GfVec2d mouse(ImVec2ToGf(input.MousePos));
   const GfVec2d display(ImVec2ToGf(input.DisplaySize));
-  const GfVec2d position((2.0 * mouse[0] / display[0]) - 1.0,
-                         1.0 - (2.0 * mouse[1] / display[1]));
+  const GfVec2d position((2.0 * mouse.x / display.x) - 1.0,
+                         1.0 - (2.0 * mouse.y / display.y));
   // The part of the camera that sees one pixel.
   const auto &size = ctx.Get<UiState>().GetFramebufferSize();
   const GfFrustum pixel = camera.ComputeNarrowedFrustum(
-      position, GfVec2d(1.0 / size[0], 1.0 / size[1]));
+      position, GfVec2d(1.0 / size.x, 1.0 / size.y));
 
   UsdImagingGLEngine::IntersectionResultVector results;
   if (!GetEngine(ctx).TestIntersection(
