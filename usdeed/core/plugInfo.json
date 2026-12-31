@@ -22,9 +22,9 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Diagnostic"
                     },
-                    "ed::DialogPanel": {
+                    "ed::ActionDialog": {
                         "bases": ["ed::PanelBase"],
-                        "displayName": "Dialog"
+                        "displayName": "Action Dialog"
                     },
                     "ed::HierarchyPanel": {
                         "bases": ["ed::PanelBase"],

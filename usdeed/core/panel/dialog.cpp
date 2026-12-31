@@ -171,12 +171,12 @@ void DrawActive(ActionState &actions, const ActionState::ActiveAction &active) {
 } // namespace
 
 // The dialog of the parameters of an action. It does not block the others.
-class DialogPanel final : public PanelBase {
+class ActionDialog final : public PanelBase {
 public:
   void Draw(Context &ctx) override;
 };
 
-void DialogPanel::Draw(Context &ctx) {
+void ActionDialog::Draw(Context &ctx) {
   auto &actions = ctx.Get<ActionState>();
   const ActionState::ActiveAction *active = actions.GetActive();
   if (active == nullptr) {
@@ -200,4 +200,4 @@ void DialogPanel::Draw(Context &ctx) {
 
 ED_NAMESPACE_CLOSE_SCOPE
 
-REGISTER_PANEL(ED_NS::DialogPanel)
+REGISTER_PANEL(ED_NS::ActionDialog)
