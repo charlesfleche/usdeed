@@ -1,10 +1,12 @@
-// A plugin that testRun loads: an action that cannot run. The test cannot know
-// it before the code of the plugin is there.
+// A plugin that testRun and testTool load: an action that cannot run, which the
+// test cannot know before the code of the plugin is there, and a tool.
 
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
+#include <usdeed/base/tool/base.h>
+#include <usdeed/base/tool/registry.h>
 
 #include <pxr/pxr.h>
 
@@ -22,3 +24,10 @@ public:
 };
 
 REGISTER_ACTION(LazyAction)
+
+class LazyTool final : public ED_NS::ToolBase {
+public:
+  void Update(ED_NS::Context & /*ctx*/) override {}
+};
+
+REGISTER_TOOL(LazyTool)

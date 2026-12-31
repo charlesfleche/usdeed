@@ -10,6 +10,10 @@
                 "Types": {
                     "LazyAction": {
                         "bases": ["ed::ActionBase"]
+                    },
+                    "LazyTool": {
+                        "bases": ["ed::ToolBase"],
+                        "displayName": "Lazy Tool"
                     }
                 }
             }

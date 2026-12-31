@@ -21,7 +21,8 @@ TF_DECLARE_PUBLIC_TOKENS(
     ActionTypeTokens,
     ((activate, "ed::ActivateAction"))((addSphere, "ed::AddSphereAction"))(
         (redo, "ed::RedoAction"))((select, "ed::SelectAction"))(
-        (undo, "ed::UndoAction")));
+        (setActiveTool, "ed::SetActiveToolAction"))(
+        (transform, "ed::TransformAction"))((undo, "ed::UndoAction")));
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables,misc-non-private-member-variables-in-classes)
 
 ED_NAMESPACE_CLOSE_SCOPE

@@ -38,9 +38,24 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Plugin"
                     },
+                    "ed::ToolPanel": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Tools"
+                    },
                     "ed::UndoPanel": {
                         "bases": ["ed::PanelBase"],
                         "displayName": "Undo"
+                    },
+
+                    # Tools
+
+                    "ed::MeasureTool": {
+                        "bases": ["ed::ToolBase"],
+                        "displayName": "Measure"
+                    },
+                    "ed::TransformTool": {
+                        "bases": ["ed::ToolBase"],
+                        "displayName": "Transform"
                     },
 
                     # Actions
@@ -77,6 +92,14 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Select"
                     },
+                    "ed::SetActiveToolAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Set Active Tool"
+                    },
+                    "ed::TransformAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Transform"
+                    },
                     "ed::UndoAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Undo"
@@ -96,9 +119,17 @@
                       "bases": ["ed::ContextStateBase"],
                       "displayName": "StageState"
                     },
+                    "ed::ToolState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "ToolState"
+                    },
                     "ed::UiState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "UiState"
+                    },
+                    "ed::ViewportState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "ViewportState"
                     }
                 }
             }

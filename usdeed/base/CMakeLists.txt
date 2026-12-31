@@ -40,6 +40,11 @@ add_library(${target}
   system/registry.h
   system/system.cpp
   system/system.h
+
+  tool/base.cpp
+  tool/base.h
+  tool/registry.cpp
+  tool/registry.h
 )
 
 target_include_directories(${target}

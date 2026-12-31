@@ -12,6 +12,10 @@ add_library(usdeedCoreObjects
   action/sphere.h
   action/stage.cpp
   action/stage.h
+  action/tool.cpp
+  action/tool.h
+  action/transform.cpp
+  action/transform.h
   action/types.cpp
   action/types.h
   action/undo.cpp
@@ -22,8 +26,22 @@ add_library(usdeedCoreObjects
   context/selection.h
   context/stage.cpp
   context/stage.h
+  context/tool.cpp
+  context/tool.h
   context/ui.cpp
   context/ui.h
+  context/viewport.cpp
+  context/viewport.h
+
+  panel/numbers.cpp
+  panel/numbers.h
+
+  tool/angles.cpp
+  tool/angles.h
+  tool/gizmo.cpp
+  tool/gizmo.h
+  tool/measurement.cpp
+  tool/measurement.h
 
   undo/diff.cpp
   undo/diff.h
@@ -45,6 +63,7 @@ PUBLIC
   sdf
   usd
   usdGeom
+  hd
 # No source here uses ImGui. clang-tidy checks each header with the compile
 # command of the first file of usdeed/core, one of these: it needs all the
 # include folders.
@@ -63,13 +82,19 @@ add_library(usdeedCore
   panel/hierarchy.cpp
   panel/hydra.cpp
   panel/layout.h
+  panel/overlay.cpp
+  panel/overlay.h
   panel/plugin.cpp
   panel/select.cpp
   panel/select.h
+  panel/tool.cpp
   panel/undo.cpp
 
   system/ui.cpp
   system/ui.h
+
+  tool/measure.cpp
+  tool/transform.cpp
 
   plugInfo.json
 )
@@ -128,7 +153,22 @@ ed_add_test(testTracker usdeedCoreObjects)
 # The runs of the actions.
 ed_add_test(testRun usdeedCoreObjects)
 
-# A plugin that testRun loads, in a folder of its own for its plugInfo.json.
+# The active tool, and the action that sets it.
+ed_add_test(testTool usdeedCoreObjects)
+
+# The action Transform.
+ed_add_test(testTransform usdeedCoreObjects)
+
+# What a tool gets from the viewport.
+ed_add_test(testViewport usdeedCoreObjects)
+
+# What the Measure tool computes.
+ed_add_test(testMeasure usdeedCoreObjects)
+
+# What the gizmo of the Transform tool computes.
+ed_add_test(testGizmo usdeedCoreObjects)
+
+# A plugin that testRun and testTool load, in a folder of its own for its plugInfo.json.
 add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)
 set_target_properties(testLazyPlugin
   PROPERTIES
@@ -141,8 +181,10 @@ file(GENERATE
   OUTPUT $<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json
   INPUT ${CMAKE_CURRENT_SOURCE_DIR}/testenv/lazyPlugInfo.json
 )
-add_dependencies(testRun testLazyPlugin)
-target_compile_definitions(testRun
-  PRIVATE
-    ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
-)
+foreach (test testRun testTool)
+  add_dependencies(${test} testLazyPlugin)
+  target_compile_definitions(${test}
+    PRIVATE
+      ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
+  )
+endforeach ()

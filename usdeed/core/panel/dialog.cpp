@@ -3,6 +3,7 @@
 // cppcheck-suppress-file normalCheckLevelMaxBranches
 
 #include "usdeed/core/context/action.h"
+#include "usdeed/core/context/viewport.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
@@ -179,7 +180,8 @@ public:
 void ActionDialog::Draw(Context &ctx) {
   auto &actions = ctx.Get<ActionState>();
   const ActionState::ActiveAction *active = actions.GetActive();
-  if (active == nullptr) {
+  // While a tool drags, its action is the active one: no panel for it.
+  if (active == nullptr || ctx.Get<ViewportState>().IsDragging()) {
     return;
   }
 

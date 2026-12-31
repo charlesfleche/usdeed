@@ -38,6 +38,10 @@ ed::SystemRegistry::AddSystem(std::unique_ptr<ed::System, std::default_delete<ed
 ed::SystemRegistry::GetInstance()
 ed::SystemRegistry::RequestExit()
 ed::SystemRegistry::RunSystems()
+ed::ToolBase::~ToolBase()
+ed::ToolRegistry::CreateTool(pxr::TfType const&)
+ed::ToolRegistry::GetAllToolTypes(std::set<pxr::TfType, std::less<pxr::TfType>, std::allocator<pxr::TfType> >&)
+ed::ToolRegistry::GetToolLabel[abi:cxx11](pxr::TfType const&)
 typeinfo for ed::ActionBase
 typeinfo for ed::ActionFactoryBase
 typeinfo for ed::BaseNotice
@@ -47,6 +51,8 @@ typeinfo for ed::ContextStateBase
 typeinfo for ed::PanelBase
 typeinfo for ed::PanelFactoryBase
 typeinfo for ed::System
+typeinfo for ed::ToolBase
+typeinfo for ed::ToolFactoryBase
 typeinfo name for ed::ActionBase
 typeinfo name for ed::ActionFactoryBase
 typeinfo name for ed::BaseNotice
@@ -56,7 +62,10 @@ typeinfo name for ed::ContextStateBase
 typeinfo name for ed::PanelBase
 typeinfo name for ed::PanelFactoryBase
 typeinfo name for ed::System
+typeinfo name for ed::ToolBase
+typeinfo name for ed::ToolFactoryBase
 vtable for ed::ActionBase
 vtable for ed::BaseNotice
 vtable for ed::ContextNotice
 vtable for ed::ContextStateBase
+vtable for ed::ToolBase
