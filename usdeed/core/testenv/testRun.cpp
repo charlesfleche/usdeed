@@ -1139,9 +1139,10 @@ void TestSelect() {
   };
   const auto selected = [&] { return selection.GetIncludedPathSet(); };
 
-  // Nothing to clear: no edit, and no entry.
-  TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
+  // No button for it: without prims, it has nothing to do.
+  TF_AXIOM(!ED_NS::CanExecute(fixture.ctx, type));
   TF_AXIOM(fixture.actions.Run(Make(type)) == ActionStatus::Done);
+  // Nothing to clear: no edit, and no entry.
   select({first}, SelectOperation::Clear);
   select({first}, SelectOperation::Remove);
   TF_AXIOM(
@@ -1159,6 +1160,21 @@ void TestSelect() {
   select({second}, SelectOperation::Clear);
   TF_AXIOM(selected().empty());
   TF_AXIOM(fixture.stack.GetCommands().size() == 5);
+
+  // Without prims, nothing changes, but Clear needs none.
+  select({first}, SelectOperation::Replace);
+  TF_AXIOM(fixture.actions.Run(Make(type)) == ActionStatus::Done);
+  TF_AXIOM(selected() == SdfPathSet{first});
+  TF_AXIOM(fixture.stack.GetCommands().size() == 6);
+  TF_AXIOM(
+      fixture.actions.Run(Make(type, {{ED_NS::SelectTokens->operation,
+                                       VtValue(SelectOperation::Clear)}})) ==
+      ActionStatus::Done);
+  TF_AXIOM(selected().empty());
+  TF_AXIOM(fixture.stack.GetCommands().size() == 7);
+  fixture.Undo();
+  fixture.Undo();
+  TF_AXIOM(selected().empty());
 
   // The selection that is there: the redo stays.
   fixture.Undo();

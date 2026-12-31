@@ -40,28 +40,32 @@ ED_NAMESPACE_OPEN_SCOPE
 class SelectAction final : public ActionBase {
 public:
   SelectAction() {
+    // No default: without prims there is nothing to do.
     AddParameter({.name = SelectTokens->paths,
                   .text = "Prims",
-                  .defaultValue = VtValue(SdfPathVector())});
+                  .type = TfType::Find<SdfPathVector>()});
     AddParameter({.name = SelectTokens->operation,
                   .text = "Operation",
                   .defaultValue = VtValue(SelectOperation::Replace)});
   }
-  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
+  // A button gives no prims, so it would do nothing. Run() does not ask.
+  [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return false; }
   ActionResult Execute(Context &ctx) override;
 };
 
 ActionResult SelectAction::Execute(Context &ctx) {
-  if (auto needs =
-          NeedsInputFor({SelectTokens->paths, SelectTokens->operation})) {
-    return *needs;
+  const auto operation = Get<SelectOperation>(SelectTokens->operation);
+  const VtValue &given = FindParameter(SelectTokens->paths)->GetValue();
+  // No edit, so no entry in the undo stack. Clear needs no prims.
+  if (given.IsEmpty() && operation != SelectOperation::Clear) {
+    return {.status = ActionStatus::Done};
   }
   const auto stage = GetValidStage(ctx);
   const SdfPathSet selected = StageState::GetSelectedPaths(stage);
 
   SdfPathSet wanted = selected;
-  const auto &paths = Get<SdfPathVector>(SelectTokens->paths);
-  switch (Get<SelectOperation>(SelectTokens->operation)) {
+  const auto paths = given.GetWithDefault<SdfPathVector>();
+  switch (operation) {
   case SelectOperation::Replace:
     wanted = SdfPathSet(paths.begin(), paths.end());
     break;

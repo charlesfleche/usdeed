@@ -96,7 +96,7 @@ A Tool, such as a transform widget, is a separate concept, for later. During a d
 - **A parameter is a class**: a name, a text, a `TfType`, optional soft and hard limits, an optional default, which never changes, and a `VtValue`. The setter checks the type, the hard limits, and that a number is not a NaN. A wrong value is refused, with an error.
   - Rejected: `UsdAttribute`, which needs a stage. `plugInfo.json`: the name of an action never loads its plugin, but its parameters can.
   - The enums of the parameters must be registered with `TfType`.
-- **A parameter that is not set has its default.** Without a default, its value is empty, and `Execute` decides what to do with it: it returns `NeedsInput`, or it sets the value. A random position is drawn there, and stays the same in each later `Execute`. The parameters of the action are the only place of the values.
+- **A parameter that is not set has its default.** Without a default, its value is empty, and `Execute` decides what to do with it: it returns `NeedsInput`, it sets the value, or, as Select without prims, it does nothing and returns `Done`. A random position is drawn there, and stays the same in each later `Execute`. The parameters of the action are the only place of the values.
 - **"Run" sets the values as the panel shows them**: a box that is not checked becomes false. A parameter without a widget stays empty.
 - **`usdeed_base` links `vt`**, for `VtValue`. Measure the start before and after. `usdeedCore` already loads `vt` at the start.
 - **No memory of the last values** in this prototype.

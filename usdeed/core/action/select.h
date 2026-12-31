@@ -16,7 +16,7 @@ using PXR_NS::TfStaticData;
 using PXR_NS::TfToken;
 
 // The names of the parameters of the Select action:
-// - paths (SdfPathVector), the prims, none by default,
+// - paths (SdfPathVector), the prims: without them, only Clear does anything,
 // - operation (SelectOperation), Replace by default.
 // The macro of OpenUSD declares a global object with public members.
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables,misc-non-private-member-variables-in-classes)
