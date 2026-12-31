@@ -13,6 +13,10 @@ FetchContent_GetProperties(
 
 # TODO: should be statically compiled into a single plugin libEdUi.so
 # Other plugins would not link against ImGui directly, just to libEdUi.so
+#
+# The OpenGL backend, with its GLSL 4.60 (usdeed/core/system/ui.cpp), does not
+# block a port: macOS will use the Metal backend of ImGui, Windows the DirectX
+# one. Linux should eventually use Vulkan.
 add_library(ImGui
     STATIC
 
