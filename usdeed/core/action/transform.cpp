@@ -138,9 +138,9 @@ struct Drag final {
 [[nodiscard]] TfToken TranslateName() {
   return UsdGeomXformOp::GetOpName(UsdGeomXformOp::TypeTranslate);
 }
-[[nodiscard]] TfToken PivotName(bool inverse = false) {
+[[nodiscard]] TfToken PivotName() {
   return UsdGeomXformOp::GetOpName(UsdGeomXformOp::TypeTranslate,
-                                   UsdGeomTokens->pivot, inverse);
+                                   UsdGeomTokens->pivot);
 }
 [[nodiscard]] TfToken RotateName(RotationOrder order) {
   return UsdGeomXformOp::GetOpName(
@@ -590,19 +590,17 @@ enum class Written : std::uint8_t { Yes, No, Hidden };
     order.push_back(ScaleName());
   }
   if ((all & Pivot) != 0) {
-    order.push_back(PivotName(true));
+    order.push_back(UsdGeomXformOp::GetOpName(UsdGeomXformOp::TypeTranslate,
+                                              UsdGeomTokens->pivot, true));
   }
   return Set(UsdGeomXformable(prim).CreateXformOpOrderAttr(), VtValue(order));
 }
-
-// Whether WriteAll() says that a shear is lost.
-enum class Shears : std::uint8_t { Known, Warn };
 
 // Writes the values after `change` to all the prims, in the edit target of the
 // drag. It returns why it cannot, or an empty string.
 [[nodiscard]] std::string WriteAll(const UsdStageWeakPtr &stage,
                                    const Drag &drag, const Change &change,
-                                   unsigned ops, Shears shears) {
+                                   unsigned ops) {
   const UsdEditContext context(stage, drag.target);
   for (const Start &start : drag.prims) {
     const UsdPrim prim = stage->GetPrimAtPath(start.path);
@@ -618,11 +616,16 @@ enum class Shears : std::uint8_t { Known, Warn };
     if (written == Written::Hidden) {
       return "a stronger layer sets the transform of " + start.path.GetString();
     }
-    if (start.sheared && shears == Shears::Warn) {
+  }
+  return {};
+}
+
+void WarnShears(const std::vector<Start> &prims) {
+  for (const Start &start : prims) {
+    if (start.sheared) {
       TF_WARN("The shear of the transform of %s is lost", start.path.GetText());
     }
   }
-  return {};
 }
 
 } // namespace
@@ -741,9 +744,7 @@ ActionResult TransformAction::Execute(Context &ctx) {
   const unsigned ops = change.Ops(drag);
   // Without a change, for example at a press, nothing is edited or baked.
   if (ops != 0) {
-    // Once: the later Execute() of the drag reuse the start.
-    std::string failure = WriteAll(stage, drag, change, ops,
-                                   reuse ? Shears::Known : Shears::Warn);
+    std::string failure = WriteAll(stage, drag, change, ops);
     if (!failure.empty()) {
       return {.status = ActionStatus::Failed, .message = std::move(failure)};
     }
@@ -752,6 +753,8 @@ ActionResult TransformAction::Execute(Context &ctx) {
   if (ops == 0) {
     _drag.reset();
   } else if (fresh) {
+    // Once: the later Execute() of the drag reuse the start.
+    WarnShears(fresh->prims);
     _drag = std::move(fresh);
   }
   _ops = ops;
