@@ -3,6 +3,7 @@
 #include "usdeed/core/action/tool.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/tool.h"
+#include "usdeed/core/context/viewport.h"
 #include "usdeed/ed.h"
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
@@ -19,6 +20,7 @@
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
 
 #include <set>
 #include <utility>
@@ -92,13 +94,17 @@ void TestSetActive() {
     tools.Update();
     TF_AXIOM(Count().alive == 1 && Count().updates == 1);
 
-    // Again: the same object.
+    // Again: the same object, and its meshes stay.
+    auto &viewport = ctx.Get<ED_NS::ViewportState>();
+    viewport.SetMesh(SdfPath("/Tool/Mesh"), {});
     TF_AXIOM(SetTool(ctx, first) == ED_NS::ActionStatus::Done);
     TF_AXIOM(Count().alive == 1 && Count().made == 1);
+    TF_AXIOM(viewport.HasMeshes());
 
     // Replace.
     TF_AXIOM(SetTool(ctx, second) == ED_NS::ActionStatus::Done);
     TF_AXIOM(Active(ctx) == TfType::Find<SecondTool>());
+    TF_AXIOM(!viewport.HasMeshes());
     tools.Update();
     TF_AXIOM(Count().alive == 1 && Count().updates == 101);
 

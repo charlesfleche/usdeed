@@ -111,6 +111,10 @@
                     "ed::UiState": {
                         "bases": ["ed::ContextStateBase"],
                         "displayName": "UiState"
+                    },
+                    "ed::ViewportState": {
+                        "bases": ["ed::ContextStateBase"],
+                        "displayName": "ViewportState"
                     }
                 }
             }

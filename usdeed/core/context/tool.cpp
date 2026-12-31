@@ -1,6 +1,8 @@
 #include "usdeed/core/context/tool.h"
 
+#include "usdeed/core/context/viewport.h"
 #include "usdeed/ed.h"
+#include <usdeed/base/context/context.h>
 #include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
 #include <usdeed/base/tool/base.h>
@@ -35,6 +37,8 @@ bool ToolState::SetActive(const TfToken &typeName) {
   }
   _type = type;
   _tool = std::move(tool);
+  // Those of the tool before.
+  GetContext().Get<ViewportState>().ClearMeshes();
   return true;
 }
 

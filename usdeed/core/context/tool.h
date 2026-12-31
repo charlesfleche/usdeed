@@ -23,8 +23,9 @@ public:
 
   // Makes the tool of the TfType named `typeName` the active one, and destroys
   // the one before. An empty name means no tool. The tool that is already
-  // active keeps its object. False when the name is not the one of a tool:
-  // nothing changes. The first activation of a tool loads its plugin.
+  // active keeps its object. A change removes the meshes of the viewport.
+  // False when the name is not the one of a tool: nothing changes. The first
+  // activation of a tool loads its plugin.
   //
   // Not from the Update() of a tool: it would destroy the tool that runs.
   [[nodiscard]] bool SetActive(const PXR_NS::TfToken &typeName);

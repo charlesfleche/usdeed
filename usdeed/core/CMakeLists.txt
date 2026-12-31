@@ -28,6 +28,8 @@ add_library(usdeedCoreObjects
   context/tool.h
   context/ui.cpp
   context/ui.h
+  context/viewport.cpp
+  context/viewport.h
 
   undo/diff.cpp
   undo/diff.h
@@ -49,6 +51,7 @@ PUBLIC
   sdf
   usd
   usdGeom
+  hd
 # No source here uses ImGui. clang-tidy checks each header with the compile
 # command of the first file of usdeed/core, one of these: it needs all the
 # include folders.
@@ -67,6 +70,8 @@ add_library(usdeedCore
   panel/hierarchy.cpp
   panel/hydra.cpp
   panel/layout.h
+  panel/overlay.cpp
+  panel/overlay.h
   panel/plugin.cpp
   panel/select.cpp
   panel/select.h
@@ -135,6 +140,9 @@ ed_add_test(testRun usdeedCoreObjects)
 
 # The active tool, and the action that sets it.
 ed_add_test(testTool usdeedCoreObjects)
+
+# What a tool gets from the viewport.
+ed_add_test(testViewport usdeedCoreObjects)
 
 # A plugin that testRun and testTool load, in a folder of its own for its plugInfo.json.
 add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)
