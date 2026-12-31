@@ -49,8 +49,8 @@ noDisplay)
   OFFSCREEN_NO_DISPLAY=1 expect_error "$@"
   ;;
 noEGL)
-  # No EGL driver for the app.
-  __EGL_VENDOR_LIBRARY_FILENAMES=/dev/null expect_error "$@"
+  # No EGL driver for the app. Only for the app: sway can need the driver.
+  expect_error env __EGL_VENDOR_LIBRARY_FILENAMES=/dev/null "$@"
   ;;
 *)
   echo "testApp.sh: unknown mode: $mode" >&2

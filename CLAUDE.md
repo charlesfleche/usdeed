@@ -116,11 +116,15 @@ Other dependencies: GLFW 3.4, OpenGL, mold (optional linker). CMake downloads De
 
 The app opens a GLFW window. It needs a display.
 
-A session without a user never starts the app like this. It starts it only with `tools/offscreen.sh`, which runs it in a private headless `sway` with software OpenGL, saves an image of the window, and closes the window:
+A session without a user never starts the app like this. It starts it only with `tools/offscreen.sh`, which runs it in a private headless `sway`, saves an image of the window, and closes the window:
 
 ```sh
 tools/offscreen.sh /tmp/app.png build/gcc/usdeed/bin/usdeed
 ```
+
+The script draws with the GPU when the user can open one (`/dev/dri/renderD*`), and with software OpenGL if not. Its first line of output says which one. Use the GPU for the screenshots, for your own tests, and for each measure of a drawing time: software OpenGL gives times that say nothing about the app of the user. To use software OpenGL, for example to check that a bug does not come from the driver, set `OFFSCREEN_SOFTWARE=1`.
+
+The two do not give exactly the same pixels: compare only images that were made in the same way.
 
 The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines give its options.
 
@@ -175,7 +179,7 @@ Run the tests after a build:
 ctest --test-dir build/gcc --output-on-failure
 ```
 
-The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`).
+The tests `testApp.*` start the app with `tools/offscreen.sh` (`usdeed/bin/testenv/testApp.sh`), so on the GPU when there is one. Only `testApp.start.valgrind` always uses software OpenGL: valgrind does not know what the driver of a GPU does with its memory.
 
 `tools/check.sh` runs the tests with both compilers, with ASan and UBSan, and in valgrind (`testApp.ui` runs only in the `clang` and `asan` builds). A test stops after 60 seconds. The `testApp.*` tests that draw the window stop after 180 seconds, and `testApp.start.valgrind` after 300.
 
