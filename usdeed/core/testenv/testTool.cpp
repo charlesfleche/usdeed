@@ -1,6 +1,7 @@
 // The active tool of a context, and the Set Active Tool action.
 
 #include "usdeed/core/action/tool.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/tool.h"
 #include "usdeed/core/context/viewport.h"
@@ -67,8 +68,8 @@ namespace {
 
 // Runs Set Active Tool as the Tools panel does.
 ED_NS::ActionResult SetTool(ED_NS::Context &ctx, const TfToken &name) {
-  auto action =
-      ED_NS::ActionRegistry::CreateAction(TfToken("ed::SetActiveToolAction"));
+  auto action = ED_NS::ActionRegistry::CreateAction(
+      ED_NS::ActionTypeTokens->setActiveTool);
   TF_AXIOM(action);
   TF_AXIOM(
       action->SetParameter(ED_NS::SetActiveToolTokens->tool, VtValue(name)));
@@ -110,7 +111,8 @@ void TestSetActive() {
 
     // A wrong name: an unknown one, and one of another kind of type. The
     // active tool stays.
-    for (const char *wrong : {"NoSuchTool", "ed::SetActiveToolAction"}) {
+    for (const char *wrong :
+         {"NoSuchTool", ED_NS::ActionTypeTokens->setActiveTool.GetText()}) {
       const TfErrorMark mark;
       TF_AXIOM(SetTool(ctx, TfToken(wrong)) == ED_NS::ActionStatus::Failed);
       TF_AXIOM(!mark.IsClean());
@@ -124,7 +126,7 @@ void TestSetActive() {
       const TfErrorMark mark;
       TF_AXIOM(
           ctx.Get<ED_NS::ActionState>().Run(ED_NS::ActionRegistry::CreateAction(
-              TfToken("ed::SetActiveToolAction"))) ==
+              ED_NS::ActionTypeTokens->setActiveTool)) ==
           ED_NS::ActionStatus::Failed);
       mark.Clear();
       TF_AXIOM(Active(ctx) == TfType::Find<SecondTool>());

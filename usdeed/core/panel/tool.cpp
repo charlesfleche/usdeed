@@ -1,4 +1,5 @@
 #include "usdeed/core/action/tool.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/context/tool.h"
 #include "usdeed/core/panel/button.h"
 #include "usdeed/core/panel/layout.h"
@@ -34,7 +35,8 @@ void ToolPanel::Draw(Context &ctx) {
       .left = 0.65F, .top = 0.55F, .width = 0.1F, .height = 0.15F};
   SetNextWindowDefaultRect(DefaultRect);
   if (ImGui::Begin("Tools")) {
-    const TfType action = TfType::FindByName("ed::SetActiveToolAction");
+    const TfType action =
+        TfType::FindByName(ActionTypeTokens->setActiveTool.GetString());
     std::set<TfType> types;
     ToolRegistry::GetAllToolTypes(types);
     for (const TfType &type : types) {
