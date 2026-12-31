@@ -177,6 +177,8 @@ tidy_file() {
   # --config-file: see .clang-tidy.
   clang-tidy -p build/clang --config-file=.clang-tidy --quiet "$1" || status=$?
   echo "$SECONDS" >"$cache/seconds/${1//\//%}"
+  # Only the files of this run: the main loop prints them.
+  printf '%5d s  %s\n' "$SECONDS" "$1" >>"$logs/tidy.times"
   # The key again: a file that changed during the run did not pass.
   if ((status == 0)) && [[ -n $key && $key == "$(tidy_key "$1")" ]]; then
     : >"$cache/passed/$key"
@@ -263,9 +265,18 @@ if ! cmake -S . --preset clang >"$logs/configure" 2>&1; then
   exit 1
 fi
 
+# Run the check $1, and write its duration in $logs.
+timed() {
+  local status=0
+  SECONDS=0
+  "check_$1" || status=$?
+  echo "$SECONDS" >"$logs/$1.seconds"
+  return "$status"
+}
+
 pids=()
 for check in "${checks[@]}"; do
-  "check_$check" >"$logs/$check" 2>&1 &
+  timed "$check" >"$logs/$check" 2>&1 &
   pids+=($!)
 done
 
@@ -273,12 +284,17 @@ failed=()
 for i in "${!checks[@]}"; do
   check=${checks[i]}
   if wait "${pids[i]}"; then
-    echo "check.sh: $check passed"
+    echo "check.sh: $check passed in $(<"$logs/$check.seconds") s"
     [[ ! -s $logs/$check.notes ]] || cat "$logs/$check.notes"
   else
-    echo "check.sh: $check FAILED. Its output:"
+    echo "check.sh: $check FAILED in $(<"$logs/$check.seconds") s. Its output:"
     cat "$logs/$check"
     failed+=("$check")
+  fi
+  # The duration of each file of clang-tidy, the slowest first.
+  if [[ $check == tidy && -s $logs/tidy.times ]]; then
+    echo "check.sh: duration of each file of tidy:"
+    sort -k 1,1nr "$logs/tidy.times"
   fi
 done
 
