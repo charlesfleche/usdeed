@@ -6,6 +6,7 @@
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/instantiateSingleton.h>
 #include <pxr/base/tf/singleton.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 #include <set>
@@ -43,6 +44,11 @@ namespace {
 std::unique_ptr<ActionBase> ActionRegistry::CreateAction(const TfType &type) {
   const auto *factory = FactoryOf(type);
   return factory != nullptr ? factory->CreateNewAction() : nullptr;
+}
+
+std::unique_ptr<ActionBase>
+ActionRegistry::CreateAction(const TfToken &typeName) {
+  return CreateAction(TfType::FindByName(typeName.GetString()));
 }
 
 bool ActionRegistry::CanExecute(Context &ctx, const TfType &type) {

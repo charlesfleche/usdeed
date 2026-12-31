@@ -11,6 +11,8 @@ add_library(usdeedCoreObjects
   action/sphere.h
   action/stage.cpp
   action/stage.h
+  action/types.cpp
+  action/types.h
   action/undo.cpp
 
   context/action.cpp

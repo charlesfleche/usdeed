@@ -1,5 +1,6 @@
 #include "usdeed/core/action/activate.h"
 #include "usdeed/core/action/sphere.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/panel/button.h"
 #include "usdeed/core/panel/layout.h"
 
@@ -28,8 +29,8 @@ namespace {
 // NOLINTBEGIN(readability-redundant-member-init)
 struct Entry final {
   const char *label;
-  // The name of the TfType of the action.
-  const char *type;
+  // Of ActionTypeTokens.
+  TfToken type;
   TfToken name{};
   VtValue value{};
 };
@@ -50,21 +51,21 @@ void DemoPanel::Draw(Context &ctx) {
   if (ImGui::Begin("Demo")) {
     // Made at the first draw, not at the load of the plugin.
     static const std::vector<Entry> entries = {
-        {.label = "Create Sphere", .type = "ed::AddSphereAction"},
+        {.label = "Create Sphere", .type = ActionTypeTokens->addSphere},
         {.label = "Create Sphere (2m)",
-         .type = "ed::AddSphereAction",
+         .type = ActionTypeTokens->addSphere,
          .name = SphereTokens->radius,
          .value = VtValue(2.0)},
         {.label = "Toggle Active",
-         .type = "ed::ActivateAction",
+         .type = ActionTypeTokens->activate,
          .name = ActivateTokens->operation,
          .value = VtValue(ActivateOperation::Toggle)},
-        {.label = "Undo", .type = "ed::UndoAction"},
-        {.label = "Redo", .type = "ed::RedoAction"},
+        {.label = "Undo", .type = ActionTypeTokens->undo},
+        {.label = "Redo", .type = ActionTypeTokens->redo},
     };
     for (const Entry &entry : entries) {
-      ActionButton(ctx, entry.label, TfType::FindByName(entry.type), entry.name,
-                   entry.value);
+      ActionButton(ctx, entry.label, TfType::FindByName(entry.type.GetString()),
+                   entry.name, entry.value);
     }
   }
   ImGui::End();

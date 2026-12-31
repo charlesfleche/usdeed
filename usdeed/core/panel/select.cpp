@@ -1,5 +1,6 @@
 #include "usdeed/core/panel/select.h"
 #include "usdeed/core/action/select.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/ed.h"
@@ -7,7 +8,6 @@
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 
-#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
@@ -35,8 +35,7 @@ void SelectClicked(Context &ctx, const PXR_NS::SdfPath &path) {
     // Nothing to add or to remove.
     return;
   }
-  auto select = ActionRegistry::CreateAction(
-      PXR_NS::TfType::FindByName("ed::SelectAction"));
+  auto select = ActionRegistry::CreateAction(ActionTypeTokens->select);
   select->SetParameter(SelectTokens->paths, PXR_NS::VtValue(paths));
   select->SetParameter(SelectTokens->operation, PXR_NS::VtValue(operation));
   // Run() reports a failure itself.

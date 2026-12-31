@@ -76,6 +76,7 @@ int main() {
   const auto other = ED_NS::ActionRegistry::CreateAction(type);
   TF_AXIOM(action && other && action != other);
   TF_AXIOM(action->GetActionLabel() == "TestAction");
+  TF_AXIOM(ED_NS::ActionRegistry::CreateAction(TfToken("TestAction")));
   TF_AXIOM(&ED_NS::ActionRegistry::GetInstance() ==
            &ED_NS::ActionRegistry::GetInstance());
 

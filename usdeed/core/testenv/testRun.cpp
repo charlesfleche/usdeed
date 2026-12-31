@@ -12,6 +12,7 @@
 #include "usdeed/core/action/select.h"
 #include "usdeed/core/action/sphere.h"
 #include "usdeed/core/action/stage.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
@@ -1126,7 +1127,8 @@ void TestSelect() {
     return result;
   };
   const std::string rootBefore = text();
-  const TfType type = TfType::FindByName("ed::SelectAction");
+  const TfType type =
+      TfType::FindByName(ED_NS::ActionTypeTokens->select.GetString());
   const auto select = [&](const SdfPathVector &paths,
                           SelectOperation operation) {
     TF_AXIOM(fixture.actions.Run(
@@ -1239,7 +1241,8 @@ void TestActivate() {
   const auto active = [&](const SdfPath &path) {
     return fixture.stage->GetPrimAtPath(path).IsActive();
   };
-  const TfType type = TfType::FindByName("ed::ActivateAction");
+  const TfType type =
+      TfType::FindByName(ED_NS::ActionTypeTokens->activate.GetString());
   const auto run = [&](const SdfPathVector &paths,
                        ActivateOperation operation) {
     TF_AXIOM(fixture.actions.Run(
@@ -1289,11 +1292,11 @@ void TestActivate() {
   TF_AXIOM(text() == before);
 
   // By default, the selected prims, also the inactive ones.
-  TF_AXIOM(
-      fixture.actions.Run(Make(TfType::FindByName("ed::SelectAction"),
-                               {{ED_NS::SelectTokens->paths,
-                                 VtValue(SdfPathVector{child, other})}})) ==
-      ActionStatus::Done);
+  TF_AXIOM(fixture.actions.Run(Make(
+               TfType::FindByName(ED_NS::ActionTypeTokens->select.GetString()),
+               {{ED_NS::SelectTokens->paths,
+                 VtValue(SdfPathVector{child, other})}})) ==
+           ActionStatus::Done);
   TF_AXIOM(ED_NS::CanExecute(fixture.ctx, type));
   const Values toggle{
       {ED_NS::ActivateTokens->operation, VtValue(ActivateOperation::Toggle)}};
@@ -1379,9 +1382,10 @@ void TestNewStage() {
   const auto first = ctx.GetId();
 
   // A selection is not a change to save.
-  TF_AXIOM(actions.Run(Make(TfType::FindByName("ed::SelectAction"),
-                            {{ED_NS::SelectTokens->paths,
-                              VtValue(SdfPathVector{SdfPath("/Prim")})}})) ==
+  TF_AXIOM(actions.Run(Make(
+               TfType::FindByName(ED_NS::ActionTypeTokens->select.GetString()),
+               {{ED_NS::SelectTokens->paths,
+                 VtValue(SdfPathVector{SdfPath("/Prim")})}})) ==
            ActionStatus::Done);
   TF_AXIOM(ED_NS::StageState::GetUnsavedLayers(stage).empty());
 
@@ -1444,10 +1448,10 @@ void TestSaveStage() {
   add();
   add();
   fixture.Undo();
-  TF_AXIOM(fixture.actions.Run(
-               Make(TfType::FindByName("ed::SelectAction"),
-                    {{ED_NS::SelectTokens->paths,
-                      VtValue(SdfPathVector{SdfPath("/Sphere1")})}})) ==
+  TF_AXIOM(fixture.actions.Run(Make(
+               TfType::FindByName(ED_NS::ActionTypeTokens->select.GetString()),
+               {{ED_NS::SelectTokens->paths,
+                 VtValue(SdfPathVector{SdfPath("/Sphere1")})}})) ==
            ActionStatus::Done);
   fixture.Undo();
 

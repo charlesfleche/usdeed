@@ -6,6 +6,7 @@
 
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 
 #include <concepts>
@@ -23,6 +24,10 @@ public:
   // A new object for one run, or null when `type` is not an action.
   [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
   CreateAction(const PXR_NS::TfType &type);
+  // The same, by the name of the TfType, for a caller that has no class of the
+  // action.
+  [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
+  CreateAction(const PXR_NS::TfToken &typeName);
 
   // CanExecute() of the action of `type`, without an object of it. False when
   // `type` is not an action. It loads the plugin of the action.

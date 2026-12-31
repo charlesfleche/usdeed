@@ -1,4 +1,5 @@
 #include "usdeed/core/action/activate.h"
+#include "usdeed/core/action/types.h"
 #include "usdeed/core/context/action.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
@@ -12,7 +13,6 @@
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
 
-#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/usd/prim.h>
@@ -84,8 +84,7 @@ void HierarchyPanel::Draw(Context &ctx) {
   // this is the prim of the row, selected or not.
   if (!toggled.IsEmpty()) {
     // Run() reports a failure itself.
-    auto activate =
-        ActionRegistry::CreateAction(TfType::FindByName("ed::ActivateAction"));
+    auto activate = ActionRegistry::CreateAction(ActionTypeTokens->activate);
     activate->SetParameter(ActivateTokens->paths,
                            VtValue(SdfPathVector{toggled}));
     activate->SetParameter(ActivateTokens->operation,
