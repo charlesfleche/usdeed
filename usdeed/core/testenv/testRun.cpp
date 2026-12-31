@@ -503,18 +503,35 @@ void TestSpheres() {
   TF_AXIOM(!fixture.Has("/Sphere3"));
 }
 
-// Both actions fail when the layer of the edit target cannot be edited.
+// These actions fail when the layer of the edit target cannot be edited.
 void TestLockedLayer() {
   const Fixture fixture;
   fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
   for (const auto &[name, reason] :
        {std::pair("AddSphereAction", "cannot define /Sphere1"),
-        std::pair("AddManySpheresAction", "cannot be edited")}) {
+        std::pair("AddManySpheresAction", "cannot be edited"),
+        std::pair("CylinderAction", "cannot define /Cylinder")}) {
     const TfErrorMark mark;
     CheckFailure(fixture.actions.Run(Make(ActionType(name))), mark, reason);
     mark.Clear();
     TF_AXIOM(!fixture.Has("/Sphere1") && !fixture.stack.CanUndo());
   }
+}
+
+// Define() also gives an invalid prim when the layer of the edit target is
+// muted.
+void TestMutedLayer() {
+  const Fixture fixture;
+  const SdfLayerRefPtr sub = SdfLayer::CreateAnonymous(".usda");
+  fixture.stage->GetRootLayer()->InsertSubLayerPath(sub->GetIdentifier());
+  // In this order: a muted layer cannot become the edit target.
+  fixture.stage->SetEditTarget(UsdEditTarget(sub));
+  fixture.stage->MuteLayer(sub->GetIdentifier());
+  const TfErrorMark mark;
+  CheckFailure(fixture.actions.Run(Make(ActionType("CylinderAction"))), mark,
+               "cannot define /Cylinder");
+  mark.Clear();
+  TF_AXIOM(!fixture.stack.CanUndo());
 }
 
 void TestManySpheres() {
@@ -1646,6 +1663,7 @@ int main() {
   TestSpheres();
   TestManySpheres();
   TestLockedLayer();
+  TestMutedLayer();
   TestStatuses();
   TestExecute();
   TestExecuteEmpty();

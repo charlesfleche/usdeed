@@ -7,7 +7,6 @@
 #include "usdeed/core/context/stage.h"
 
 #include <pxr/base/gf/transform.h>
-#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usdGeom/cylinder_1.h>
@@ -75,7 +74,12 @@ ActionResult CylinderAction::Execute(Context &ctx) {
     const auto path = SdfPath::AbsoluteRootPath().AppendChild(
         TfToken("Cylinder" + std::to_string(NextIndex())));
     auto cyl = UsdGeomCylinder_1::Define(GetValidStage(ctx), path);
-    TF_AXIOM(cyl);
+    // The layer of the edit target can refuse the edit.
+    if (!cyl) {
+      return {.status = ActionStatus::Failed,
+              .message =
+                  "cannot define " + path.GetString() + " at the edit target"};
+    }
 
     cyl.AddTransformOp().Set(RandomTransform());
   }
