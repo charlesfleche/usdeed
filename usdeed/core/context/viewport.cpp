@@ -147,6 +147,7 @@ ViewportState::ViewportState(Context &ctx) : ContextStateBase(ctx) {}
 
 void ViewportState::SetMouse(const ViewportMouse &mouse) {
   _mouse = mouse;
+  _dragging = false;
   if (mouse.pressed) {
     _pressUsed = false;
   }

@@ -38,6 +38,8 @@ add_library(usdeedCoreObjects
 
   tool/angles.cpp
   tool/angles.h
+  tool/gizmo.cpp
+  tool/gizmo.h
   tool/measurement.cpp
   tool/measurement.h
 
@@ -92,6 +94,7 @@ add_library(usdeedCore
   system/ui.h
 
   tool/measure.cpp
+  tool/transform.cpp
 
   plugInfo.json
 )
@@ -161,6 +164,9 @@ ed_add_test(testViewport usdeedCoreObjects)
 
 # What the Measure tool computes.
 ed_add_test(testMeasure usdeedCoreObjects)
+
+# What the gizmo of the Transform tool computes.
+ed_add_test(testGizmo usdeedCoreObjects)
 
 # A plugin that testRun and testTool load, in a folder of its own for its plugInfo.json.
 add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)

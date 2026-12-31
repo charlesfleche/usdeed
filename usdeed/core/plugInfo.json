@@ -53,6 +53,10 @@
                         "bases": ["ed::ToolBase"],
                         "displayName": "Measure"
                     },
+                    "ed::TransformTool": {
+                        "bases": ["ed::ToolBase"],
+                        "displayName": "Transform"
+                    },
 
                     # Actions
 

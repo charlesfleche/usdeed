@@ -93,7 +93,7 @@ public:
   [[nodiscard]] const PXR_NS::GfFrustum &GetCamera() const { return _camera; }
   [[nodiscard]] const PXR_NS::GfVec2i &GetSize() const { return _size; }
 
-  // A new press is not used by any tool.
+  // A new press is not used by any tool. A drag lasts one frame.
   void SetMouse(const ViewportMouse &mouse);
   [[nodiscard]] const ViewportMouse &GetMouse() const { return _mouse; }
   // From the eye of the camera through the mouse.
@@ -104,6 +104,11 @@ public:
   // The active tool keeps the current press: its click does not select.
   void UsePress() { _pressUsed = true; }
   [[nodiscard]] bool IsPressUsed() const { return _pressUsed; }
+
+  // The active tool edits with the mouse in this frame: the panel of the
+  // parameters of its action stays hidden.
+  void SetDragging() { _dragging = true; }
+  [[nodiscard]] bool IsDragging() const { return _dragging; }
 
   using ScenePick = std::function<std::optional<SceneHit>()>;
   void SetScenePick(ScenePick pick) { _scenePick = std::move(pick); }
@@ -144,6 +149,7 @@ private:
   PXR_NS::GfVec2i _size{0, 0};
   ViewportMouse _mouse;
   bool _pressUsed = false;
+  bool _dragging = false;
   ScenePick _scenePick;
   std::map<PXR_NS::SdfPath, Entry> _meshes;
   PXR_NS::HdRetainedSceneIndexRefPtr _sceneIndex =

@@ -3,12 +3,14 @@
 // file. It does nothing unless the environment variable USDEED_UI_TESTS is
 // true.
 
+#include "usdeed/core/action/transform.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/tool.h"
 #include "usdeed/core/context/ui.h"
 #include "usdeed/core/context/viewport.h"
 #include "usdeed/core/panel/numbers.h"
+#include "usdeed/core/tool/gizmo.h"
 #include "usdeed/core/tool/measurement.h"
 
 #include "usdeed/ed.h"
@@ -32,6 +34,7 @@
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/timeCode.h>
 // TraverseAll returns a UsdPrimRange by value: misc-include-cleaner does not
 // see this use.
 #include <pxr/usd/sdf/types.h>
@@ -42,6 +45,7 @@
 #include <pxr/usd/usdGeom/pointInstancer.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xform.h>
+#include <pxr/usd/usdGeom/xformCommonAPI.h>
 
 #include "usdeed/core/context/action.h"
 #include <imgui.h>
@@ -54,6 +58,7 @@
 #include <pxr/base/arch/fileSystem.h>
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/gf/vec3f.h>
+#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/fileUtils.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/token.h>
@@ -583,6 +588,13 @@ void RegisterDialogTests(ImGuiTestEngine *engine) {
   return CurrentContext().Get<SelectionState>().GetIncludedPathSet();
 }
 
+// Ctrl+click on the row of a prim in the hierarchy.
+void CtrlClickRow(ImGuiTestContext *test, const std::string &name) {
+  test->KeyDown(ImGuiMod_Ctrl);
+  test->ItemClick(Row(name).c_str());
+  test->KeyUp(ImGuiMod_Ctrl);
+}
+
 void RegisterSelectionTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "hierarchy", "selects");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -660,9 +672,7 @@ void RegisterActivateTests(ImGuiTestEngine *engine) {
     IM_CHECK(active(second));
 
     // All the selected prims at once, from the demo panel.
-    ctx->KeyDown(ImGuiMod_Ctrl);
-    ctx->ItemClick(Row("UiSecond").c_str());
-    ctx->KeyUp(ImGuiMod_Ctrl);
+    CtrlClickRow(ctx, "UiSecond");
     ctx->ItemClick("//Demo/Toggle Active");
     IM_CHECK(!active(first) && !active(second));
     ctx->ItemClick("//Demo/Toggle Active");
@@ -1130,6 +1140,207 @@ void RegisterMeasureTests(ImGuiTestEngine *engine) {
   };
 }
 
+// The position of the mouse over a point of the world.
+[[nodiscard]] ImVec2 OnScreen(const GfVec3d &point) {
+  const GfFrustum camera = CurrentContext().Get<ViewportState>().GetCamera();
+  const GfVec3d ndc =
+      (camera.ComputeViewMatrix() * camera.ComputeProjectionMatrix())
+          .Transform(point);
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  return {std::floor(static_cast<float>((ndc[0] + 1.0) * 0.5) * size.x),
+          std::floor(static_cast<float>((1.0 - ndc[1]) * 0.5) * size.y)};
+}
+
+// The gizmo of the selected prims, as the Transform tool makes it.
+[[nodiscard]] Gizmo CurrentGizmo() {
+  const auto &viewport = CurrentContext().Get<ViewportState>();
+  const auto target = ReadTransformTarget(GetValidStage(CurrentContext()));
+  TF_AXIOM(target);
+  const auto gizmo = MakeGizmo(target.value_or(TransformTarget{}).center,
+                               target.value_or(TransformTarget{}).axes,
+                               viewport.GetCamera(), viewport.GetSize());
+  TF_AXIOM(gizmo);
+  return gizmo.value_or(Gizmo{});
+}
+
+// The point of the gizmo at `along` units on an axis.
+[[nodiscard]] ImVec2 OnAxis(const Gizmo &gizmo, std::size_t axis,
+                            double along) {
+  return OnScreen(gizmo.center + gizmo.axes.at(axis) * (along * gizmo.unit));
+}
+
+// The values of a prim, as UsdGeomXformCommonAPI reads them.
+struct XformValues final {
+  GfVec3d translate{0.0};
+  GfVec3f rotate{0.0F};
+  GfVec3f scale{1.0F};
+};
+
+[[nodiscard]] XformValues ValuesOf(const SdfPath &path) {
+  const UsdGeomXformCommonAPI api(
+      GetValidStage(CurrentContext())->GetPrimAtPath(path));
+  XformValues values;
+  GfVec3f pivot(0.0F);
+  UsdGeomXformCommonAPI::RotationOrder order{};
+  api.GetXformVectorsByAccumulation(&values.translate, &values.rotate,
+                                    &values.scale, &pivot, &order,
+                                    UsdTimeCode::Default());
+  return values;
+}
+
+// The Transform tool: the move handles of its gizmo, and its panel.
+void RegisterTransformTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "transforms");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto before = RootLayerText();
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+    const ImVec2 nothing(size.x * 0.5F, size.y * 0.05F);
+    const auto &viewport = CurrentContext().Get<ViewportState>();
+    const auto entries = [] { return Actions().GetCommandStack().GetSize(); };
+    ctx->ItemClick("//Tools/Transform");
+    ctx->Yield(2);
+    IM_CHECK(!viewport.HasMeshes());
+    IM_CHECK(!LineWith(FrameText(ctx), "Select a prim").empty());
+
+    // A press outside of the handles selects, and the gizmo comes.
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    IM_CHECK(viewport.HasMeshes());
+    IM_CHECK(!LineWith(FrameText(ctx), "Translation: 0.0000").empty());
+    const Gizmo gizmo = CurrentGizmo();
+    const ImVec2 handle = OnAxis(gizmo, 0, 1.54);
+    const ImVec2 farther = OnAxis(gizmo, 0, 3.0);
+
+    // The cone of X is drawn, in its color.
+    ctx->MouseMoveToPos(nothing);
+    ctx->GenericVars.Int1 = 1;
+    ctx->Yield(3);
+    const GfVec2i pixels = CurrentContext().Get<UiState>().GetFramebufferSize();
+    const auto red = [&](const ImVec2 &position) {
+      const auto [r, g, b] =
+          PixelAt(static_cast<int>(position.x),
+                  pixels[1] - 1 - static_cast<int>(position.y));
+      return r > 240 && g < 90 && b < 120;
+    };
+    IM_CHECK(red(handle));
+    ctx->GenericVars.Int1 = 0;
+
+    // A press alone edits nothing, and does not select.
+    const auto start = RootLayerText();
+    const auto count = entries();
+    ClickViewport(ctx, handle);
+    IM_CHECK_EQ(entries(), count);
+    IM_CHECK(RootLayerText() == start);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+
+    // A drag moves the prim on the axis, without the panel of the action.
+    ctx->MouseMoveToPos(handle);
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(farther);
+    const GfVec3d half = ValuesOf(sphere).translate;
+    IM_CHECK_GT(half[0], 0.1);
+    IM_CHECK_EQ(half[1], 0.0);
+    IM_CHECK_EQ(half[2], 0.0);
+    IM_CHECK(Actions().GetActive() != nullptr);
+    IM_CHECK(!DialogShown(ctx));
+    // Outside of the window, ImGui has no position: the prim stays.
+    ctx->Inputs->MousePosValue = ImVec2(-FLT_MAX, -FLT_MAX);
+    ctx->Yield(2);
+    IM_CHECK(ValuesOf(sphere).translate == half);
+    // Past the point where the axis goes to on the screen: the same.
+    ctx->MouseMoveToPos(farther);
+    const GfVec4d axis =
+        GfVec4d(-1, 0, 0, 0) * (viewport.GetCamera().ComputeViewMatrix() *
+                                viewport.GetCamera().ComputeProjectionMatrix());
+    const ImVec2 vanishing(
+        static_cast<float>((axis[0] / axis[3] + 1.0) * 0.5) * size.x,
+        static_cast<float>((1.0 - axis[1] / axis[3]) * 0.5) * size.y);
+    ctx->Inputs->MousePosValue = ImVec2((2.0F * vanishing.x) - center.x,
+                                        (2.0F * vanishing.y) - center.y);
+    ctx->Yield(2);
+    IM_CHECK(ValuesOf(sphere).translate == half);
+    ctx->MouseMoveToPos(farther);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK(Actions().GetActive() == nullptr);
+    IM_CHECK_EQ(entries(), count + 1);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    // One undo takes all of the drag back.
+    Undo(1);
+    IM_CHECK(RootLayerText() == start);
+
+    // Two drags are two entries, the second one from the new place.
+    for (int drag = 0; drag < 2; ++drag) {
+      const Gizmo now = CurrentGizmo();
+      ctx->MouseMoveToPos(OnAxis(now, 1, 1.54));
+      ctx->MouseDown();
+      ctx->MouseMoveToPos(OnAxis(now, 1, 2.0));
+      ctx->MouseUp();
+      ctx->Yield(2);
+    }
+    IM_CHECK_EQ(entries(), count + 2);
+    IM_CHECK_GT(ValuesOf(sphere).translate[1], 0.1);
+    Undo(2);
+    IM_CHECK(RootLayerText() == start);
+
+    // The gizmo goes away with the selection.
+    ClickViewport(ctx, nothing);
+    IM_CHECK(Selected().empty());
+    IM_CHECK(!viewport.HasMeshes());
+    Undo(1);
+
+    // Several prims: the center moves them all in the plane of the screen, and
+    // the panel shows the change.
+    const SdfPath second("/UiSecond");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, second)));
+    ctx->Yield(2);
+    CtrlClickRow(ctx, "UiSecond");
+    ctx->Yield(2);
+    IM_CHECK(!LineWith(FrameText(ctx), "Move: 0.0000 0.0000 0.0000").empty());
+    ctx->MouseMoveToPos(center);
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(ImVec2(center.x + 60.0F, center.y));
+    const auto change = LineWith(FrameText(ctx), "Move: ");
+    IM_CHECK(change.find("0.0000 0.0000 0.0000") == std::string::npos);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK_GT(ValuesOf(sphere).translate.GetLength(), 0.1);
+    IM_CHECK(ValuesOf(sphere).translate == ValuesOf(second).translate);
+    Undo(2);
+    IM_CHECK(stage->RemovePrim(second));
+    ctx->Yield(2);
+
+    // An animated transform refuses the drag: the panel says why.
+    IM_CHECK(UsdGeomXform(stage->GetPrimAtPath(sphere))
+                 .AddTranslateOp()
+                 .Set(GfVec3d(0.0), UsdTimeCode(1)));
+    ctx->Yield(2);
+    const auto animated = RootLayerText();
+    const Gizmo refused = CurrentGizmo();
+    ctx->MouseMoveToPos(OnAxis(refused, 0, 1.54));
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(OnAxis(refused, 0, 3.0));
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK(RootLayerText() == animated);
+    IM_CHECK(!LineWith(FrameText(ctx), "animated").empty());
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+
+    // Turned off, the gizmo goes. The selections.
+    ctx->ItemClick("//Tools/Transform");
+    ctx->Yield(2);
+    IM_CHECK(!viewport.HasMeshes());
+    Undo(1);
+    IM_CHECK(stage->RemovePrim(sphere));
+    UndoTo(before);
+    IM_CHECK(RootLayerText() == before);
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -1297,6 +1508,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterStageTests(engine);
   RegisterToolTests(engine);
   RegisterMeasureTests(engine);
+  RegisterTransformTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs
