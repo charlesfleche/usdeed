@@ -79,6 +79,6 @@ All the extension types are in `usdeed/base`. The default implementations are in
 | Action | An operation that the user starts on a context. |
 | Command | An operation that can be undone and redone. Each context can hold a `CommandStack` of them. |
 
-Today no action in `usdeed/core` pushes a command, so its changes cannot be undone.
+`ActionState`, in `usdeed/core`, runs each action and records its edits. It pushes one command for them, so the user can undo them, only if the action succeeds, changes something, and all its edits were recorded.
 
 The rules to add a type are in the "Architecture" section of `CLAUDE.md`.

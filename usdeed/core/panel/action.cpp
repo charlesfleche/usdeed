@@ -12,7 +12,9 @@
 
 #include <imgui.h>
 
+#include <map>
 #include <set>
+#include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -30,8 +32,15 @@ void ActionPanel::Draw(Context &ctx) {
   ImGui::Begin("Actions");
   std::set<TfType> types;
   ActionRegistry::GetAllActionTypes(types);
+  // The set is in the order of the addresses that TfType compares, which
+  // changes from one build to another: sort by label. Two actions can have the
+  // same label: keep both.
+  std::multimap<std::string, TfType> buttons;
   for (auto &&type : types) {
-    ActionButton(ctx, ActionRegistry::GetActionLabel(type).c_str(), type,
+    buttons.emplace(ActionRegistry::GetActionLabel(type), type);
+  }
+  for (const auto &[label, type] : buttons) {
+    ActionButton(ctx, label.c_str(), type,
                  [&type] { return ActionRegistry::CreateAction(type); });
   }
 

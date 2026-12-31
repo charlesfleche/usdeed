@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <memory>
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -54,7 +55,7 @@ void Check(const ED_NS::CommandStack &stack,
     TF_AXIOM(&stack.GetCommand(index++) == expected);
   }
   TF_AXIOM(stack.CanUndo() == (position > 0));
-  TF_AXIOM(stack.CanRedo() == (position < static_cast<int>(commands.size())));
+  TF_AXIOM(stack.CanRedo() == std::cmp_less(position, commands.size()));
   if (position > 0) {
     TF_AXIOM(&stack.GetCurrentCommand() ==
              &stack.GetCommand(static_cast<std::size_t>(position - 1)));

@@ -20,6 +20,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include <atomic>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -27,15 +29,20 @@
 #include <string>
 #include <system_error>
 
+// Where SIGALRM exists, alarm() does too.
+#ifdef SIGALRM
+#include <unistd.h>
+#endif
+
 PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-enum UsdeedErrorCodes : std::uint8_t { GenericError };
+enum class UsdeedErrorCodes : std::uint8_t { GenericError };
 
-enum GlfwErrorCodes {
+enum class GlfwErrorCodes {
   GlfwNoError = GLFW_NO_ERROR,
   GlfwNotIinitialized = GLFW_NOT_INITIALIZED,
   GlfwNoCurrentContext = GLFW_NO_CURRENT_CONTEXT,
@@ -62,6 +69,27 @@ void GlfwKeyCallback(GLFWwindow *window, int key, int /*scancode*/, int action,
   if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
     glfwSetWindowShouldClose(window, GLFW_TRUE);
   }
+}
+
+// A signal handler can only use a lock-free atomic.
+static_assert(std::atomic<bool>::is_always_lock_free);
+// A signal handler has no argument for its data: a global is the only way.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<bool> quitSignal{false};
+
+// Only records the signal: UISystem::Run quits. A second signal of the same
+// kind kills the app: an app that is stuck never gets to quit.
+// SIGALRM kills an app whose iteration of the main loop takes more than 2 s
+// after the signal: UISystem::Run has not read it. For example, glfwSwapBuffers
+// blocks while a window is not visible on Wayland.
+void QuitSignalHandler(int signal) {
+#ifdef SIGALRM
+  // Before the flag: the handler can run on an other thread, and Run must not
+  // call alarm(0) before this.
+  alarm(2);
+#endif
+  quitSignal = true;
+  static_cast<void>(std::signal(signal, SIG_DFL));
 }
 
 // Returns an empty string if there is no usable user configuration folder.
@@ -127,6 +155,12 @@ UISystem::UISystem() {
 
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init("#version 460");
+
+  // Without a handler, Ctrl-C (SIGINT) and SIGTERM kill the app: no destructor
+  // runs, and ImGui does not save its last changes. Set at the end: before,
+  // there is nothing to save.
+  static_cast<void>(std::signal(SIGINT, QuitSignalHandler));
+  static_cast<void>(std::signal(SIGTERM, QuitSignalHandler));
 }
 
 UISystem::~UISystem() {
@@ -140,7 +174,10 @@ UISystem::~UISystem() {
 }
 
 void UISystem::Run(Context &ctx) {
-  if (glfwWindowShouldClose(window) != GLFW_FALSE) {
+  if (glfwWindowShouldClose(window) != GLFW_FALSE || quitSignal) {
+#ifdef SIGALRM
+    alarm(0); // The loop quits: saving can take longer.
+#endif
     SystemRegistry::GetInstance().RequestExit();
     return;
   }

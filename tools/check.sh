@@ -131,12 +131,21 @@ header_commands() {
   echo ']'
 }
 
+# Newer than the compiler: from LLVM 22, clang-tidy does not analyze the code of
+# the system headers (OpenUSD, ImGui), and is much faster.
+clang_tidy=clang-tidy-22
+
 # Write what the keys of tidy_key are made of in $logs, for the files of $1:
 # `common` for all the files, `commands` and `deps` with the compile command and
 # the included files of each one.
 tidy_inputs() {
   local tidy db
-  tidy=$(readlink -f "$(command -v clang-tidy)") || return 1
+  tidy=$(command -v "$clang_tidy") || {
+    echo "check.sh: $clang_tidy is not installed. Install the packages" \
+      "clang-tidy-22 and clang-tools-22."
+    return 1
+  }
+  tidy=$(readlink -f "$tidy") || return 1
   # This script has the options of clang-tidy, so it is an input too.
   { sha256sum .clang-tidy tools/check.sh "$tidy" && "$tidy" --version; } \
     >"$logs/common" || return 1
@@ -174,9 +183,10 @@ tidy_file() {
   key=$(tidy_key "$1") && [[ -e $cache/passed/$key ]] && return 0
   echo "$1"
   SECONDS=0
-  # --config-file: see .clang-tidy.
-  clang-tidy -p build/clang --config-file=.clang-tidy --quiet "$1" || status=$?
+  "$clang_tidy" -p build/clang --quiet "$1" || status=$?
   echo "$SECONDS" >"$cache/seconds/${1//\//%}"
+  # Only the files of this run: the main loop prints them.
+  printf '%5d s  %s\n' "$SECONDS" "$1" >>"$logs/tidy.times"
   # The key again: a file that changed during the run did not pass.
   if ((status == 0)) && [[ -n $key && $key == "$(tidy_key "$1")" ]]; then
     : >"$cache/passed/$key"
@@ -211,7 +221,7 @@ check_tidy() {
   # the folder if it gets large.
   cache=$(git rev-parse --git-common-dir)/tidy-cache || return 1
   mkdir -p "$cache/passed" "$cache/seconds" && tidy_inputs "$files" || return 1
-  export logs cache
+  export logs cache clang_tidy
   export -f tidy_key tidy_file
   slowest_first "$files" |
     xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'tidy_file "$1"' tidy_file
@@ -263,9 +273,18 @@ if ! cmake -S . --preset clang >"$logs/configure" 2>&1; then
   exit 1
 fi
 
+# Run the check $1, and write its duration in $logs.
+timed() {
+  local status=0
+  SECONDS=0
+  "check_$1" || status=$?
+  echo "$SECONDS" >"$logs/$1.seconds"
+  return "$status"
+}
+
 pids=()
 for check in "${checks[@]}"; do
-  "check_$check" >"$logs/$check" 2>&1 &
+  timed "$check" >"$logs/$check" 2>&1 &
   pids+=($!)
 done
 
@@ -273,12 +292,17 @@ failed=()
 for i in "${!checks[@]}"; do
   check=${checks[i]}
   if wait "${pids[i]}"; then
-    echo "check.sh: $check passed"
+    echo "check.sh: $check passed in $(<"$logs/$check.seconds") s"
     [[ ! -s $logs/$check.notes ]] || cat "$logs/$check.notes"
   else
-    echo "check.sh: $check FAILED. Its output:"
+    echo "check.sh: $check FAILED in $(<"$logs/$check.seconds") s. Its output:"
     cat "$logs/$check"
     failed+=("$check")
+  fi
+  # The duration of each file of clang-tidy, the slowest first.
+  if [[ $check == tidy && -s $logs/tidy.times ]]; then
+    echo "check.sh: duration of each file of tidy:"
+    sort -k 1,1nr "$logs/tidy.times"
   fi
 done
 

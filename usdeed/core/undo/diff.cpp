@@ -50,11 +50,11 @@ bool Diff::Redo() {
 }
 
 Diff::Spec &Diff::Record(const SdfPath &path) {
-  const auto [it, added] = _specs.try_emplace(path);
+  const auto [entry, added] = _specs.try_emplace(path);
   if (added) {
-    it->second.type.before = _layer->GetSpecType(path);
+    entry->second.type.before = _layer->GetSpecType(path);
   }
-  return it->second;
+  return entry->second;
 }
 
 void Diff::RecordField(const SdfPath &path, const TfToken &field) {
@@ -77,9 +77,9 @@ void Diff::RecordSample(const SdfPath &path, double time) {
   if (spec.complete || spec.fields.contains(SdfFieldKeys->TimeSamples)) {
     return;
   }
-  const auto [it, added] = spec.samples.try_emplace(time);
+  const auto [entry, added] = spec.samples.try_emplace(time);
   if (added) {
-    it->second.before = Sample(path, time);
+    entry->second.before = Sample(path, time);
   }
 }
 
@@ -133,11 +133,11 @@ void Diff::Merge(const Diff &later) {
   TF_AXIOM(_layer == later._layer);
   const TfToken &timeSamples = SdfFieldKeys->TimeSamples;
   for (const auto &[path, next] : later._specs) {
-    const auto [it, added] = _specs.try_emplace(path, next);
+    const auto [entry, added] = _specs.try_emplace(path, next);
     if (added) {
       continue;
     }
-    Spec &spec = it->second;
+    Spec &spec = entry->second;
     spec.type.after = next.type.after;
 
     const auto whole = next.fields.find(timeSamples);

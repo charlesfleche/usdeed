@@ -134,20 +134,22 @@ The script needs `sway`, `grim`, ImageMagick, and `setpriv`. Its first lines giv
 
 `tools/check.sh static` runs only clang-tidy and cppcheck, also on changes that are not committed. It does not change `build/checked-commit`. The files that clang-tidy passes go to its cache, so the run at the push skips them if their inputs did not change.
 
+clang-tidy is version 22 (`clang-tidy-22`), newer than the Clang of the build: from LLVM 22, it does not analyze the code of the system headers (OpenUSD, ImGui), and is much faster. `--system-headers` brings this analysis back. The format check and the build do not change.
+
 clang-tidy checks each `.cpp` and `.h` file, and cppcheck checks `usdeed/base`, `usdeed/bin`, and `usdeed/core`. Both skip `usdeed/scratch`. All their findings are errors. clang-tidy runs on each header as on a `.cpp`, so each header compiles alone and includes what it uses.
+
+`tools/check.sh` prints the duration of each check, and of clang-tidy on each file that it checked in this run, the slowest first. The checks run in parallel, so each duration depends on the load of the others.
 
 clang-tidy is slow. `tools/check.sh` skips a file that passed before with the same inputs: its content, the content of all the files that it includes (also those of OpenUSD, ImGui, and the system), its compile commands, `.clang-tidy`, `tools/check.sh`, and clang-tidy itself. So the first run after a new clang-tidy, a new OpenUSD install, or a change of `.clang-tidy` or `tools/check.sh` checks all the files. A file with a finding is checked at each run until it passes. New files start first, the largest one before the others. Then come the files that took the longest in their last run.
 
-The passes are in `tidy-cache` in the git folder (`git rev-parse --git-common-dir`), which all the worktrees of a clone share. Delete this folder to check all the files again. The inputs of a file come from `clang-scan-deps`, from the `clang-tools` package. A `.cpp` that is not in the CMake build has no known inputs, so it is checked at each run.
+The passes are in `tidy-cache` in the git folder (`git rev-parse --git-common-dir`), which all the worktrees of a clone share. Delete this folder to check all the files again. The inputs of a file come from `clang-scan-deps`, from the `clang-tools-22` package. A `.cpp` that is not in the CMake build has no known inputs, so it is checked at each run.
 
 To run clang-tidy by hand on all the files, configure the `clang` preset, then run:
 
 ```sh
 git ls-files -z -- '*.h' '*.cpp' ':!usdeed/scratch' |
-  xargs -0 -n 1 -P "$(nproc)" clang-tidy -p build/clang --config-file=.clang-tidy --quiet
+  xargs -0 -n 1 -P "$(nproc)" clang-tidy-22 -p build/clang --quiet
 ```
-
-Give the config file: without it, clang-tidy 19 does not report the findings in the headers.
 
 Fix each finding. To disable a check for one line, use `NOLINTNEXTLINE(<check>)`, or `// cppcheck-suppress <id>` for cppcheck, and write the reason above it. To disable or configure a check for the project, edit `.clang-tidy` and write the reason there. Do this only when the project needs it.
 
@@ -202,6 +204,7 @@ To add a test, register it in `RegisterTests`, as the tests there.
 - The tests run in the order of their registration, in one app: a test sees the stage and the commands of the tests before it. Make it independent of them.
 - Plain text of a panel has no item that the engine can find. Read it with `FrameText(ctx)`, which returns the text of all the panels.
 - The engine sends its events to ImGui, not to GLFW. To test a GLFW callback of the app, call it, as the test of the Escape key does.
+- `testApp.ui` fails on any error of OpenUSD, also on one that a `TfErrorMark` holds. A test that causes an error on purpose adds its text in `usdeed/bin/testenv/testApp.sh`.
 - All the frames of a test are drawn. If a new test makes OpenUSD keep new blocks, ASan reports them: see "ASan and UBSan".
 
 ### Coverage

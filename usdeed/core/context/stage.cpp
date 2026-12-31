@@ -18,6 +18,7 @@
 #include <pxr/usd/usd/tokens.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -93,6 +94,16 @@ PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx) {
   auto stage = ctx.Get<StageState>().GetStage();
   TF_AXIOM(stage);
   return stage;
+}
+
+SdfPath FreeRootPath(const UsdStageWeakPtr &stage, const std::string &name,
+                     int &index) {
+  for (;;) {
+    SdfPath path("/" + name + std::to_string(index++));
+    if (!stage->GetPrimAtPath(path)) {
+      return path;
+    }
+  }
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

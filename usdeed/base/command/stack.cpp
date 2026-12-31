@@ -62,7 +62,7 @@ void CommandStack::Undo() {
 bool CommandStack::CanRedo() const {
   // There is a least one command under the top of the stack
 
-  return _idx < static_cast<IndexType>(_commands.size() - 1);
+  return std::cmp_less(_idx + 1, _commands.size());
 }
 
 bool CommandStack::CanUndo() const {
@@ -84,7 +84,7 @@ const CommandBase &CommandStack::GetCurrentCommand() const {
 
 CommandBase &CommandStack::CurrentCommand() const {
   TF_AXIOM(_idx >= 0);
-  TF_AXIOM(_idx < static_cast<IndexType>(_commands.size()));
+  TF_AXIOM(std::cmp_less(_idx, _commands.size()));
 
   const auto &ptr = _commands[static_cast<StackType::size_type>(_idx)];
   TF_AXIOM(ptr);

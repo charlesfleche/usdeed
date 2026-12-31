@@ -76,18 +76,6 @@ constexpr const char *LeftStage = "the layer of the spheres left the stage";
   return {first, second, third};
 }
 
-// The first root prim "/Sphere<i>", from `index`, that the stage does not have.
-// It reads the stage, not a counter: an undo frees a name, and a file can have
-// one. `index` is then the next one to try.
-[[nodiscard]] SdfPath FreeSpherePath(const UsdStageWeakPtr &stage, int &index) {
-  for (;;) {
-    SdfPath path("/Sphere" + std::to_string(index++));
-    if (!stage->GetPrimAtPath(path)) {
-      return path;
-    }
-  }
-}
-
 // A sphere as AddSphereAction makes it, with Sdf only: in an SdfChangeBlock the
 // stage does not see the edits.
 void DefineSphere(const SdfLayerHandle &layer, const SdfPath &path,
@@ -148,7 +136,7 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
   const UsdEditContext context(stage, target);
   if (path.IsEmpty()) {
     int index = 1;
-    path = FreeSpherePath(stage, index);
+    path = FreeRootPath(stage, "Sphere", index);
     auto sphere = UsdGeomSphere::Define(stage, path);
     // The edit target can be unable to hold this path.
     if (!sphere) {
@@ -231,7 +219,7 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
   paths.reserve(count);
   int index = 1;
   while (paths.size() < count) {
-    paths.push_back(target.MapToSpecPath(FreeSpherePath(stage, index)));
+    paths.push_back(target.MapToSpecPath(FreeRootPath(stage, "Sphere", index)));
     // The edit target can be unable to hold this path.
     if (paths.back().IsEmpty()) {
       return {.status = ActionStatus::Failed,

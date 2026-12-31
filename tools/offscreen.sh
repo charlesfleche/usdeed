@@ -140,8 +140,9 @@ if [[ -z $OFFSCREEN_NO_DISPLAY && -z $OFFSCREEN_WAIT ]]; then
   done
 
   if kill -0 "$app_pid" 2>/dev/null; then
-    # Closes the window as a user does: a signal gives no exit status, no leak
-    # report, and no coverage.
+    # Closes the window as a user does. usdeed also quits on SIGINT and SIGTERM,
+    # but the command can be an other program: a signal kills it, with no leak
+    # report and no coverage.
     swaymsg '[title="usdeed"] kill' >/dev/null || fail "cannot close the window"
     closed=1
   fi

@@ -2,7 +2,7 @@
 
 Feature: #115
 
-The discussion behind the decisions is in `docs/adr/0001-undoable-actions.md`.
+The discussion behind the decisions is in `docs/adr/0005-undoable-actions.md`.
 
 ## Goal
 

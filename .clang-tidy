@@ -1,12 +1,14 @@
 # All findings are errors. Disable a check only when this project needs it,
 # and write the reason here.
 #
-# tools/check.sh passes this file with --config-file: clang-tidy 19 does not
-# apply HeaderFilterRegex to a file that it finds by itself.
-#
 # Disabled:
 # - modernize-use-trailing-return-type: a matter of taste, and it changes
 #   almost each function. To enable in a later Task.
+# - portability-avoid-pragma-once: the project uses `#pragma once` in all its
+#   headers. GCC, Clang, and MSVC all support it.
+# - cppcoreguidelines-pro-bounds-avoid-unchecked-container-access: it reports
+#   each operator[], also of a type that has no checked access, as GfVec. The
+#   code around each index keeps it in the bounds.
 # - cert-*, listed below: each one only repeats another check that is on. The
 #   comment names that check.
 # The check each name repeats:
@@ -40,6 +42,8 @@ Checks: >
   portability-*,
   readability-*,
   -modernize-use-trailing-return-type,
+  -portability-avoid-pragma-once,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
 
   -cert-con36-c,
   -cert-con54-cpp,
@@ -67,6 +71,9 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/usdeed/(base|bin|core)/|/usdeed/ed\.h'
 CheckOptions:
+  # The name of a class that REGISTER_* registers is also its name in
+  # plugInfo.json. An anonymous namespace would change it.
+  misc-use-internal-linkage.AnalyzeTypes: false
   # A class with deleted copy operations has no implicit move operations.
   cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
   # These macros define types and members: no template can do this.

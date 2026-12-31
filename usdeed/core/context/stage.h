@@ -11,6 +11,7 @@
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
 
+#include <string>
 #include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
@@ -56,5 +57,11 @@ private:
 };
 
 [[nodiscard]] PXR_NS::UsdStageWeakPtr GetValidStage(Context &ctx);
+
+// The first root prim "/<name><i>", from `index`, that the stage does not have.
+// It reads the stage, not a counter: an undo frees a name, and a file can have
+// one. `index` is then the next one to try.
+[[nodiscard]] PXR_NS::SdfPath FreeRootPath(const PXR_NS::UsdStageWeakPtr &stage,
+                                           const std::string &name, int &index);
 
 ED_NAMESPACE_CLOSE_SCOPE

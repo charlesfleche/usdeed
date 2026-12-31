@@ -36,6 +36,9 @@ namespace {
 
 class DiagnosticDelegate final : public PXR_NS::TfDiagnosticMgr::Delegate {
 public:
+  // Unscoped: the values are bit flags, and the filter of Draw(), not enabled
+  // yet, needs them as integers.
+  // NOLINTNEXTLINE(cppcoreguidelines-use-enum-class)
   enum Severity : std::uint8_t {
     Status = 1 << 1,
     Warning = 1 << 2,
@@ -64,7 +67,7 @@ public:
   static constexpr std::size_t MaxCount = 1'000'000;
 
   [[nodiscard]] std::size_t GetCount() {
-    const std::lock_guard lock(_mutex);
+    const std::scoped_lock lock(_mutex);
     return _diagnostics.size();
   }
 
@@ -72,7 +75,7 @@ public:
   // emit a diagnostic, which would lock again on the same thread.
   void CopyRows(std::ptrdiff_t first, std::ptrdiff_t count,
                 std::vector<Entry> &rows) {
-    const std::lock_guard lock(_mutex);
+    const std::scoped_lock lock(_mutex);
     // The list never gets shorter, so begin + count stays inside it.
     const auto begin = _diagnostics.begin() + first;
     rows.assign(begin, begin + count);
@@ -81,7 +84,7 @@ public:
 private:
   void AppendDiagnostic(Severity severity,
                         const PXR_NS::TfDiagnosticBase &diagnostic) {
-    const std::lock_guard lock(_mutex);
+    const std::scoped_lock lock(_mutex);
     _diagnostics.emplace_back(severity, diagnostic);
     if (_diagnostics.size() > MaxCount) {
       _diagnostics.pop_front();

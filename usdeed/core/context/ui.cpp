@@ -18,8 +18,8 @@ GfVec2i &UiState::GetFramebufferSize() { return _framebuffer_size; }
 const GfVec2i &UiState::GetFramebufferSize() const { return _framebuffer_size; }
 
 double UiState::GetFramebufferAspectRatio() const {
-  return static_cast<double>(_framebuffer_size[0]) /
-         static_cast<double>(_framebuffer_size[1]);
+  return static_cast<double>(_framebuffer_size.x) /
+         static_cast<double>(_framebuffer_size.y);
 }
 
 ED_NAMESPACE_CLOSE_SCOPE
