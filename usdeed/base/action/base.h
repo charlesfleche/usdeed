@@ -78,7 +78,8 @@ public:
   // Null when there is none.
   [[nodiscard]] const Parameter *
   FindParameter(const PXR_NS::TfToken &name) const;
-  // The value of a parameter that is there and set. `T` is its type.
+  // The value of a parameter that is there, and that is set or has a default.
+  // `T` is its type.
   template <typename T>
   [[nodiscard]] const T &Get(const PXR_NS::TfToken &name) const {
     return FindParameter(name)->GetValue().Get<T>();

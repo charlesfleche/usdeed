@@ -46,7 +46,7 @@ public:
                   .type = TfType::Find<SdfPathVector>()});
     AddParameter({.name = ActivateTokens->operation,
                   .text = "Operation",
-                  .value = VtValue(ActivateOperation::Activate)});
+                  .defaultValue = VtValue(ActivateOperation::Activate)});
   }
   // For the selected prims: a caller that gives the prims does not need it.
   [[nodiscard]] static bool CanExecute(Context &ctx) {
@@ -56,9 +56,6 @@ public:
 };
 
 ActionResult ActivateAction::Execute(Context &ctx) {
-  if (auto needs = NeedsInputFor({ActivateTokens->operation})) {
-    return *needs;
-  }
   const auto stage = GetValidStage(ctx);
   // SetActive() returns true there, and only reports the error.
   if (!stage->GetEditTarget().GetLayer()->PermissionToEdit()) {

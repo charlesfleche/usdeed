@@ -32,11 +32,14 @@ namespace {
 
 Parameter::Parameter(ParameterDescription description)
     : _description(std::move(description)) {
-  const VtValue value = std::exchange(_description.value, VtValue());
-  if (_description.type.IsUnknown() && !value.IsEmpty()) {
-    _description.type = value.GetType();
+  const VtValue given = std::exchange(_description.defaultValue, VtValue());
+  if (_description.type.IsUnknown() && !given.IsEmpty()) {
+    _description.type = given.GetType();
   }
-  Set(value);
+  // Checked as any other value, then kept as the default.
+  if (Set(given)) {
+    _description.defaultValue = std::exchange(_value, VtValue());
+  }
 }
 
 bool Parameter::Set(const VtValue &value) {
@@ -62,7 +65,7 @@ bool Parameter::Set(const VtValue &value) {
       return false;
     }
   }
-  _description.value = value;
+  _value = value;
   return true;
 }
 

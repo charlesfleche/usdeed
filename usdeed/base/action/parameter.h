@@ -30,10 +30,10 @@ struct ParameterDescription final {
   PXR_NS::TfToken name{};
   // For the user.
   std::string text{};
-  // Only needed without a value: else it is the type of the value.
+  // Only needed without a default: else it is the type of the default.
   PXR_NS::TfType type{};
-  // The default. Empty: not set.
-  PXR_NS::VtValue value{};
+  // Used while the parameter is not set. It never changes. Empty: none.
+  PXR_NS::VtValue defaultValue{};
   // For a slider: a value can be outside.
   Limits soft{};
   // For all the values. Only for a number.
@@ -55,9 +55,9 @@ public:
   [[nodiscard]] const PXR_NS::TfType &GetType() const {
     return _description.type;
   }
-  // Empty when not set.
+  // The value that was set, else the default. Empty: not set, and no default.
   [[nodiscard]] const PXR_NS::VtValue &GetValue() const {
-    return _description.value;
+    return _value.IsEmpty() ? _description.defaultValue : _value;
   }
   [[nodiscard]] const Limits &GetSoftLimits() const {
     return _description.soft;
@@ -68,11 +68,13 @@ public:
 
   // False, with an error, when `value` is refused: the value stays. It refuses
   // a wrong type, a value outside of the hard limits, and a NaN. An empty value
-  // is always right.
+  // is always right: it goes back to the default.
   ED_BASE_API bool Set(const PXR_NS::VtValue &value);
 
 private:
   ParameterDescription _description;
+  // Empty while not set.
+  PXR_NS::VtValue _value;
 };
 
 ED_NAMESPACE_CLOSE_SCOPE

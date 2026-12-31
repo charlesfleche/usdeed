@@ -42,10 +42,10 @@ public:
   SelectAction() {
     AddParameter({.name = SelectTokens->paths,
                   .text = "Prims",
-                  .value = VtValue(SdfPathVector())});
+                  .defaultValue = VtValue(SdfPathVector())});
     AddParameter({.name = SelectTokens->operation,
                   .text = "Operation",
-                  .value = VtValue(SelectOperation::Replace)});
+                  .defaultValue = VtValue(SelectOperation::Replace)});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
   ActionResult Execute(Context &ctx) override;

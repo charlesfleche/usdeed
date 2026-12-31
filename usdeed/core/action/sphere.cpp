@@ -61,7 +61,7 @@ constexpr const char *LeftStage = "the layer of the spheres left the stage";
 [[nodiscard]] ParameterDescription RadiusParameter() {
   return {.name = SphereTokens->radius,
           .text = "Radius",
-          .value = VtValue(DefaultRadius),
+          .defaultValue = VtValue(DefaultRadius),
           .soft = {.min = SmallRadius, .max = LargeRadius},
           .hard = {.min = 0.0}};
 }
@@ -127,9 +127,6 @@ private:
 };
 
 ActionResult AddSphereAction::Execute(Context &ctx) {
-  if (auto needs = NeedsInputFor({SphereTokens->radius})) {
-    return *needs;
-  }
   if (FindParameter(SphereTokens->position)->GetValue().IsEmpty()) {
     std::mt19937 rng(std::random_device{}());
     SetParameter(SphereTokens->position, VtValue(RandomPosition(rng)));
@@ -183,7 +180,7 @@ public:
     AddParameter(RadiusParameter());
     AddParameter({.name = SphereTokens->number,
                   .text = "Number",
-                  .value = VtValue(DefaultNumber),
+                  .defaultValue = VtValue(DefaultNumber),
                   .soft = {.min = 1, .max = LargeNumber},
                   .hard = {.min = 0, .max = MaxNumber}});
     // Random by default.
@@ -201,10 +198,6 @@ private:
 };
 
 ActionResult AddManySpheresAction::Execute(Context &ctx) {
-  if (auto needs =
-          NeedsInputFor({SphereTokens->radius, SphereTokens->number})) {
-    return *needs;
-  }
   if (FindParameter(SphereTokens->seed)->GetValue().IsEmpty()) {
     SetParameter(SphereTokens->seed,
                  VtValue(static_cast<int>(std::random_device{}())));

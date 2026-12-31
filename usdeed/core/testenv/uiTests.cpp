@@ -72,19 +72,21 @@ public:
     AddParameter({.name = TfToken("name"),
                   .text = "Name",
                   .type = TfType::Find<std::string>()});
-    AddParameter(
-        {.name = TfToken("fail"), .text = "Fail", .value = VtValue(false)});
+    AddParameter({.name = TfToken("fail"),
+                  .text = "Fail",
+                  .defaultValue = VtValue(false)});
     AddParameter(
         {.name = TfToken("count"),
          .text = "Count",
-         .value = VtValue(1),
+         .defaultValue = VtValue(1),
          // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
          .hard = {.min = 0, .max = 10}});
     AddParameter({.name = TfToken("offset"),
                   .text = "Offset",
-                  .value = VtValue(GfVec3d(0.0))});
-    AddParameter(
-        {.name = TfToken("other"), .text = "Other", .value = VtValue(1.0F)});
+                  .defaultValue = VtValue(GfVec3d(0.0))});
+    AddParameter({.name = TfToken("other"),
+                  .text = "Other",
+                  .defaultValue = VtValue(1.0F)});
   }
   [[nodiscard]] static bool CanExecute(Context & /*ctx*/) { return true; }
 

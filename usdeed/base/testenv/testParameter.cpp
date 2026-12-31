@@ -29,7 +29,7 @@ public:
   ParameterAction() {
     AddParameter({.name = TfToken("size"),
                   .text = "Size",
-                  .value = VtValue(1.0),
+                  .defaultValue = VtValue(1.0),
                   .soft = {.min = 1.0, .max = 2.0},
                   .hard = {.min = 0.0, .max = 10.0}});
   }
@@ -50,7 +50,7 @@ void CheckRefused(const std::function<bool()> &set, const std::string &reason) {
 void TestSetter() {
   ED_NS::Parameter size({.name = TfToken("size"),
                          .text = "Size",
-                         .value = VtValue(1.0),
+                         .defaultValue = VtValue(1.0),
                          .soft = {.min = 1.0, .max = 2.0},
                          .hard = {.min = 0.0, .max = 10.0}});
   TF_AXIOM(size.GetType() == TfType::Find<double>());
@@ -68,8 +68,8 @@ void TestSetter() {
     CheckRefused([&] { return size.Set(wrong); }, reason);
     TF_AXIOM(size.GetValue() == VtValue(10.0));
   }
-  // Not set: the type stays.
-  TF_AXIOM(size.Set(VtValue()) && size.GetValue().IsEmpty());
+  // Not set: back to the default, and the type stays.
+  TF_AXIOM(size.Set(VtValue()) && size.GetValue() == VtValue(1.0));
   TF_AXIOM(size.GetType() == TfType::Find<double>());
 
   // Without a default, and with a vector.
@@ -93,8 +93,9 @@ void TestSetter() {
 
   // A wrong default is refused.
   const TfErrorMark mark;
-  const ED_NS::Parameter wrong(
-      {.name = TfToken("wrong"), .value = VtValue(2.0), .hard = {.max = 1.0}});
+  const ED_NS::Parameter wrong({.name = TfToken("wrong"),
+                                .defaultValue = VtValue(2.0),
+                                .hard = {.max = 1.0}});
   TF_AXIOM(!mark.IsClean() && wrong.GetValue().IsEmpty());
   mark.Clear();
 }

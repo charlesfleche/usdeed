@@ -125,7 +125,7 @@ public:
   ParameterAction() {
     AddParameter({.name = Size(),
                   .text = "Size",
-                  .value = VtValue(1.0),
+                  .defaultValue = VtValue(1.0),
                   .soft = {.min = 1.0, .max = 2.0},
                   .hard = {.min = 0.0, .max = 10.0}});
   }
@@ -1056,22 +1056,11 @@ void TestSphereExecute() {
   TF_AXIOM(again->Execute(other) == ActionStatus::Adjustable);
   TF_AXIOM(again->Get<GfVec3d>(ED_NS::SphereTokens->position) == drawn);
 
-  // Without a value that Execute() cannot make: it needs input.
-  const Fixture unsetFixture;
-  for (const auto &[type, name] :
-       {std::pair{add, radius},
-        std::pair{ActionType("AddManySpheresAction"),
-                  ED_NS::SphereTokens->number},
-        std::pair{ActionType("SelectAction"), ED_NS::SelectTokens->paths},
-        std::pair{ActionType("SelectAction"), ED_NS::SelectTokens->operation},
-        std::pair{ActionType("ActivateAction"),
-                  ED_NS::ActivateTokens->operation}}) {
-    const ActionResult result =
-        unsetFixture.actions.Run(Make(type, {{name, VtValue()}}));
-    TF_AXIOM(result == ActionStatus::NeedsInput);
-    TF_AXIOM(result.message == "there is no value for " + name.GetString());
-    TF_AXIOM(!unsetFixture.stack.CanUndo());
-  }
+  // Without a value, the default counts.
+  const Fixture unset;
+  TF_AXIOM(unset.actions.Run(Make(add, {{radius, VtValue()}})) ==
+           ActionStatus::Adjustable);
+  TF_AXIOM(unset.actions.GetActive()->action->Get<double>(radius) == 0.5);
 }
 
 // A new number keeps the spheres that stay, and the random draw is one time.
