@@ -1,0 +1,18 @@
+{
+    "Plugins": [
+        {
+            "Type": "library",
+            "Name": "testLazyPlugin",
+            "Root": ".",
+            "LibraryPath": "testLazyPlugin.so",
+            "ResourcePath": ".",
+            "Info": {
+                "Types": {
+                    "LazyAction": {
+                        "bases": ["ed::ActionBase"]
+                    }
+                }
+            }
+        }
+    ]
+}

@@ -1,7 +1,6 @@
 // The app never destroys the singletons: TfSingleton does it only when
 // DeleteInstance is called. This test calls it, to run their destructors.
 
-#include "usdeed/base/action/base.h"
 #include "usdeed/base/action/registry.h"
 #include "usdeed/base/context/context.h"
 #include "usdeed/base/context/manager.h"
@@ -14,7 +13,6 @@
 
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/singleton.h>
-#include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
 #include <memory>
@@ -30,17 +28,6 @@ template <typename T> [[nodiscard]] std::weak_ptr<int> &Alive() {
 }
 
 } // namespace
-
-class TestAction final : public ED_NS::ActionBase {
-public:
-  TestAction() { Alive<TestAction>() = _alive; }
-
-  void Execute(ED_NS::Context & /*ctx*/) override {}
-
-private:
-  std::shared_ptr<int> _alive = std::make_shared<int>();
-};
-REGISTER_ACTION(TestAction)
 
 class TestPanel final : public ED_NS::PanelBase {
 public:
@@ -77,9 +64,10 @@ template <typename Singleton, typename T> void TestDelete() {
 } // namespace
 
 int main() {
-  (void)ED_NS::ActionRegistry::GetInstance().GetAction(
-      TfType::Find<TestAction>());
-  TestDelete<ED_NS::ActionRegistry, TestAction>();
+  // It owns nothing: the actions belong to their runs.
+  (void)ED_NS::ActionRegistry::GetInstance();
+  TfSingleton<ED_NS::ActionRegistry>::DeleteInstance();
+  TF_AXIOM(!TfSingleton<ED_NS::ActionRegistry>::CurrentlyExists());
 
   (void)ED_NS::PanelRegistry::GetInstance();
   TestDelete<ED_NS::PanelRegistry, TestPanel>();

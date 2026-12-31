@@ -287,6 +287,7 @@ Format C++ with `clang-format` (LLVM style, see `.clang-format`). Indent with tw
 - Do not add a name that starts with an underscore and an uppercase letter, for example `_GetContext`: C++ reserves these names for the compiler.
 - Mark each class or struct that is not made to be a base class as `final`.
 - Mark a function `[[nodiscard]]` when it is a mistake to ignore its result, also a non-`const` one such as `GetInstance()`, and put it on each override. Do not mark a function that is also called for its effect, and whose result is optional. clang-tidy does not find all of them.
+- Use an `enum class` instead of a `bool` for a function parameter: `Apply(Direction::Undo)`, not `Apply(false)`.
 - A `.h` file is public API. Prefer a `.cpp` file without a header for an implementation, unless a header is necessary. See the panels in `usdeed/core/panel`.
 - The code runs only on Linux for now. Add nothing that blocks Windows and macOS.
 - Use C++20, but no library feature that GCC 11 does not have, for example `std::format`. OpenUSD tests with GCC 11.5. GCC 11 is not on `ws`, the workstation of the maintainer, so no check finds this.
@@ -300,8 +301,8 @@ The plugin system uses only OpenUSD `Plug` and `TfType`. Each extension type is 
 
 Libraries:
 
-- `usdeed/base`: shared library `usdeed_base`. It holds the extension points and their registries. It links only `tf` and `plug`.
-- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, and context states. It links ImGui, Hydra, and `usdImaging`.
+- `usdeed/base`: shared library `usdeed_base`. It holds the extension points and their registries. It links only `tf`, `plug`, and `vt` (the values of the parameters).
+- `usdeed/core`: plugin module `usdeedCore.so`. It holds the default systems, panels, actions, and context states, and the record of the edits for undo. It links ImGui, Hydra, and `usdImaging`.
 - `usdeed/bin`: the `usdeed` executable. It registers the plugins and runs the systems.
 - `usdeed/scratch`: experiments. They are not in the build.
 
@@ -311,8 +312,14 @@ Extension points in `usdeed/base`:
 |---|---|---|---|
 | System | `System` | `TF_REGISTRY_FUNCTION(ED_NS::SystemRegistry)` | Runs once per main loop iteration, for example the UI loop. |
 | Panel | `PanelBase` | `REGISTER_PANEL` | Draws one ImGui window. |
-| Action | `ActionBase` | `REGISTER_ACTION` | Does an operation on a `Context`. |
-| Command | `CommandBase` | `REGISTER_COMMAND` | An undoable operation with `Redo()` and `Undo()`. |
+| Action | `ActionBase` | `REGISTER_ACTION` | What the user starts. It holds its parameters, edits the stage, and returns an `ActionResult`. |
+| Command | `CommandBase` | None: the code that pushes a command makes it | One entry of the undo stack, with `Redo()` and `Undo()`. |
 | Context state | `ContextStateBase` | `REGISTER_CONTEXT_STATE` | Typed data in a `Context`, made on first access. |
 
-A `Context` holds the editor state (stage, selection, UI, command stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+A `Context` holds the editor state (stage, selection, UI, actions and their undo stack). `ContextManager` holds the current context and swaps it for the next one between iterations. `CommandStack` holds the undo and redo history.
+
+An action holds its parameters, and `Execute()` says what comes next: `Done`, `Adjustable`, `NeedsInput`, `Failed`, or `Cancelled`. `ActionState` (`usdeed/core/context/action.h`) runs the actions, records their edits, and holds the active action: the one that the user can still change. The panel `DialogPanel` shows it: after `Adjustable`, each change executes it again, in place, and after `NeedsInput`, only its "Run" button. All the `Execute()` of the active action are one undo entry.
+
+An action has no code for undo. `ActionState` (`usdeed/core/context/action.h`) runs it, and holds the `CommandStack`. Outside, the stack is `const`: only `ActionState` pushes, undoes, and redoes. The commands that it gives are not `const`: do not call their `Undo()` or `Redo()`. Each run has a new action object, and a `LayerTracker` (`usdeed/core/undo/tracker.h`) records the edits of the layers during `Execute`. A run that succeeds pushes one command, which holds the old and new values; a run that fails or is cancelled is rolled back. The caller makes the object with `ActionRegistry::CreateAction`, sets some parameters by name, and gives it to `ActionState::Run`. An action that runs another one does the same, and both are one entry. The `Undo` and `Redo` actions call `ActionState::Undo` and `Redo`, which an action can also call, but only before its first edit.
+
+The values of an action are only in its parameters (`usdeed/base/action/parameter.h`), which it adds in its constructor. `Parameter::Set` refuses a wrong type, a value outside the hard limits, and a NaN. An empty value means "not set": `Execute` sets it, for example with a random draw, and a later `Execute` of the object keeps it. The type of a value must be registered with `TfType`, also an enum. Each action has a `static bool CanExecute(Context &)`, which `ActionRegistry::CanExecute` calls through the factory, without an object of the action. A missing or wrong one is a compile error.

@@ -13,8 +13,12 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
+
+#include <algorithm>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -38,23 +42,44 @@ const SdfPath &StageState::GetSelectionPrimPath() {
   return path;
 }
 
-UsdCollectionAPI StageState::GetSelectionCollection() {
-  return GetSelectionCollection(GetStage());
-}
-
 UsdCollectionAPI
 StageState::GetSelectionCollection(const UsdStageWeakPtr &stage) {
   TF_AXIOM(stage);
 
-  const SdfPath &prim_path = GetSelectionPrimPath();
   static const SdfPath collection_path =
-      prim_path.AppendProperty(TfToken("collection:selection"));
+      GetSelectionPrimPath().AppendProperty(TfToken("collection:selection"));
+  return UsdCollectionAPI::Get(stage, collection_path);
+}
 
-  if (auto col = UsdCollectionAPI::Get(stage, collection_path)) {
+std::vector<SdfLayerHandle>
+StageState::GetUnsavedLayers(const UsdStageWeakPtr &stage) {
+  // The layer stack of the stage, with and without its session layers.
+  const SdfLayerHandleVector all = stage->GetLayerStack(true);
+  const SdfLayerHandleVector own = stage->GetLayerStack(false);
+  SdfLayerHandleVector unsaved = stage->GetUsedLayers();
+  std::erase_if(unsaved, [&](const SdfLayerHandle &layer) {
+    const bool session = std::ranges::find(all, layer) != all.end() &&
+                         std::ranges::find(own, layer) == own.end();
+    return session || !layer->IsDirty();
+  });
+  return unsaved;
+}
+
+SdfPathSet StageState::GetSelectedPaths(const UsdStageWeakPtr &stage) {
+  SdfPathVector targets;
+  if (const auto collection = GetSelectionCollection(stage)) {
+    collection.GetIncludesRel().GetTargets(&targets);
+  }
+  return {targets.begin(), targets.end()};
+}
+
+UsdCollectionAPI
+StageState::MakeSelectionCollection(const UsdStageWeakPtr &stage) {
+  if (auto col = GetSelectionCollection(stage)) {
     return col;
   }
 
-  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(prim_path),
+  auto col = UsdCollectionAPI::Apply(stage->DefinePrim(GetSelectionPrimPath()),
                                      TfToken("selection"));
   TF_AXIOM(col);
 

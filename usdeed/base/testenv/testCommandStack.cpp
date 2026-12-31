@@ -48,16 +48,16 @@ private:
 void Check(const ED_NS::CommandStack &stack,
            std::initializer_list<const ED_NS::CommandBase *> commands,
            int position) {
-  TF_AXIOM(stack.GetCommands().size() == commands.size());
-  auto command = stack.GetCommands().begin();
+  TF_AXIOM(stack.GetSize() == commands.size());
+  std::size_t index = 0;
   for (const auto *expected : commands) {
-    TF_AXIOM((command++)->get() == expected);
+    TF_AXIOM(&stack.GetCommand(index++) == expected);
   }
   TF_AXIOM(stack.CanUndo() == (position > 0));
   TF_AXIOM(stack.CanRedo() == (position < static_cast<int>(commands.size())));
   if (position > 0) {
     TF_AXIOM(&stack.GetCurrentCommand() ==
-             stack.GetCommands()[static_cast<std::size_t>(position - 1)].get());
+             &stack.GetCommand(static_cast<std::size_t>(position - 1)));
   }
 }
 

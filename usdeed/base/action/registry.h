@@ -6,10 +6,10 @@
 
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/base/tf/singleton.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 
 #include <concepts>
-#include <map>
 #include <memory>
 #include <pxr/pxr.h>
 #include <set>
@@ -21,7 +21,18 @@ class ActionRegistry final {
 public:
   [[nodiscard]] ED_BASE_API static ActionRegistry &GetInstance();
 
-  [[nodiscard]] ED_BASE_API ActionBase &GetAction(const PXR_NS::TfType &type);
+  // A new object for one run, or null when `type` is not an action.
+  [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
+  CreateAction(const PXR_NS::TfType &type);
+  // The same, by the name of the TfType, for a caller that has no class of the
+  // action.
+  [[nodiscard]] ED_BASE_API static std::unique_ptr<ActionBase>
+  CreateAction(const PXR_NS::TfToken &typeName);
+
+  // CanExecute() of the action of `type`, without an object of it. False when
+  // `type` is not an action. It loads the plugin of the action.
+  [[nodiscard]] ED_BASE_API static bool CanExecute(Context &ctx,
+                                                   const PXR_NS::TfType &type);
 
   ED_BASE_API static void GetAllActionTypes(std::set<PXR_NS::TfType> &types);
   [[nodiscard]] ED_BASE_API static std::string
@@ -33,8 +44,6 @@ private:
   ActionRegistry();
   ~ActionRegistry() = default;
 
-  std::map<PXR_NS::TfType, std::unique_ptr<ActionBase>> _actions;
-
   friend class PXR_NS::TfSingleton<ActionRegistry>;
 };
 
@@ -43,13 +52,25 @@ public:
   using ActionPtr = std::unique_ptr<ActionBase>;
 
   [[nodiscard]] virtual ActionPtr CreateNewAction() const = 0;
+  [[nodiscard]] virtual bool CanExecute(Context &ctx) const = 0;
 };
 
-template <std::derived_from<ActionBase> T>
-class ActionFactory final : public ActionFactoryBase {
+// What REGISTER_ACTION takes. CanExecute() says if the user can start the
+// action from a button, before any parameter is set. The UI calls it at each
+// frame: it must be fast, and not edit. It is static, so that no action is made
+// for it.
+template <typename T>
+concept Action = std::derived_from<T, ActionBase> && requires(Context &ctx) {
+  { T::CanExecute(ctx) } -> std::same_as<bool>;
+};
+
+template <Action T> class ActionFactory final : public ActionFactoryBase {
 public:
   [[nodiscard]] ActionPtr CreateNewAction() const override {
     return std::make_unique<T>();
+  }
+  [[nodiscard]] bool CanExecute(Context &ctx) const override {
+    return T::CanExecute(ctx);
   }
 };
 

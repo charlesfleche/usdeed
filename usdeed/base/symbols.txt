@@ -1,4 +1,10 @@
-ed::ActionRegistry::GetAction(pxr::TfType const&)
+ed::ActionBase::FindParameter(pxr::TfToken const&) const
+ed::ActionBase::GetActionLabel[abi:cxx11]() const
+ed::ActionBase::SetParameter(pxr::TfToken const&, pxr::VtValue const&)
+ed::ActionBase::~ActionBase()
+ed::ActionRegistry::CanExecute(ed::Context&, pxr::TfType const&)
+ed::ActionRegistry::CreateAction(pxr::TfToken const&)
+ed::ActionRegistry::CreateAction(pxr::TfType const&)
 ed::ActionRegistry::GetActionLabel[abi:cxx11](pxr::TfType const&)
 ed::ActionRegistry::GetAllActionTypes(std::set<pxr::TfType, std::less<pxr::TfType>, std::allocator<pxr::TfType> >&)
 ed::ActionRegistry::GetInstance()
@@ -6,13 +12,11 @@ ed::CommandBase::GetText[abi:cxx11]() const
 ed::CommandBase::IsObsolete() const
 ed::CommandBase::SetObsolete()
 ed::CommandBase::SetText(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
-ed::CommandRegistry::GetAllCommandTypes(std::set<pxr::TfType, std::less<pxr::TfType>, std::allocator<pxr::TfType> >&)
-ed::CommandRegistry::GetCommandLabel[abi:cxx11](pxr::TfType const&)
-ed::CommandRegistry::GetInstance()
 ed::CommandStack::CanRedo() const
 ed::CommandStack::CanUndo() const
-ed::CommandStack::GetCommands() const
+ed::CommandStack::GetCommand(unsigned long) const
 ed::CommandStack::GetCurrentCommand() const
+ed::CommandStack::GetSize() const
 ed::CommandStack::PushCommand(std::shared_ptr<ed::CommandBase>)
 ed::CommandStack::Redo()
 ed::CommandStack::Undo()
@@ -26,9 +30,10 @@ ed::ContextNotice::ContextNotice(ed::Context&)
 ed::ContextNotice::GetContext() const
 ed::ContextStateBase::ContextStateBase(ed::Context&)
 ed::ContextStateBase::GetContext()
-ed::CreateNewCommand(pxr::TfType const&)
 ed::PanelRegistry::Draw(ed::Context&)
 ed::PanelRegistry::GetInstance()
+ed::Parameter::Parameter(ed::ParameterDescription)
+ed::Parameter::Set(pxr::VtValue const&)
 ed::SystemRegistry::AddSystem(std::unique_ptr<ed::System, std::default_delete<ed::System> >&&)
 ed::SystemRegistry::GetInstance()
 ed::SystemRegistry::RequestExit()
@@ -37,7 +42,6 @@ typeinfo for ed::ActionBase
 typeinfo for ed::ActionFactoryBase
 typeinfo for ed::BaseNotice
 typeinfo for ed::CommandBase
-typeinfo for ed::CommandFactoryBase
 typeinfo for ed::ContextNotice
 typeinfo for ed::ContextStateBase
 typeinfo for ed::PanelBase
@@ -47,12 +51,12 @@ typeinfo name for ed::ActionBase
 typeinfo name for ed::ActionFactoryBase
 typeinfo name for ed::BaseNotice
 typeinfo name for ed::CommandBase
-typeinfo name for ed::CommandFactoryBase
 typeinfo name for ed::ContextNotice
 typeinfo name for ed::ContextStateBase
 typeinfo name for ed::PanelBase
 typeinfo name for ed::PanelFactoryBase
 typeinfo name for ed::System
+vtable for ed::ActionBase
 vtable for ed::BaseNotice
 vtable for ed::ContextNotice
 vtable for ed::ContextStateBase

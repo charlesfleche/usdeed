@@ -43,7 +43,6 @@ void SelectionState::SetDirty() { dirty = true; }
 // TODO: optimize this
 void SelectionState::OnObjectsChangedNotice(
     const UsdNotice::ObjectsChanged &notice) {
-  // Do not call GetSelectionCollection() here: it can edit the stage.
   if (!notice.GetResyncedPaths().empty()) {
     SetDirty();
   }
@@ -62,7 +61,10 @@ void SelectionState::ComputeAndUpdateIfNeeded() {
     return;
   }
   auto stage = GetContext().Get<StageState>().GetStage();
-  query = StageState::GetSelectionCollection(stage).ComputeMembershipQuery();
+  const auto collection = StageState::GetSelectionCollection(stage);
+  // Without a collection, the query includes nothing.
+  query = collection ? collection.ComputeMembershipQuery()
+                     : UsdCollectionMembershipQuery();
   paths = UsdCollectionAPI ::ComputeIncludedPaths(query, stage);
 
   dirty = false;

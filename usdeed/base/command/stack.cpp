@@ -3,6 +3,8 @@
 #include "usdeed/ed.h"
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/pxr.h>
+
+#include <cstddef>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -69,8 +71,11 @@ bool CommandStack::CanUndo() const {
   return _idx >= 0;
 }
 
-const CommandStack::StackType &CommandStack::GetCommands() const {
-  return _commands;
+std::size_t CommandStack::GetSize() const { return _commands.size(); }
+
+const CommandBase &CommandStack::GetCommand(std::size_t index) const {
+  TF_AXIOM(index < _commands.size());
+  return *_commands[index];
 }
 
 const CommandBase &CommandStack::GetCurrentCommand() const {

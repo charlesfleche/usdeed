@@ -1,3 +1,4 @@
+#include "usdeed/core/panel/button.h"
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
@@ -27,14 +28,10 @@ void ActionPanel::Draw(Context &ctx) {
       .left = 0.75F, .top = 0.0F, .width = 0.25F, .height = 0.25F};
   SetNextWindowDefaultRect(DefaultRect);
   ImGui::Begin("Actions");
-  auto &registry = ActionRegistry::GetInstance();
-
   std::set<TfType> types;
   ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
-    if (ImGui::Button(ActionRegistry::GetActionLabel(type).c_str())) {
-      registry.GetAction(type).Execute(ctx);
-    }
+    ActionButton(ctx, ActionRegistry::GetActionLabel(type).c_str(), type);
   }
 
   ImGui::End();

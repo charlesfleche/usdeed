@@ -1,10 +1,22 @@
-add_library(usdeedCore
-  MODULE
+# The sources that the module and its tests share. usdeedCore exports nothing,
+# so its tests cannot link to it: they link these objects.
+add_library(usdeedCoreObjects
+  OBJECT
 
-  action/cylinder.cpp
+  action/activate.cpp
+  action/activate.h
+  action/select.cpp
+  action/select.h
+  action/sphere.cpp
+  action/sphere.h
+  action/stage.cpp
+  action/stage.h
+  action/types.cpp
+  action/types.h
+  action/undo.cpp
 
-  context/command.cpp
-  context/command.h
+  context/action.cpp
+  context/action.h
   context/selection.cpp
   context/selection.h
   context/stage.cpp
@@ -12,13 +24,49 @@ add_library(usdeedCore
   context/ui.cpp
   context/ui.h
 
+  undo/diff.cpp
+  undo/diff.h
+  undo/recorder.cpp
+  undo/recorder.h
+  undo/tracker.cpp
+  undo/tracker.h
+)
+
+target_include_directories(usdeedCoreObjects
+  SYSTEM
+  PUBLIC
+    ${PXR_INCLUDE_DIRS}
+)
+
+target_link_libraries(usdeedCoreObjects
+PUBLIC
+  usdeed_base
+  sdf
+  usd
+  usdGeom
+# No source here uses ImGui. clang-tidy checks each header with the compile
+# command of the first file of usdeed/core, one of these: it needs all the
+# include folders.
+PRIVATE
+  ImGui
+)
+
+add_library(usdeedCore
+  MODULE
+
+  action/cylinder.cpp
+
   panel/action.cpp
-  panel/command.cpp
+  panel/button.h
+  panel/demo.cpp
   panel/diagnostic.cpp
+  panel/dialog.cpp
   panel/hierarchy.cpp
   panel/hydra.cpp
   panel/layout.h
   panel/plugin.cpp
+  panel/select.cpp
+  panel/select.h
   panel/undo.cpp
 
   system/ui.cpp
@@ -50,9 +98,11 @@ target_include_directories(usdeedCore
 
 target_link_libraries(usdeedCore
 PRIVATE
+  usdeedCoreObjects
   usdeed_base
   ImGui
   hd
+  hdx
   usdImaging
   usdImagingGL
 )
@@ -67,15 +117,33 @@ target_compile_definitions(testPlugin
     ED_CORE_PLUGINFO="$<TARGET_FILE_DIR:usdeedCore>/plugInfo.json"
 )
 
-# The states of usdeed/core/context. usdeedCore exports nothing: the test
-# compiles their sources again.
-ed_add_test(testContextStates usdeed_base)
-target_sources(testContextStates
-  PRIVATE
-    context/command.cpp
-    context/selection.cpp
-    context/stage.cpp
-    context/ui.cpp
+# The states of usdeed/core/context.
+ed_add_test(testContextStates usdeedCoreObjects)
+
+# The diff of a layer.
+ed_add_test(testRecorder usdeedCoreObjects)
+
+# The layers of a stage.
+ed_add_test(testTracker usdeedCoreObjects)
+
+# The runs of the actions.
+ed_add_test(testRun usdeedCoreObjects)
+
+# A plugin that testRun loads, in a folder of its own for its plugInfo.json.
+add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)
+set_target_properties(testLazyPlugin
+  PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/lazyPlugin
 )
-target_include_directories(testContextStates SYSTEM PRIVATE ${PXR_INCLUDE_DIRS})
-target_link_libraries(testContextStates PRIVATE usd)
+target_include_directories(testLazyPlugin SYSTEM PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(testLazyPlugin PRIVATE usdeed_base)
+file(GENERATE
+  OUTPUT $<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json
+  INPUT ${CMAKE_CURRENT_SOURCE_DIR}/testenv/lazyPlugInfo.json
+)
+add_dependencies(testRun testLazyPlugin)
+target_compile_definitions(testRun
+  PRIVATE
+    ED_LAZY_PLUGINFO="$<TARGET_FILE_DIR:testLazyPlugin>/plugInfo.json"
+)

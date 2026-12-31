@@ -5,18 +5,35 @@
 
 #include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 
 #include <cstdint>
 #include <set>
+#include <type_traits>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 // Not in a namespace: its TfType name is then the class name.
 class TestAction final : public ED_NS::ActionBase {
 public:
-  void Execute(ED_NS::Context &ctx) override { _executedOn = ctx.GetId(); }
+  TestAction() { ++Made(); }
+
+  [[nodiscard]] static bool CanExecute(const ED_NS::Context &ctx) {
+    return ctx.GetId() != 0;
+  }
+
+  // The number of objects made.
+  static int &Made() {
+    static int made = 0;
+    return made;
+  }
+
+  ED_NS::ActionResult Execute(ED_NS::Context &ctx) override {
+    _executedOn = ctx.GetId();
+    return {.status = ED_NS::ActionStatus::Done};
+  }
 
   [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }
 
@@ -25,6 +42,26 @@ private:
 };
 
 REGISTER_ACTION(TestAction)
+
+namespace {
+
+// Without CanExecute(), or with a wrong one, an action cannot be registered.
+struct NoCanExecute : ED_NS::ActionBase {};
+struct MemberCanExecute : ED_NS::ActionBase {
+  bool CanExecute(ED_NS::Context &ctx);
+};
+struct WrongResult : ED_NS::ActionBase {
+  static int CanExecute(ED_NS::Context &ctx);
+};
+// An action is moved by its unique_ptr, never copied.
+static_assert(!std::is_copy_constructible_v<TestAction> &&
+              !std::is_move_constructible_v<TestAction>);
+static_assert(ED_NS::Action<TestAction>);
+static_assert(!ED_NS::Action<NoCanExecute>);
+static_assert(!ED_NS::Action<MemberCanExecute>);
+static_assert(!ED_NS::Action<WrongResult>);
+
+} // namespace
 
 int main() {
   const TfType type = TfType::Find<TestAction>();
@@ -38,19 +75,37 @@ int main() {
   TF_AXIOM(ED_NS::ActionRegistry::GetActionLabel(type) == "TestAction");
   TF_AXIOM(mark.IsClean());
 
-  auto &registry = ED_NS::ActionRegistry::GetInstance();
-  auto &action = registry.GetAction(type);
-  TF_AXIOM(&registry.GetAction(type) == &action);
+  // Each run gets its own action.
+  const auto action = ED_NS::ActionRegistry::CreateAction(type);
+  const auto other = ED_NS::ActionRegistry::CreateAction(type);
+  TF_AXIOM(action && other && action != other);
+  TF_AXIOM(action->GetActionLabel() == "TestAction");
+  TF_AXIOM(ED_NS::ActionRegistry::CreateAction(TfToken("TestAction")));
+  TF_AXIOM(&ED_NS::ActionRegistry::GetInstance() ==
+           &ED_NS::ActionRegistry::GetInstance());
 
-  // The registry keeps one action. The factory makes a new one each time, which
-  // its owner can destroy.
-  const auto *factory = type.GetFactory<ED_NS::ActionFactoryBase>();
-  TF_AXIOM(factory);
-  const auto other = factory->CreateNewAction();
-  TF_AXIOM(other && other.get() != &action);
+  // No parameter by default.
+  TF_AXIOM(action->GetParameters().empty());
+  const TfToken name("name");
+  TF_AXIOM(action->FindParameter(name) == nullptr);
 
   ED_NS::Context ctx;
-  action.Execute(ctx);
-  TF_AXIOM(dynamic_cast<TestAction &>(action).ExecutedOn() == ctx.GetId());
+  // Without an object of the action.
+  const int made = TestAction::Made();
+  TF_AXIOM(ED_NS::ActionRegistry::CanExecute(ctx, type));
+  // cppcheck does not see that the registry could make an object.
+  // cppcheck-suppress knownConditionTrueFalse
+  TF_AXIOM(TestAction::Made() == made);
+
+  // Not actions: null, without an error.
+  for (const TfType &wrong :
+       {TfType(), TfType::Find<int>(), TfType::Find<ED_NS::ActionBase>()}) {
+    TF_AXIOM(!ED_NS::ActionRegistry::CreateAction(wrong));
+    TF_AXIOM(!ED_NS::ActionRegistry::CanExecute(ctx, wrong));
+  }
+  TF_AXIOM(mark.IsClean());
+
+  TF_AXIOM(action->Execute(ctx) == ED_NS::ActionStatus::Done);
+  TF_AXIOM(dynamic_cast<TestAction &>(*action).ExecutedOn() == ctx.GetId());
   return 0;
 }

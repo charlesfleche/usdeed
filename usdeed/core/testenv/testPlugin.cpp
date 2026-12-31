@@ -101,7 +101,12 @@ int main() {
   ED_NS::ActionRegistry::GetAllActionTypes(actions);
   TF_AXIOM(!actions.empty());
   for (const auto &type : actions) {
-    ED_NS::ActionRegistry::GetInstance().GetAction(type).Execute(ctx);
+    auto action = ED_NS::ActionRegistry::CreateAction(type);
+    TF_AXIOM(action);
+    static_cast<void>(ED_NS::ActionRegistry::CanExecute(ctx, type));
+    // Without the values of a user: done, or waits for them.
+    const ED_NS::ActionResult result = action->Execute(ctx);
+    TF_AXIOM(result.IsSuccess() || result == ED_NS::ActionStatus::NeedsInput);
   }
 
   TF_AXIOM(mark.IsClean());

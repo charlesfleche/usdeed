@@ -25,6 +25,9 @@ add_library(ImGui
     ${IMGUI_SOURCE_DIR}/imgui_draw.cpp
     ${IMGUI_SOURCE_DIR}/imgui_tables.cpp
     ${IMGUI_SOURCE_DIR}/imgui_widgets.cpp
+    # InputText() with a std::string.
+    ${IMGUI_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
+    ${IMGUI_SOURCE_DIR}/misc/cpp/imgui_stdlib.h
 
     ${IMGUI_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
     ${IMGUI_SOURCE_DIR}/backends/imgui_impl_glfw.h
@@ -36,6 +39,7 @@ target_include_directories(ImGui
     SYSTEM PUBLIC
         ${IMGUI_SOURCE_DIR}
         ${IMGUI_SOURCE_DIR}/backends
+        ${IMGUI_SOURCE_DIR}/misc/cpp
 )
 target_link_libraries(ImGui
     OpenGL::GL

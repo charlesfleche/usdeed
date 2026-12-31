@@ -5,9 +5,13 @@
 #include <usdeed/base/context/state.h>
 
 #include <pxr/usd/sdf/declareHandles.h>
+// Declares SdfLayerHandle, as many headers of Sdf do.
+#include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/collectionAPI.h>
 #include <pxr/usd/usd/common.h>
+
+#include <vector>
 
 ED_NAMESPACE_OPEN_SCOPE
 
@@ -23,10 +27,25 @@ public:
   // The prim that holds the selection. It can be missing from the stage.
   [[nodiscard]] static const PXR_NS::SdfPath &GetSelectionPrimPath();
 
-  [[nodiscard]] PXR_NS::UsdCollectionAPI GetSelectionCollection();
-
+  // The collection that holds the selection, or an invalid one when nothing was
+  // selected yet. A read does not edit the stage.
   [[nodiscard]] static PXR_NS::UsdCollectionAPI
   GetSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
+
+  // The same collection, made in the layer of the edit target when the stage
+  // does not have it.
+  [[nodiscard]] static PXR_NS::UsdCollectionAPI
+  MakeSelectionCollection(const PXR_NS::UsdStageWeakPtr &stage);
+
+  // The layers of the stage with unsaved changes, without the session layers,
+  // which are never saved.
+  [[nodiscard]] static std::vector<PXR_NS::SdfLayerHandle>
+  GetUnsavedLayers(const PXR_NS::UsdStageWeakPtr &stage);
+
+  // The targets of this collection: also the inactive prims, which the
+  // collection does not include.
+  [[nodiscard]] static PXR_NS::SdfPathSet
+  GetSelectedPaths(const PXR_NS::UsdStageWeakPtr &stage);
 
 private:
   ED_DISABLE_COPY_AND_ASSIGN(StageState);

@@ -2,10 +2,11 @@
 
 #include "usdeed/base/action/base.h"
 #include "usdeed/ed.h"
+#include <memory>
 #include <pxr/base/plug/registry.h>
-#include <pxr/base/tf/diagnosticLite.h>
 #include <pxr/base/tf/instantiateSingleton.h>
 #include <pxr/base/tf/singleton.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/pxr.h>
 #include <set>
@@ -29,13 +30,30 @@ ActionRegistry &ActionRegistry::GetInstance() {
   return TfSingleton<ActionRegistry>::GetInstance();
 }
 
-ActionBase &ActionRegistry::GetAction(const TfType &type) {
-  if (!_actions.contains(type)) {
-    auto *factory = type.GetFactory<ActionFactoryBase>();
-    TF_AXIOM(factory);
-    _actions[type] = factory->CreateNewAction();
-  }
-  return *_actions[type];
+namespace {
+
+// Null when `type` is not an action. IsA() first: GetFactory() loads the plugin
+// of the type, and fails for an unknown type.
+[[nodiscard]] ActionFactoryBase *FactoryOf(const TfType &type) {
+  return type.IsA<ActionBase>() ? type.GetFactory<ActionFactoryBase>()
+                                : nullptr;
+}
+
+} // namespace
+
+std::unique_ptr<ActionBase> ActionRegistry::CreateAction(const TfType &type) {
+  const auto *factory = FactoryOf(type);
+  return factory != nullptr ? factory->CreateNewAction() : nullptr;
+}
+
+std::unique_ptr<ActionBase>
+ActionRegistry::CreateAction(const TfToken &typeName) {
+  return CreateAction(TfType::FindByName(typeName.GetString()));
+}
+
+bool ActionRegistry::CanExecute(Context &ctx, const TfType &type) {
+  const auto *factory = FactoryOf(type);
+  return factory != nullptr && factory->CanExecute(ctx);
 }
 
 void ActionRegistry::GetAllActionTypes(std::set<TfType> &types) {

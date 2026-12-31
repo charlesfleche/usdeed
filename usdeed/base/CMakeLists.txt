@@ -7,6 +7,8 @@ add_library(${target}
 
   action/base.cpp
   action/base.h
+  action/parameter.cpp
+  action/parameter.h
   action/registry.cpp
   action/registry.h
 
@@ -14,8 +16,6 @@ add_library(${target}
   command/base.h
   command/stack.cpp
   command/stack.h
-  command/registry.cpp
-  command/registry.h
 
   context/context.cpp
   context/context.h
@@ -51,17 +51,18 @@ target_link_libraries(${target}
   PUBLIC
     tf
     plug
+    vt
 )
 
 ed_check_exports(${target})
 
 foreach (test
   testActionRegistry
-  testCommandRegistry
   testCommandStack
   testContext
   testContextManager
   testContextNotice
+  testParameter
   testPanelRegistry
   testSystemRegistry
   testSystemRegistryEmpty

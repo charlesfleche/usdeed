@@ -14,13 +14,17 @@
                         "bases": ["ed::PanelBase"],
                         "displayName": "Action"
                     },
-                    "ed::CommandPanel": {
+                    "ed::DemoPanel": {
                         "bases": ["ed::PanelBase"],
-                        "displayName": "Command"
+                        "displayName": "Demo"
                     },
                     "ed::Diagnostic": {
                         "bases": ["ed::PanelBase"],
                         "displayName": "Diagnostic"
+                    },
+                    "ed::ActionDialog": {
+                        "bases": ["ed::PanelBase"],
+                        "displayName": "Action Dialog"
                     },
                     "ed::HierarchyPanel": {
                         "bases": ["ed::PanelBase"],
@@ -41,16 +45,48 @@
 
                     # Actions
 
+                    "ed::AddManySpheresAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Add Many Spheres"
+                    },
+                    "ed::AddSphereAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Add Sphere"
+                    },
                     "ed::CylinderAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Add cylinders"
                     },
+                    "ed::NewStageAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "New Stage"
+                    },
+                    "ed::RedoAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Redo"
+                    },
+                    "ed::ActivateAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Activate"
+                    },
+                    "ed::SaveStageAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Save Stage"
+                    },
+                    "ed::SelectAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Select"
+                    },
+                    "ed::UndoAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Undo"
+                    },
 
                     # States
 
-                    "ed::CommandState": {
+                    "ed::ActionState": {
                         "bases": ["ed::ContextStateBase"],
-                        "displayName": "CommandState"
+                        "displayName": "ActionState"
                     },
                     "ed::SelectionState": {
                       "bases": ["ed::ContextStateBase"],

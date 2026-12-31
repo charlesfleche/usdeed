@@ -1,7 +1,6 @@
 // The context states of usdeed/core/context.
 
 #include "usdeed/base/context/context.h"
-#include "usdeed/core/context/command.h"
 #include "usdeed/core/context/selection.h"
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/ui.h"
@@ -37,7 +36,12 @@ void TestStage() {
   TF_AXIOM(ED_NS::GetValidStage(ctx) == stage);
   TF_AXIOM(ED_NS::GetEditTargetLayer(ctx) == stage->GetRootLayer());
 
-  const auto collection = state.GetSelectionCollection();
+  // A read does not make the collection.
+  const auto &path = ED_NS::StageState::GetSelectionPrimPath();
+  TF_AXIOM(!ED_NS::StageState::GetSelectionCollection(stage));
+  TF_AXIOM(!stage->GetPrimAtPath(path));
+
+  const auto collection = ED_NS::StageState::MakeSelectionCollection(stage);
   TF_AXIOM(collection);
   TF_AXIOM(collection.GetPrim().GetStage() == stage);
   TF_AXIOM(collection.GetCollectionPath() ==
@@ -45,8 +49,10 @@ void TestStage() {
   TfToken rule;
   TF_AXIOM(collection.GetExpansionRuleAttr().Get(&rule));
   TF_AXIOM(rule == UsdTokens->explicitOnly);
-  // The second time, it is the same collection.
+  // Then it is there, and it is not made again.
   TF_AXIOM(ED_NS::StageState::GetSelectionCollection(stage).GetPrim() ==
+           collection.GetPrim());
+  TF_AXIOM(ED_NS::StageState::MakeSelectionCollection(stage).GetPrim() ==
            collection.GetPrim());
 }
 
@@ -58,28 +64,32 @@ void TestSelection() {
   // A change of the stage updates the selection.
   auto &stageState = ctx.Get<ED_NS::StageState>();
   const auto prim = stageState.GetStage()->DefinePrim(SdfPath("/Prim"));
-  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(prim.GetPath()));
+  TF_AXIOM(ED_NS::StageState::MakeSelectionCollection(stageState.GetStage())
+               .IncludePath(prim.GetPath()));
   TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{prim.GetPath()});
   TF_AXIOM(selection.GetMembershipQuery().IsPathIncluded(prim.GetPath()));
 }
 
-// Only a read of the selection creates the prim that holds it, not a change of
-// the stage.
+// A read of the selection does not edit the stage, and the cache follows the
+// removal of the prim that holds it.
 void TestSelectionPrim() {
   ED_NS::Context ctx;
   auto &selection = ctx.Get<ED_NS::SelectionState>();
   const auto stage = ctx.Get<ED_NS::StageState>().GetStage();
   const auto &path = ED_NS::StageState::GetSelectionPrimPath();
-  TF_AXIOM(stage->DefinePrim(SdfPath("/Prim")));
-  TF_AXIOM(!stage->GetPrimAtPath(path));
+  const SdfPath prim("/Prim");
+  TF_AXIOM(stage->DefinePrim(prim));
 
   TF_AXIOM(selection.GetIncludedPathSet().empty());
-  TF_AXIOM(stage->GetPrimAtPath(path));
-  // It stays removed until the next read.
-  TF_AXIOM(stage->RemovePrim(path));
+  TF_AXIOM(!selection.GetMembershipQuery().IsPathIncluded(prim));
   TF_AXIOM(!stage->GetPrimAtPath(path));
+
+  TF_AXIOM(ED_NS::StageState::MakeSelectionCollection(stage).IncludePath(prim));
+  TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{prim});
+  TF_AXIOM(stage->RemovePrim(path));
   TF_AXIOM(selection.GetIncludedPathSet().empty());
-  TF_AXIOM(stage->GetPrimAtPath(path));
+  TF_AXIOM(!selection.GetMembershipQuery().IsPathIncluded(prim));
+  TF_AXIOM(!stage->GetPrimAtPath(path));
 }
 
 // An edit of a property of the collection updates the selection. Each read
@@ -93,7 +103,8 @@ void TestSelectionEdit() {
   TF_AXIOM(stageState.GetStage()->DefinePrim(child));
   TF_AXIOM(selection.GetIncludedPathSet().empty());
 
-  const auto collection = stageState.GetSelectionCollection();
+  const auto collection =
+      ED_NS::StageState::MakeSelectionCollection(stageState.GetStage());
   TF_AXIOM(collection.IncludePath(parent));
   TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{parent});
   TF_AXIOM(collection.GetExpansionRuleAttr().Set(UsdTokens->expandPrims));
@@ -120,7 +131,7 @@ void TestSelectionIncludedCollection() {
   TF_AXIOM(collectionC.IncludePath(cTarget));
   TF_AXIOM(collectionB.IncludePath(bTarget));
   TF_AXIOM(collectionB.IncludePath(collectionC.GetCollectionPath()));
-  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(
+  TF_AXIOM(ED_NS::StageState::MakeSelectionCollection(stage).IncludePath(
       collectionB.GetCollectionPath()));
   TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{bTarget, cTarget}));
 
@@ -148,18 +159,12 @@ void TestSelectionInstancedCollection() {
   const auto instance = stage->DefinePrim(SdfPath("/Instance"));
   TF_AXIOM(instance.GetInherits().AddInherit(SdfPath("/Class")));
   TF_AXIOM(instance.SetInstanceable(true));
-  TF_AXIOM(stageState.GetSelectionCollection().IncludePath(
+  TF_AXIOM(ED_NS::StageState::MakeSelectionCollection(stage).IncludePath(
       SdfPath("/Instance/G.collection:x")));
   TF_AXIOM(selection.GetIncludedPathSet() == SdfPathSet{target});
 
   TF_AXIOM(collection.GetIncludesRel().AddTarget(added));
   TF_AXIOM(selection.GetIncludedPathSet() == (SdfPathSet{added, target}));
-}
-
-void TestCommandStack() {
-  ED_NS::Context ctx;
-  auto &state = ctx.Get<ED_NS::CommandState>();
-  TF_AXIOM(&std::as_const(state).GetCommandStack() == &state.GetCommandStack());
 }
 
 void TestUi() {
@@ -182,7 +187,6 @@ int main() {
   TestSelectionEdit();
   TestSelectionIncludedCollection();
   TestSelectionInstancedCollection();
-  TestCommandStack();
   TestUi();
   return 0;
 }
