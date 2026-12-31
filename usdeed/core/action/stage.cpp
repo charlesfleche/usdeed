@@ -53,18 +53,19 @@ namespace {
 // Why `path` is not the name of a file for a layer in memory, or nothing.
 [[nodiscard]] std::string WhyNotName(const SdfLayerHandle &layer,
                                      const std::string &path) {
-  // Save() writes the format of the layer, whatever the name says.
-  const std::string extension =
-      layer->GetFileFormat()->GetPrimaryFileExtension();
-  if (TfGetExtension(path) != extension) {
-    return "the name must end with ." + extension;
-  }
+  // First the name: with format arguments, the text does not end as the file.
   std::string file;
   SdfLayer::FileFormatArguments arguments;
   if (SdfLayer::IsAnonymousLayerIdentifier(path) ||
       !SdfLayer::SplitIdentifier(path, &file, &arguments) ||
       !arguments.empty()) {
     return "this is not the name of a file";
+  }
+  // Save() writes the format of the layer, whatever the name says.
+  const std::string extension =
+      layer->GetFileFormat()->GetPrimaryFileExtension();
+  if (TfGetExtension(path) != extension) {
+    return "the name must end with ." + extension;
   }
   return {};
 }

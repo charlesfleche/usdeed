@@ -1550,7 +1550,8 @@ void TestSaveStage() {
            {dir + "/locked/stage.usda", "cannot write"},
            {dir + "/open.usda", "a layer of this file is open"},
            {"anon:0x1:stage.usda", "this is not the name of a file"},
-           {dir + "/stage.usda:SDF_FORMAT_ARGS:a=b", "must end with .usda"}}) {
+           {dir + "/stage.usda:SDF_FORMAT_ARGS:a=b",
+            "this is not the name of a file"}}) {
     const TfErrorMark mark;
     CheckFailure(save(path), mark, reason);
     mark.Clear();
