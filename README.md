@@ -171,3 +171,4 @@ Only `/do` may skip the hook with `git push --no-verify`, after 3 failed attempt
 - cmake
 - clang
 - clang-format
+- clang-tidy-22 and clang-tools-22 (for the checks)

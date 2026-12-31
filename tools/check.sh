@@ -131,12 +131,21 @@ header_commands() {
   echo ']'
 }
 
+# Newer than the compiler: from LLVM 22, clang-tidy does not analyze the code of
+# the system headers (OpenUSD, ImGui), and is much faster.
+clang_tidy=clang-tidy-22
+
 # Write what the keys of tidy_key are made of in $logs, for the files of $1:
 # `common` for all the files, `commands` and `deps` with the compile command and
 # the included files of each one.
 tidy_inputs() {
   local tidy db
-  tidy=$(readlink -f "$(command -v clang-tidy)") || return 1
+  tidy=$(command -v "$clang_tidy") || {
+    echo "check.sh: $clang_tidy is not installed. Install the packages" \
+      "clang-tidy-22 and clang-tools-22."
+    return 1
+  }
+  tidy=$(readlink -f "$tidy") || return 1
   # This script has the options of clang-tidy, so it is an input too.
   { sha256sum .clang-tidy tools/check.sh "$tidy" && "$tidy" --version; } \
     >"$logs/common" || return 1
@@ -174,8 +183,7 @@ tidy_file() {
   key=$(tidy_key "$1") && [[ -e $cache/passed/$key ]] && return 0
   echo "$1"
   SECONDS=0
-  # --config-file: see .clang-tidy.
-  clang-tidy -p build/clang --config-file=.clang-tidy --quiet "$1" || status=$?
+  "$clang_tidy" -p build/clang --quiet "$1" || status=$?
   echo "$SECONDS" >"$cache/seconds/${1//\//%}"
   # Only the files of this run: the main loop prints them.
   printf '%5d s  %s\n' "$SECONDS" "$1" >>"$logs/tidy.times"
@@ -213,7 +221,7 @@ check_tidy() {
   # the folder if it gets large.
   cache=$(git rev-parse --git-common-dir)/tidy-cache || return 1
   mkdir -p "$cache/passed" "$cache/seconds" && tidy_inputs "$files" || return 1
-  export logs cache
+  export logs cache clang_tidy
   export -f tidy_key tidy_file
   slowest_first "$files" |
     xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'tidy_file "$1"' tidy_file
