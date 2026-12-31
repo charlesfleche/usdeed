@@ -111,11 +111,13 @@ function(ed_add_test name library)
     COMMAND ${ED_VALGRIND} --show-leak-kinds=definite,possible
       $<TARGET_FILE:${name}>)
   set_tests_properties(${name}.valgrind PROPERTIES LABELS valgrind)
-  # TIMEOUT: a hang fails soon. ctest waits 25 minutes by default.
+  # TIMEOUT: a hang fails soon. ctest waits 25 minutes by default. valgrind is
+  # slow, and the other builds and tests of tools/check.sh slow it more.
   # LSAN_OPTIONS: only the `asan` build reads it.
   set_tests_properties(${name} ${name}.valgrind PROPERTIES
     TIMEOUT 60
     ENVIRONMENT "LSAN_OPTIONS=suppressions='${CMAKE_SOURCE_DIR}/tools/lsan.supp'")
+  set_tests_properties(${name}.valgrind PROPERTIES TIMEOUT 300)
 endfunction()
 
 # Only the gcc preset: the compilers do not export the same weak symbols, and the
