@@ -62,8 +62,8 @@ ActionResult ActivateAction::Execute(Context &ctx) {
   const auto stage = GetValidStage(ctx);
   // SetActive() returns true there, and only reports the error.
   if (!stage->GetEditTarget().GetLayer()->PermissionToEdit()) {
-    return ActionResult::Failed(
-        "the layer of the edit target cannot be edited");
+    return {.status = ActionStatus::Failed,
+            .message = "the layer of the edit target cannot be edited"};
   }
   // The selected prims by default. They stay, also when the selection changes.
   if (FindParameter(ActivateTokens->paths)->GetValue().IsEmpty()) {
@@ -90,7 +90,8 @@ ActionResult ActivateAction::Execute(Context &ctx) {
     for (const SdfPath &path : paths) {
       const UsdPrim prim = stage->GetPrimAtPath(path);
       if (prim && !prim.IsActive() && !prim.SetActive(true)) {
-        return ActionResult::Failed("cannot activate " + path.GetString());
+        return {.status = ActionStatus::Failed,
+                .message = "cannot activate " + path.GetString()};
       }
     }
   }
@@ -100,11 +101,12 @@ ActionResult ActivateAction::Execute(Context &ctx) {
       // The predicate of an algorithm would edit the stage.
       // cppcheck-suppress useStlAlgorithm
       if (!stage->GetPrimAtPath(path).SetActive(false)) {
-        return ActionResult::Failed("cannot deactivate " + path.GetString());
+        return {.status = ActionStatus::Failed,
+                .message = "cannot deactivate " + path.GetString()};
       }
     }
   }
-  return ActionResult::Done();
+  return {.status = ActionStatus::Done};
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

@@ -79,7 +79,7 @@ ActionResult CylinderAction::Execute(Context &ctx) {
 
     cyl.AddTransformOp().Set(RandomTransform());
   }
-  return ActionResult::Done();
+  return {.status = ActionStatus::Done};
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

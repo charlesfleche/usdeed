@@ -83,9 +83,10 @@ namespace {
 }
 
 [[nodiscard]] ActionResult Save(const SdfLayerHandle &layer) {
-  return layer->Save() ? ActionResult::Done()
-                       : ActionResult::Failed("cannot save \"" +
-                                              layer->GetIdentifier() + "\"");
+  return layer->Save() ? ActionResult{.status = ActionStatus::Done}
+                       : ActionResult{.status = ActionStatus::Failed,
+                                      .message = "cannot save \"" +
+                                                 layer->GetIdentifier() + "\""};
 }
 
 // Gives a file to a layer in memory, and saves it there. After a failed check
@@ -98,12 +99,14 @@ ActionResult SaveAs(const SdfLayerHandle &layer, const std::string &path) {
     why = WhyNotFile(absolute);
   }
   if (!why.empty()) {
-    return ActionResult::Failed("cannot save to \"" + path + "\": " + why);
+    return {.status = ActionStatus::Failed,
+            .message = "cannot save to \"" + path + "\": " + why};
   }
   // The file first, without a change of the layer: a layer cannot get back the
   // identifier of a layer in memory.
   if (!layer->Export(absolute)) {
-    return ActionResult::Failed("cannot write \"" + absolute + "\"");
+    return {.status = ActionStatus::Failed,
+            .message = "cannot write \"" + absolute + "\""};
   }
   layer->SetIdentifier(absolute);
   return Save(layer);
@@ -131,7 +134,8 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
   const VtValue &given = FindParameter(StageTokens->path)->GetValue();
   if (root->IsAnonymous() &&
       (given.IsEmpty() || given.UncheckedGet<std::string>().empty())) {
-    return ActionResult::NeedsInput("The stage has no file: give its path.");
+    return {.status = ActionStatus::NeedsInput,
+            .message = "The stage has no file: give its path."};
   }
   // A layer with a file needs no path. There is no "Save as": do not save to
   // an other file without a word. The path that gave the file, for example a
@@ -140,9 +144,9 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
     const auto &path = given.UncheckedGet<std::string>();
     if (!path.empty() && path != root->GetIdentifier() &&
         AbsolutePath(path) != root->GetIdentifier()) {
-      return ActionResult::Failed("the stage is saved to \"" +
-                                  root->GetIdentifier() + "\", not to \"" +
-                                  path + "\"");
+      return {.status = ActionStatus::Failed,
+              .message = "the stage is saved to \"" + root->GetIdentifier() +
+                         "\", not to \"" + path + "\""};
     }
   }
   ActionResult saved = root->IsAnonymous()
@@ -159,8 +163,9 @@ ActionResult SaveStageAction::Execute(Context &ctx) {
     unsaved += " " + layer->GetIdentifier();
   }
   return unsaved.empty()
-             ? ActionResult::Done()
-             : ActionResult::Failed("these layers are not saved:" + unsaved);
+             ? ActionResult{.status = ActionStatus::Done}
+             : ActionResult{.status = ActionStatus::Failed,
+                            .message = "these layers are not saved:" + unsaved};
 }
 
 // Starts again with an empty stage in memory. A context keeps its stage, so the
@@ -182,11 +187,12 @@ public:
     // A script cannot lose changes without saying so.
     if (!(discard.IsHolding<bool>() && discard.UncheckedGet<bool>()) &&
         !StageState::GetUnsavedLayers(GetValidStage(ctx)).empty()) {
-      return ActionResult::NeedsInput(
-          "The stage has unsaved changes. A new stage loses them.");
+      return {.status = ActionStatus::NeedsInput,
+              .message =
+                  "The stage has unsaved changes. A new stage loses them."};
     }
     ContextManager::GetInstance().SetNextContext(std::make_unique<Context>());
-    return ActionResult::Done();
+    return {.status = ActionStatus::Done};
   }
 };
 

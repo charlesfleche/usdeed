@@ -31,7 +31,7 @@ public:
 
   ED_NS::ActionResult Execute(ED_NS::Context &ctx) override {
     _executedOn = ctx.GetId();
-    return ED_NS::ActionResult::Done();
+    return {.status = ED_NS::ActionStatus::Done};
   }
 
   [[nodiscard]] uint64_t ExecutedOn() const { return _executedOn; }

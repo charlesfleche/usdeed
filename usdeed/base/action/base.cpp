@@ -42,8 +42,9 @@ std::optional<ActionResult>
 ActionBase::NeedsInputFor(std::initializer_list<TfToken> names) const {
   for (const TfToken &name : names) {
     if (FindParameter(name)->GetValue().IsEmpty()) {
-      return ActionResult::NeedsInput("there is no value for " +
-                                      name.GetString());
+      return ActionResult{.status = ActionStatus::NeedsInput,
+                          .message =
+                              "there is no value for " + name.GetString()};
     }
   }
   return std::nullopt;

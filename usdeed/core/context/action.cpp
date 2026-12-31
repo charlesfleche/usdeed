@@ -131,7 +131,8 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
     _stepped = false;
   }
   if (!action) {
-    ActionResult result = ActionResult::Failed("there is no action");
+    ActionResult result = ActionResult{.status = ActionStatus::Failed,
+                                       .message = "there is no action"};
     return nested ? result : Report(std::move(result), "Run without an action");
   }
   if (!_tracker) {
@@ -162,12 +163,15 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
 
 ActionResult ActionState::Execute() {
   if (IsRecording()) {
-    return ActionResult::Failed("an action cannot execute the active action");
+    return {.status = ActionStatus::Failed,
+            .message = "an action cannot execute the active action"};
   }
   // It also releases after an edit from outside: the merge and the roll back
   // would lose it.
   if (GetActive() == nullptr) {
-    return Report(ActionResult::Failed("there is no active action"), "Execute");
+    return Report(ActionResult{.status = ActionStatus::Failed,
+                               .message = "there is no active action"},
+                  "Execute");
   }
   bool usable = false;
   ActionResult result = Apply(*_active, usable);
@@ -206,7 +210,9 @@ ActionResult ActionState::Apply(Held &held, bool &usable) {
   } else {
     // The entry would not hold all of its edits.
     RollBack(record, label);
-    return Report(ActionResult::Failed("an edit was not recorded"), label);
+    return Report(ActionResult{.status = ActionStatus::Failed,
+                               .message = "an edit was not recorded"},
+                  label);
   }
   if (result == ActionStatus::Adjustable ||
       result == ActionStatus::NeedsInput) {
@@ -237,8 +243,9 @@ ActionResult ActionState::Step(Direction direction) {
     // entry would then be wrong. With an active action, this is its Execute(),
     // and the step would undo or redo its own entry.
     if (_active || !_tracker->IsUntouched()) {
-      return ActionResult::Failed("an action cannot undo or redo after its "
-                                  "edits, or when it executes again");
+      return {.status = ActionStatus::Failed,
+              .message = "an action cannot undo or redo after its "
+                         "edits, or when it executes again"};
     }
     // The record is empty: drop it, and start a new one after the step. So what
     // the step edits is not a part of the run.
@@ -255,7 +262,7 @@ ActionResult ActionState::Step(Direction direction) {
   if (inRun) {
     _tracker->Start();
   }
-  return ActionResult::Done();
+  return {.status = ActionStatus::Done};
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

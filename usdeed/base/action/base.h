@@ -35,41 +35,29 @@ enum class ActionStatus : std::uint8_t {
   Cancelled,
 };
 
-// What Execute() did. Make it with the functions: a failure then always has a
-// reason.
-// The private constructor is what makes clang-tidy want private data. The
-// caller reads the two members, and only the functions below can set them both.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// What Execute() did.
+// The initializer of message is not redundant: without it, clang warns when a
+// designated initializer does not name it. status has none, so clang refuses a
+// result without a status.
+// The members are public: the caller makes the struct with them, and reads
+// them.
+// NOLINTBEGIN(readability-redundant-member-init,misc-non-private-member-variables-in-classes)
 struct [[nodiscard]] ActionResult final {
   ActionStatus status;
   // For the user: why it failed, or what input it needs. Empty for the other
-  // statuses.
-  std::string message;
-
-  static ActionResult Done() { return {ActionStatus::Done, {}}; }
-  static ActionResult Adjustable() { return {ActionStatus::Adjustable, {}}; }
-  static ActionResult NeedsInput(std::string what) {
-    return {ActionStatus::NeedsInput, std::move(what)};
-  }
-  static ActionResult Failed(std::string reason) {
-    return {ActionStatus::Failed, std::move(reason)};
-  }
-  static ActionResult Cancelled() { return {ActionStatus::Cancelled, {}}; }
+  // statuses. A Failed or NeedsInput result must give it.
+  std::string message{};
 
   // The edits are kept: Done or Adjustable.
   [[nodiscard]] bool IsSuccess() const {
     return status == ActionStatus::Done || status == ActionStatus::Adjustable;
   }
 
-  friend bool operator==(const ActionResult &result, ActionStatus other) {
-    return result.status == other;
+  [[nodiscard]] bool operator==(ActionStatus other) const {
+    return status == other;
   }
-
-private:
-  ActionResult(ActionStatus what, std::string why)
-      : status(what), message(std::move(why)) {}
 };
-// NOLINTEND(misc-non-private-member-variables-in-classes)
+// NOLINTEND(readability-redundant-member-init,misc-non-private-member-variables-in-classes)
 
 // What the user starts. It edits the stage with normal USD and Sdf calls, and
 // has no code for undo: the editor records the edits. Each run has its own

@@ -17,7 +17,7 @@ public:
     return false;
   }
   ED_NS::ActionResult Execute(ED_NS::Context & /*ctx*/) override {
-    return ED_NS::ActionResult::Done();
+    return {.status = ED_NS::ActionStatus::Done};
   }
 };
 

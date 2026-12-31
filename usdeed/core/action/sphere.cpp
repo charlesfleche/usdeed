@@ -141,12 +141,12 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
       path.IsEmpty() ? stage->GetEditTarget() : _target;
   // An edit from outside can remove the layer of the sphere.
   if (!path.IsEmpty() && !stage->HasLocalLayer(target.GetLayer())) {
-    return ActionResult::Failed(LeftStage);
+    return {.status = ActionStatus::Failed, .message = LeftStage};
   }
   // Set() returns true there for a spec that exists, and only posts an error.
   if (!path.IsEmpty() && !target.GetLayer()->PermissionToEdit()) {
-    return ActionResult::Failed(
-        "the layer of the edit target cannot be edited");
+    return {.status = ActionStatus::Failed,
+            .message = "the layer of the edit target cannot be edited"};
   }
   const UsdEditContext context(stage, target);
   if (path.IsEmpty()) {
@@ -155,8 +155,9 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
     auto sphere = UsdGeomSphere::Define(stage, path);
     // The edit target can be unable to hold this path.
     if (!sphere) {
-      return ActionResult::Failed("cannot define " + path.GetString() +
-                                  " at the edit target");
+      return {.status = ActionStatus::Failed,
+              .message =
+                  "cannot define " + path.GetString() + " at the edit target"};
     }
     sphere.CreateRadiusAttr();
     sphere.AddTranslateOp();
@@ -168,11 +169,12 @@ ActionResult AddSphereAction::Execute(Context &ctx) {
                                          UsdGeomXformOp::TypeTranslate))
                        .Set(FindParameter(SphereTokens->position)->GetValue());
   if (!set) {
-    return ActionResult::Failed("cannot change " + path.GetString());
+    return {.status = ActionStatus::Failed,
+            .message = "cannot change " + path.GetString()};
   }
   _path = path;
   _target = target;
-  return ActionResult::Adjustable();
+  return {.status = ActionStatus::Adjustable};
 }
 
 class AddManySpheresAction final : public ActionBase {
@@ -215,12 +217,12 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
       _paths.empty() ? stage->GetEditTarget() : _target;
   const SdfLayerHandle &layer = target.GetLayer();
   if (!_paths.empty() && !stage->HasLocalLayer(layer)) {
-    return ActionResult::Failed(LeftStage);
+    return {.status = ActionStatus::Failed, .message = LeftStage};
   }
   // Sdf makes no spec there: SdfCreatePrimInLayer() would return null.
   if (!layer->PermissionToEdit()) {
-    return ActionResult::Failed(
-        "the layer of the edit target cannot be edited");
+    return {.status = ActionStatus::Failed,
+            .message = "the layer of the edit target cannot be edited"};
   }
   // All the names before the block: the stage must be up to date. The spheres
   // that are there keep theirs, and the new ones take the next free ones.
@@ -233,7 +235,8 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
     paths.push_back(target.MapToSpecPath(FreeSpherePath(stage, index)));
     // The edit target can be unable to hold this path.
     if (paths.back().IsEmpty()) {
-      return ActionResult::Failed("the edit target cannot hold new root prims");
+      return {.status = ActionStatus::Failed,
+              .message = "the edit target cannot hold new root prims"};
     }
   }
 
@@ -261,7 +264,7 @@ ActionResult AddManySpheresAction::Execute(Context &ctx) {
   }
   _paths = std::move(paths);
   _target = target;
-  return ActionResult::Adjustable();
+  return {.status = ActionStatus::Adjustable};
 }
 
 ED_NAMESPACE_CLOSE_SCOPE

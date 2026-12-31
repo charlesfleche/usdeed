@@ -96,8 +96,10 @@ public:
         Get<std::string>(TfToken("name")) + " " +
         std::to_string(Get<int>(TfToken("count"))) + " " +
         TfStringify(Get<GfVec3d>(TfToken("offset"))));
-    return Get<bool>(TfToken("fail")) ? ActionResult::Failed("the test fails")
-                                      : ActionResult::Adjustable();
+    return Get<bool>(TfToken("fail"))
+               ? ActionResult{.status = ActionStatus::Failed,
+                              .message = "the test fails"}
+               : ActionResult{.status = ActionStatus::Adjustable};
   }
 };
 
@@ -116,7 +118,7 @@ public:
       return *needs;
     }
     GetValidStage(ctx)->GetRootLayer()->SetComment("ran");
-    return ActionResult::Done();
+    return {.status = ActionStatus::Done};
   }
 };
 
@@ -152,7 +154,7 @@ public:
         std::to_string(Get<int>(TfToken("least"))) + " " +
         TfStringify(Get<double>(TfToken("most"))) + " " +
         TfStringify(Get<GfVec3d>(TfToken("point"))));
-    return ActionResult::Done();
+    return {.status = ActionStatus::Done};
   }
 };
 

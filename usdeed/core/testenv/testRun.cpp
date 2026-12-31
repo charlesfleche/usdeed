@@ -101,7 +101,9 @@ namespace {
 // What the runs of ParameterAction do.
 struct Script final {
   std::function<ActionResult(Context &, ED_NS::ActionBase &)> execute =
-      [](Context &, ED_NS::ActionBase &) { return ActionResult::Adjustable(); };
+      [](Context &, ED_NS::ActionBase &) {
+        return ActionResult{.status = ActionStatus::Adjustable};
+      };
   int executed = 0;
 };
 
@@ -211,8 +213,8 @@ struct Fixture final {
   }
 
   // An action that defines `path`, then returns `result`.
-  ActionResult Add(const char *path,
-                   const ActionResult &result = ActionResult::Done()) const {
+  ActionResult Add(const char *path, const ActionResult &result = ActionResult{
+                                         .status = ActionStatus::Done}) const {
     return Run([&](Context &) {
       Define(path);
       return result;
@@ -238,19 +240,23 @@ void TestResults() {
   TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.stack.CanRedo());
 
   // Without edits: no entry, and Redo stays possible.
-  TF_AXIOM(fixture.Run([](Context &) { return ActionResult::Done(); }) ==
-           ActionStatus::Done);
+  TF_AXIOM(fixture.Run([](Context &) {
+    return ActionResult{.status = ActionStatus::Done};
+  }) == ActionStatus::Done);
   TF_AXIOM(fixture.stack.GetCommands().size() == 1);
   TF_AXIOM(fixture.stack.CanRedo());
   fixture.Redo();
   TF_AXIOM(fixture.Has("/A"));
 
   const TfErrorMark mark;
-  TF_AXIOM(fixture.Add("/Cancelled", ActionResult::Cancelled()) ==
+  TF_AXIOM(fixture.Add("/Cancelled",
+                       ActionResult{.status = ActionStatus::Cancelled}) ==
            ActionStatus::Cancelled);
   TF_AXIOM(!fixture.Has("/Cancelled") && mark.IsClean());
-  CheckFailure(fixture.Add("/Failed", ActionResult::Failed("the test fails")),
-               mark, "the test fails");
+  CheckFailure(
+      fixture.Add("/Failed", ActionResult{.status = ActionStatus::Failed,
+                                          .message = "the test fails"}),
+      mark, "the test fails");
   TF_AXIOM(!fixture.Has("/Failed"));
   mark.Clear();
   TF_AXIOM(fixture.stack.GetCommands().size() == 1);
@@ -263,10 +269,12 @@ void TestNested() {
   // its edits when the outer one succeeds.
   TF_AXIOM(fixture.Run([&](Context &) {
     TF_AXIOM(fixture.Add("/Inner") == ActionStatus::Done);
-    TF_AXIOM(fixture.Add("/Failed", ActionResult::Failed("the test fails")) ==
-             ActionStatus::Failed);
+    TF_AXIOM(
+        fixture.Add("/Failed", ActionResult{.status = ActionStatus::Failed,
+                                            .message = "the test fails"}) ==
+        ActionStatus::Failed);
     fixture.Define("/Outer");
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(fixture.Has("/Inner") && fixture.Has("/Failed") &&
            fixture.Has("/Outer"));
@@ -278,7 +286,8 @@ void TestNested() {
   // The outer action fails: all is rolled back. The inner one reports nothing.
   mark.Clear();
   CheckFailure(fixture.Run([&](Context &) {
-    return fixture.Add("/A", ActionResult::Failed("the test fails"));
+    return fixture.Add("/A", ActionResult{.status = ActionStatus::Failed,
+                                          .message = "the test fails"});
   }),
                mark, "the test fails");
   TF_AXIOM(!fixture.Has("/A"));
@@ -294,7 +303,7 @@ void TestNested() {
              ActionStatus::Failed);
     TF_AXIOM(fixture.Has("/Before"));
     fixture.Define("/Second");
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(mark.IsClean());
   TF_AXIOM(fixture.stack.GetCommands().size() == 2);
@@ -309,7 +318,7 @@ void TestUndoInAction() {
   const Fixture fixture;
   const auto undo = [&](Context &) {
     fixture.Undo();
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   };
   TF_AXIOM(fixture.Add("/A") == ActionStatus::Done);
   TF_AXIOM(fixture.Add("/B") == ActionStatus::Done);
@@ -326,7 +335,7 @@ void TestUndoInAction() {
     TF_AXIOM(fixture.actions.Redo() == ActionStatus::Done);
     TF_AXIOM(fixture.actions.Undo() == ActionStatus::Done);
     fixture.Define("/C");
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(fixture.Has("/A") && !fixture.Has("/B") && fixture.Has("/C"));
   TF_AXIOM(fixture.stack.GetCommands().size() == 2 && !fixture.stack.CanRedo());
@@ -339,7 +348,7 @@ void TestUndoInAction() {
   TF_AXIOM(fixture.Run([&](Context &) {
     TF_AXIOM(fixture.Run(undo) == ActionStatus::Done);
     fixture.Define("/D");
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(!fixture.Has("/C") && fixture.Has("/D"));
   fixture.Undo();
@@ -350,7 +359,7 @@ void TestUndoInAction() {
   TF_AXIOM(fixture.Run([&](Context &) {
     fixture.Undo();
     fixture.Define("/Cancelled");
-    return ActionResult::Cancelled();
+    return ActionResult{.status = ActionStatus::Cancelled};
   }) == ActionStatus::Cancelled);
   TF_AXIOM(!fixture.Has("/D") && !fixture.Has("/Cancelled"));
   TF_AXIOM(fixture.stack.CanRedo());
@@ -362,7 +371,7 @@ void TestUndoInAction() {
     other->SetComment("missed");
     TF_AXIOM(fixture.actions.Undo() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Redo() == ActionStatus::Failed);
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(mark.IsClean());
   TF_AXIOM(fixture.stack.GetCommands().size() == 2);
@@ -378,7 +387,7 @@ void TestUndoLayers() {
     return fixture.Run([&](Context &) {
       fixture.Undo();
       fixture.Define(path);
-      return ActionResult::Done();
+      return ActionResult{.status = ActionStatus::Done};
     });
   };
 
@@ -386,7 +395,7 @@ void TestUndoLayers() {
   TF_AXIOM(fixture.Run([&](Context &) {
     sub->SetComment("sub");
     root->RemoveSubLayerPath(0);
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(undoThenDefine("/A") == ActionStatus::Done);
   TF_AXIOM(sub->GetComment().empty() && root->GetNumSubLayerPaths() == 1);
@@ -398,7 +407,7 @@ void TestUndoLayers() {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous();
     added = layer;
     root->InsertSubLayerPath(layer->GetIdentifier());
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(added);
   TF_AXIOM(undoThenDefine("/B") == ActionStatus::Done);
@@ -420,12 +429,14 @@ void TestMissed() {
     });
   };
 
-  TF_AXIOM(edit("/A", ActionResult::Done()) == ActionStatus::Done);
+  TF_AXIOM(edit("/A", ActionResult{.status = ActionStatus::Done}) ==
+           ActionStatus::Done);
   TF_AXIOM(fixture.Has("/A") && other->GetComment() == "/A");
   TF_AXIOM(!fixture.stack.CanUndo());
 
   // The recorded edits are rolled back, the others stay.
-  TF_AXIOM(edit("/B", ActionResult::Cancelled()) == ActionStatus::Cancelled);
+  TF_AXIOM(edit("/B", ActionResult{.status = ActionStatus::Cancelled}) ==
+           ActionStatus::Cancelled);
   TF_AXIOM(!fixture.Has("/B") && other->GetComment() == "/B");
 
   // A layer that cannot be edited any more cannot be rolled back.
@@ -433,7 +444,7 @@ void TestMissed() {
   TF_AXIOM(fixture.Run([&](Context &) {
     fixture.Define("/C");
     root->SetPermissionToEdit(false);
-    return ActionResult::Cancelled();
+    return ActionResult{.status = ActionStatus::Cancelled};
   }) == ActionStatus::Cancelled);
   TF_AXIOM(fixture.Has("/C"));
 }
@@ -550,7 +561,7 @@ struct Sized final {
 
   explicit Sized(const Fixture &host) : fixture(host) {
     script = Script();
-    Returns(ActionResult::Adjustable());
+    Returns(ActionResult{.status = ActionStatus::Adjustable});
   }
 
   // Each Execute() edits for its size, in place, then returns `result`.
@@ -622,12 +633,12 @@ void TestStatuses() {
                mark, "there is no action");
   mark.Clear();
 
-  sized.Returns(ActionResult::Done());
+  sized.Returns(ActionResult{.status = ActionStatus::Done});
   TF_AXIOM(sized.Run() == ActionStatus::Done);
   TF_AXIOM(sized.Shows(1.0) && !sized.IsActive() && sized.Entries() == 1);
   fixture.Undo();
 
-  sized.Returns(ActionResult::Adjustable());
+  sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
   const auto *active = fixture.actions.GetActive();
   TF_AXIOM(active != nullptr && active->status == ActionStatus::Adjustable);
@@ -638,7 +649,8 @@ void TestStatuses() {
 
   // Without an edit: no error, and no entry.
   sized.script.execute = [](Context &, ED_NS::ActionBase &) {
-    return ActionResult::NeedsInput("give a size");
+    return ActionResult{.status = ActionStatus::NeedsInput,
+                        .message = "give a size"};
   };
   TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
   active = fixture.actions.GetActive();
@@ -649,26 +661,28 @@ void TestStatuses() {
   TF_AXIOM(!sized.IsActive());
 
   // An edit is rolled back, with an error. It stays active.
-  sized.Returns(ActionResult::NeedsInput("give a size"));
+  sized.Returns(ActionResult{.status = ActionStatus::NeedsInput,
+                             .message = "give a size"});
   TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
   TF_AXIOM(sized.Text() == before && sized.IsActive());
 
   // Nothing is active after a first Execute() that failed or was cancelled.
-  sized.Returns(ActionResult::Failed("the test fails"));
+  sized.Returns(ActionResult{.status = ActionStatus::Failed,
+                             .message = "the test fails"});
   CheckFailure(sized.Run(), mark, "the test fails");
   mark.Clear();
   TF_AXIOM(sized.Text() == before && !sized.IsActive());
-  sized.Returns(ActionResult::Cancelled());
+  sized.Returns(ActionResult{.status = ActionStatus::Cancelled});
   TF_AXIOM(sized.Run() == ActionStatus::Cancelled);
   TF_AXIOM(sized.Text() == before && !sized.IsActive() && mark.IsClean());
 
   // In an other action, it does not become active.
-  sized.Returns(ActionResult::Adjustable());
+  sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(fixture.Run([&](Context &) {
     TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
-    return ActionResult::Done();
+    return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(!sized.IsActive());
 
@@ -683,9 +697,12 @@ void TestStatuses() {
     TF_AXIOM(sized.Run() == result.status);
     TF_AXIOM(!sized.IsActive());
   };
-  never(ActionResult::Adjustable(), [&] { fixture.Undo(); });
-  never(ActionResult::Adjustable(), [&] { other->SetComment("missed"); });
-  never(ActionResult::NeedsInput("n"), [&] { other->SetComment("again"); });
+  never(ActionResult{.status = ActionStatus::Adjustable},
+        [&] { fixture.Undo(); });
+  never(ActionResult{.status = ActionStatus::Adjustable},
+        [&] { other->SetComment("missed"); });
+  never(ActionResult{.status = ActionStatus::NeedsInput, .message = "n"},
+        [&] { other->SetComment("again"); });
 }
 
 // Several Execute() are one entry, and a failure keeps the last result.
@@ -706,7 +723,8 @@ void TestExecute() {
   sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     sized.Edit(action);
     fixture.Define("/Partial");
-    return ActionResult::Failed("the test fails");
+    return ActionResult{.status = ActionStatus::Failed,
+                        .message = "the test fails"};
   };
   const TfErrorMark mark;
   CheckFailure(sized.Execute(4.0), mark, "the test fails");
@@ -718,33 +736,35 @@ void TestExecute() {
   TF_AXIOM(active->action->Get<double>(Size()) == 4.0);
 
   // NeedsInput changes what the panel is, also until the next failure.
-  sized.Returns(ActionResult::NeedsInput("give a size"));
+  sized.Returns(ActionResult{.status = ActionStatus::NeedsInput,
+                             .message = "give a size"});
   TF_AXIOM(sized.Execute(4.0) == ActionStatus::NeedsInput);
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
   TF_AXIOM(sized.Text() == three && sized.IsActive());
   TF_AXIOM(active->status == ActionStatus::NeedsInput);
-  sized.Returns(ActionResult::Failed("again"));
+  sized.Returns(
+      ActionResult{.status = ActionStatus::Failed, .message = "again"});
   CheckFailure(sized.Execute(4.0), mark, "again");
   mark.Clear();
   TF_AXIOM(active->status == ActionStatus::NeedsInput);
-  sized.Returns(ActionResult::Adjustable());
+  sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Execute(5.0) == ActionStatus::Adjustable);
   TF_AXIOM(active->status == ActionStatus::Adjustable);
   TF_AXIOM(active->message.empty());
 
   // Done keeps the edits in the same entry, and releases.
-  sized.Returns(ActionResult::Done());
+  sized.Returns(ActionResult{.status = ActionStatus::Done});
   TF_AXIOM(sized.Execute(6.0) == ActionStatus::Done);
   TF_AXIOM(sized.Shows(6.0) && sized.Entries() == 1 && !sized.IsActive());
   fixture.Undo();
   TF_AXIOM(sized.Text() == before);
 
   // Cancelled rolls back this Execute() only, and releases.
-  sized.Returns(ActionResult::Adjustable());
+  sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Run(2.0) == ActionStatus::Adjustable);
   const std::string two = sized.Text();
-  sized.Returns(ActionResult::Cancelled());
+  sized.Returns(ActionResult{.status = ActionStatus::Cancelled});
   TF_AXIOM(sized.Execute(3.0) == ActionStatus::Cancelled);
   TF_AXIOM(sized.Text() == two && !sized.IsActive() && mark.IsClean());
 }
@@ -778,7 +798,7 @@ void TestRelease() {
   // A new size each time, so that each run edits, and has an entry.
   double size = 1.0;
   const auto start = [&] {
-    sized.Returns(ActionResult::Adjustable());
+    sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
     size += 0.5;
     TF_AXIOM(sized.Run(size) == ActionStatus::Adjustable);
     TF_AXIOM(sized.IsActive());
@@ -815,7 +835,8 @@ void TestRelease() {
   released();
   start();
   const TfErrorMark mark;
-  TF_AXIOM(fixture.Add("/B", ActionResult::Failed("the test fails")) ==
+  TF_AXIOM(fixture.Add("/B", ActionResult{.status = ActionStatus::Failed,
+                                          .message = "the test fails"}) ==
            ActionStatus::Failed);
   released();
   start();
@@ -850,7 +871,7 @@ void TestRelease() {
     TF_AXIOM(fixture.actions.Undo() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Redo() == ActionStatus::Failed);
     sized.Edit(action);
-    return ActionResult::Adjustable();
+    return ActionResult{.status = ActionStatus::Adjustable};
   };
   TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Shows(2.0) && sized.IsActive() && mark.IsClean());
@@ -866,7 +887,7 @@ void TestExecuteMissed() {
   sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     sized.Edit(action);
     other->SetComment("missed");
-    return ActionResult::Adjustable();
+    return ActionResult{.status = ActionStatus::Adjustable};
   };
   const TfErrorMark mark;
   CheckFailure(sized.Execute(2.0), mark, "an edit was not recorded");
@@ -878,25 +899,27 @@ void TestExecuteMissed() {
 
   // Without an entry yet, as after NeedsInput, the changes stay with a warning,
   // as for a first Execute().
-  sized.Returns(ActionResult::NeedsInput("give a size"));
+  sized.Returns(ActionResult{.status = ActionStatus::NeedsInput,
+                             .message = "give a size"});
   TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
   mark.Clear();
   sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     sized.Edit(action);
     other->SetComment("missed again");
-    return ActionResult::Adjustable();
+    return ActionResult{.status = ActionStatus::Adjustable};
   };
   TF_AXIOM(sized.Execute(3.0) == ActionStatus::Adjustable);
   TF_AXIOM(sized.Shows(3.0) && !sized.IsActive() && mark.IsClean());
   TF_AXIOM(!fixture.stack.CanUndo());
 
   // The layer is locked by the Execute() that fails.
-  sized.Returns(ActionResult::Adjustable());
+  sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
   sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     sized.Edit(action);
     fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
-    return ActionResult::Failed("the test fails");
+    return ActionResult{.status = ActionStatus::Failed,
+                        .message = "the test fails"};
   };
   TF_AXIOM(sized.Execute(2.0) == ActionStatus::Failed);
   mark.Clear();
@@ -915,7 +938,7 @@ void TestExecuteRemovedLayer() {
     if (root->GetNumSubLayerPaths() != 0) {
       root->RemoveSubLayerPath(0);
     }
-    return ActionResult::Adjustable();
+    return ActionResult{.status = ActionStatus::Adjustable};
   };
   TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
   TF_AXIOM(sized.Execute(2.0) == ActionStatus::Adjustable);
