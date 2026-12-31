@@ -545,6 +545,29 @@ def check_history(tmp, env):
     code, output, error = run("reorganize.sh", "check")
     assert code == 0 and output == "ok", error
 
+    # With code, it builds one time: HEAD, and not the commits before it.
+    tools, builds = tmp / "history-tools", tmp / "history-builds"
+    tools.mkdir()
+    cmake = tools / "cmake"
+    cmake.write_text(f'#!/bin/sh\ngit -C "{tree}" rev-parse HEAD >>"{builds}"\n'
+                     f'! [ -e "{tree}/broken.cpp" ]\n')
+    cmake.chmod(0o755)
+    env = {**env, "PATH": f"{tools}{os.pathsep}{env['PATH']}"}
+    before = git("-C", str(tree), "rev-parse", "HEAD")
+    commit("broken.cpp", "1", "feat: x\n\nIssue: #9")
+    git("-C", str(tree), "update-ref", "refs/worktree/reviewed", "HEAD")
+    code, _, error = run("reorganize.sh", "check")
+    assert code == 1 and "does not build" in error, error
+    builds.unlink()
+    git("-C", str(tree), "mv", "broken.cpp", "x.cpp")
+    git("-C", str(tree), "commit", "-qm", "feat: y\n\nIssue: #9")
+    head = git("-C", str(tree), "rev-parse", "HEAD")
+    git("-C", str(tree), "update-ref", "refs/worktree/reviewed", "HEAD")
+    code, output, error = run("reorganize.sh", "check")
+    assert code == 0 and output == "ok", error
+    assert builds.read_text().split() == [head]
+    git("-C", str(tree), "reset", "-q", "--hard", before)
+
     # After the push, the commits on GitHub are below the floor.
     git("-C", str(tree), "push", "-q", "origin", "9-x")
     pushed = git("-C", str(tree), "rev-parse", "HEAD")

@@ -6,7 +6,7 @@
 #          floor back in the worktree, not committed.
 #        reorganize.sh check <worktree>
 #          Check that the new commits have the same code as the work that the
-#          reviewers saw, that each one builds, and that each one names its issue.
+#          reviewers saw, that each one names its issue, and that HEAD builds.
 set -euo pipefail
 
 if (($# != 2)) || [[ $1 != start && $1 != check ]]; then
@@ -44,15 +44,11 @@ for commit in $(g rev-list --reverse "$floor..HEAD"); do
   fi
 done
 if [[ -n $(g diff --name-only "$floor" HEAD -- '*.h' '*.cpp' '*.txt' '*.cmake' '*.in' '*.json') ]]; then
-  branch=$(g symbolic-ref --short HEAD)
-  trap 'g checkout --quiet "$branch"' EXIT
-  for commit in $(g rev-list --reverse "$floor..HEAD"); do
-    g checkout --quiet --detach "$commit"
-    if ! output=$(cmake --build "$worktree/build" -j"$(nproc)" 2>&1); then
-      tail -40 <<<"$output" >&2
-      echo "reorganize.sh: does not build: $(g log -1 --oneline "$commit")" >&2
-      exit 1
-    fi
-  done
+  # Only HEAD: the commits before it are for reading, and can fail to build.
+  if ! output=$(cmake --build "$worktree/build" -j"$(nproc)" 2>&1); then
+    tail -40 <<<"$output" >&2
+    echo "reorganize.sh: does not build: $(g log -1 --oneline)" >&2
+    exit 1
+  fi
 fi
 echo "ok"

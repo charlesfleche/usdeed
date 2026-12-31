@@ -290,7 +290,7 @@ When no finding is open, the local commits show how the work happened: attempts,
 1. Read the old commits with `git -C <worktree> log <floor>..HEAD`: the messages have the reasons.
 2. Run `.claude/skills/do/reorganize.sh start <worktree>` from the session clone. It saves the work, and puts all the changes after the floor back in the worktree, not committed.
 3. Make the new commits. To put only a part of a file in a commit, write this part of the file, commit it, then write the rest: `git add -p` needs a terminal. `git -C <worktree> show refs/worktree/reviewed:<file>` gives the final file.
-4. Run `.claude/skills/do/reorganize.sh check <worktree>`. It checks that the code is exactly the code that was reviewed, that each commit builds, and that each commit names its issue. Correct what it reports.
+4. Run `.claude/skills/do/reorganize.sh check <worktree>`. It checks that the code is exactly the code that was reviewed, that each commit names its issue, and that the last commit builds. Correct what it reports. Run no other build or test in this step, also not while you make the commits: the code is the code that was tested before, and the push runs all the checks on the last commit.
 5. If the diff `git -C <worktree> diff origin/main...HEAD` changes the UI (for "A Task with its own pull request", `origin/<feature branch>...HEAD`), do "Screenshots". Give the implementer the text of that section, with `<number>`: the number of the Feature, Task, or Bug of the branch, or `bugs`.
 
 Then read the new messages yourself: `git -C <worktree> log --reverse --stat <floor>..HEAD`. Send a message back to the implementer if a beginner would not understand it, or if a commit mixes two subjects.
@@ -326,7 +326,7 @@ The user reads the pull request one commit at a time. The commits are lessons: y
 **What goes in a commit**
 
 - One commit for each issue is the goal. Split an issue into more commits when it makes the review easier: a rename or a move of code apart from a change of behavior, a preparation apart from the feature that uses it, one new idea at a time. Never put two issues in one commit.
-- Each commit builds, and has the tests of its own change.
+- Each commit has the tests of its own change. Only the last commit must build. Do not build or test the ones before it: they are for reading.
 - The order is the order to learn: what a commit needs comes before it.
 - No commit corrects an earlier one of the same round. Put the correction in the earlier one.
 
