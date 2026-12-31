@@ -57,6 +57,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -754,6 +755,26 @@ void RegisterTests(ImGuiTestEngine *engine) {
     const auto before = CylinderPaths().size();
     ctx->ItemClick("//Actions/Add cylinders");
     IM_CHECK_GT(CylinderPaths().size(), before);
+  };
+
+  test = IM_REGISTER_TEST(engine, "actions", "buttons_in_label_order");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    SkipViewport(ctx);
+    std::set<TfType> types;
+    ActionRegistry::GetAllActionTypes(types);
+    std::set<std::string> labels;
+    for (const auto &type : types) {
+      labels.insert(ActionRegistry::GetActionLabel(type));
+    }
+    // Each button is below the one of the label before.
+    float previous = 0.0F;
+    for (const auto &label : labels) {
+      const auto ref = "//Actions/" + label;
+      const float top = ctx->ItemInfo(ref.c_str()).RectFull.Min.y;
+      ctx->LogInfo("%s", label.c_str());
+      IM_CHECK_GT(top, previous);
+      previous = top;
+    }
   };
 
   test = IM_REGISTER_TEST(engine, "actions", "undo_and_redo");
