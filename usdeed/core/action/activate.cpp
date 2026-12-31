@@ -98,7 +98,8 @@ ActionResult ActivateAction::Execute(Context &ctx) {
   // Children first: a deactivation removes them from the stage.
   if (operation != ActivateOperation::Activate) {
     for (const SdfPath &path : std::views::reverse(active)) {
-      // The predicate of an algorithm would edit the stage.
+      // cppcheck wants std::any_of here. Its test function would then
+      // deactivate the prims, and a reader expects a test to edit nothing.
       // cppcheck-suppress useStlAlgorithm
       if (!stage->GetPrimAtPath(path).SetActive(false)) {
         return {.status = ActionStatus::Failed,
