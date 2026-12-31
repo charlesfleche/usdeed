@@ -5,6 +5,8 @@
 #include "usdeed/core/panel/layout.h"
 
 #include "usdeed/ed.h"
+#include <usdeed/base/action/base.h>
+#include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
 #include <usdeed/base/panel/base.h>
 #include <usdeed/base/panel/type.h>
@@ -23,18 +25,14 @@ ED_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-// A button of the demo panel: an action, maybe with the value of a parameter.
-// The initializers are not redundant: without them, clang warns for each member
-// that a designated initializer does not name.
-// NOLINTBEGIN(readability-redundant-member-init)
+// A button of the demo panel: an action, maybe with values of its parameters.
 struct Entry final {
   const char *label;
   // Of ActionTypeTokens.
   TfToken type;
-  TfToken name{};
-  VtValue value{};
+  // Sets the parameters of the new action. By default, none.
+  void (*configure)(ActionBase &) = [](ActionBase &) {};
 };
-// NOLINTEND(readability-redundant-member-init)
 
 } // namespace
 
@@ -54,18 +52,28 @@ void DemoPanel::Draw(Context &ctx) {
         {.label = "Create Sphere", .type = ActionTypeTokens->addSphere},
         {.label = "Create Sphere (2m)",
          .type = ActionTypeTokens->addSphere,
-         .name = SphereTokens->radius,
-         .value = VtValue(2.0)},
+         .configure =
+             [](ActionBase &action) {
+               constexpr double Radius = 2.0;
+               action.SetParameter(SphereTokens->radius, VtValue(Radius));
+             }},
         {.label = "Toggle Active",
          .type = ActionTypeTokens->activate,
-         .name = ActivateTokens->operation,
-         .value = VtValue(ActivateOperation::Toggle)},
+         .configure =
+             [](ActionBase &action) {
+               action.SetParameter(ActivateTokens->operation,
+                                   VtValue(ActivateOperation::Toggle));
+             }},
         {.label = "Undo", .type = ActionTypeTokens->undo},
         {.label = "Redo", .type = ActionTypeTokens->redo},
     };
     for (const Entry &entry : entries) {
-      ActionButton(ctx, entry.label, TfType::FindByName(entry.type.GetString()),
-                   entry.name, entry.value);
+      const TfType type = TfType::FindByName(entry.type.GetString());
+      ActionButton(ctx, entry.label, type, [&type, &entry] {
+        auto action = ActionRegistry::CreateAction(type);
+        entry.configure(*action);
+        return action;
+      });
     }
   }
   ImGui::End();

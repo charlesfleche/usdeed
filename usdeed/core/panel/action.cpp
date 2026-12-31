@@ -31,7 +31,8 @@ void ActionPanel::Draw(Context &ctx) {
   std::set<TfType> types;
   ActionRegistry::GetAllActionTypes(types);
   for (auto &&type : types) {
-    ActionButton(ctx, ActionRegistry::GetActionLabel(type).c_str(), type);
+    ActionButton(ctx, ActionRegistry::GetActionLabel(type).c_str(), type,
+                 [&type] { return ActionRegistry::CreateAction(type); });
   }
 
   ImGui::End();
