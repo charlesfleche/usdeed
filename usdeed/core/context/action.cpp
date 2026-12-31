@@ -144,11 +144,12 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
   }
 
   std::string label = action->GetActionLabel();
-  auto held = std::make_unique<Held>(Held{.info = {.label = std::move(label),
-                                                   .action = std::move(action),
-                                                   .status = ActionStatus::Done,
-                                                   .message = {}},
-                                          .command = nullptr});
+  auto held = std::make_unique<Held>(
+      Held{.info = {.label = std::move(label),
+                    .action = std::move(action),
+                    .lastExecutionStatus = ActionStatus::Done,
+                    .message = {}},
+           .command = nullptr});
   bool usable = false;
   ActionResult result = Apply(*held, usable);
   // A new Execute() would undo or redo once more.
@@ -160,17 +161,17 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
   return result;
 }
 
-ActionResult ActionState::Execute() {
+ActionResult ActionState::RunActiveAction() {
   if (IsRecording()) {
     return {.status = ActionStatus::Failed,
-            .message = "an action cannot execute the active action"};
+            .message = "an action cannot run the active action"};
   }
   // It also releases after an edit from outside: the merge and the roll back
   // would lose it.
   if (GetActive() == nullptr) {
     return Report(ActionResult{.status = ActionStatus::Failed,
                                .message = "there is no active action"},
-                  "Execute");
+                  "Run of the active action");
   }
   bool usable = false;
   ActionResult result = Apply(*_active, usable);
@@ -215,7 +216,7 @@ ActionResult ActionState::Apply(Held &held, bool &usable) {
   }
   if (result == ActionStatus::Adjustable ||
       result == ActionStatus::NeedsInput) {
-    held.info.status = result.status;
+    held.info.lastExecutionStatus = result.status;
   }
   held.info.message = result.message;
   return Report(std::move(result), label);

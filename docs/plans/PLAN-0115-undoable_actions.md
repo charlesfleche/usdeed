@@ -66,7 +66,7 @@ A Tool, such as a transform widget, is a separate concept, for later. During a d
 
   - Rejected: flags, which allow combinations without a meaning, such as failed and done.
   - `NeedsInput` and `Adjustable` are not the same: an execution at each change would save a file at each key press in its path.
-- **`ActionState` holds the active action.** `Run` takes the ownership of an action, and executes it once. After `Adjustable` or `NeedsInput`, it becomes the active action. The panel shows the active action, and nothing else tells it to open.
+- **`ActionState` holds the active action.** `Run` takes the ownership of an action, and executes it once. After `Adjustable` or `NeedsInput`, it becomes the active action. `RunActiveAction` executes the active action again. The panel shows the active action, and nothing else tells it to open.
   - The active action is released after `Done` or `Cancelled`, when its panel closes, on undo or redo, at the start of another action from outside (a selection is an action too), also if that one fails, and when an edit from outside changed what it edited.
   - After a first `Execute` that failed, nothing becomes active.
   - An action that runs in another one never becomes active: the outer one gets its result.

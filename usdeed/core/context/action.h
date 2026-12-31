@@ -26,9 +26,9 @@ public:
   explicit ActionState(Context &ctx);
   ~ActionState() override;
 
-  // Run(), Execute(), Undo(), and Redo() return a failure with its reason. From
-  // outside an action, they also report it, as one error. In an action, they do
-  // not: the outer one gets the result and decides.
+  // Run(), RunActiveAction(), Undo(), and Redo() return a failure with its
+  // reason. From outside an action, they also report it, as one error. In an
+  // action, they do not: the outer one gets the result and decides.
 
   // Runs `action` once. Make it with ActionRegistry::CreateAction(), and set
   // some of its parameters. Its edits are one entry of the undo stack, or none
@@ -36,8 +36,9 @@ public:
   // Failed.
   //
   // After Adjustable or NeedsInput, it becomes the active action, which
-  // Execute() runs again. It does not when it called Undo() or Redo(), when an
-  // edit was not recorded, or when an edit could not be rolled back.
+  // RunActiveAction() executes again. It does not when it called Undo() or
+  // Redo(), when an edit was not recorded, or when an edit could not be rolled
+  // back.
   //
   // In another action, it never becomes active, and the edits are a part of the
   // run of the outer one, which gets the result and decides: after a Failed or
@@ -52,7 +53,7 @@ public:
   // After Failed or NeedsInput, the edits of this Execute() alone are rolled
   // back, and the action stays active. It is released after Done or Cancelled,
   // and when an edit is not recorded or cannot be rolled back.
-  ActionResult Execute();
+  ActionResult RunActiveAction();
 
   // Undoes or redoes one entry of the stack, with Done, also when there is
   // none, or when the layers changed and the entry was removed with a warning.
@@ -74,7 +75,7 @@ public:
     // It holds the parameters.
     std::unique_ptr<ActionBase> action;
     // Adjustable or NeedsInput: a Failed Execute() keeps the last one.
-    ActionStatus status;
+    ActionStatus lastExecutionStatus;
     // Of the last Execute().
     std::string message;
   };

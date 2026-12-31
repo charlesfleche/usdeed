@@ -597,7 +597,7 @@ struct Sized final {
     const auto *active = fixture.actions.GetActive();
     TF_AXIOM(active != nullptr);
     TF_AXIOM(active->action->SetParameter(Size(), VtValue(size)));
-    return fixture.actions.Execute();
+    return fixture.actions.RunActiveAction();
   }
 
   [[nodiscard]] bool IsActive() const {
@@ -642,7 +642,8 @@ void TestStatuses() {
   sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Run() == ActionStatus::Adjustable);
   const auto *active = fixture.actions.GetActive();
-  TF_AXIOM(active != nullptr && active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active != nullptr &&
+           active->lastExecutionStatus == ActionStatus::Adjustable);
   TF_AXIOM(active->label == "ParameterAction" && active->message.empty());
   TF_AXIOM(active->action->Get<double>(Size()) == 1.0);
   TF_AXIOM(sized.Shows(1.0) && sized.Entries() == 1);
@@ -655,7 +656,8 @@ void TestStatuses() {
   };
   TF_AXIOM(sized.Run() == ActionStatus::NeedsInput);
   active = fixture.actions.GetActive();
-  TF_AXIOM(active != nullptr && active->status == ActionStatus::NeedsInput);
+  TF_AXIOM(active != nullptr &&
+           active->lastExecutionStatus == ActionStatus::NeedsInput);
   TF_AXIOM(active->message == "give a size" && mark.IsClean());
   TF_AXIOM(fixture.stack.CanRedo());
   fixture.actions.Release();
@@ -732,7 +734,7 @@ void TestExecute() {
   mark.Clear();
   TF_AXIOM(sized.Text() == three && sized.Entries() == 1);
   TF_AXIOM(fixture.actions.GetActive() == active);
-  TF_AXIOM(active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active->lastExecutionStatus == ActionStatus::Adjustable);
   TF_AXIOM(active->message == "the test fails");
   TF_AXIOM(active->action->Get<double>(Size()) == 4.0);
 
@@ -743,15 +745,15 @@ void TestExecute() {
   TF_AXIOM(!mark.IsClean());
   mark.Clear();
   TF_AXIOM(sized.Text() == three && sized.IsActive());
-  TF_AXIOM(active->status == ActionStatus::NeedsInput);
+  TF_AXIOM(active->lastExecutionStatus == ActionStatus::NeedsInput);
   sized.Returns(
       ActionResult{.status = ActionStatus::Failed, .message = "again"});
   CheckFailure(sized.Execute(4.0), mark, "again");
   mark.Clear();
-  TF_AXIOM(active->status == ActionStatus::NeedsInput);
+  TF_AXIOM(active->lastExecutionStatus == ActionStatus::NeedsInput);
   sized.Returns(ActionResult{.status = ActionStatus::Adjustable});
   TF_AXIOM(sized.Execute(5.0) == ActionStatus::Adjustable);
-  TF_AXIOM(active->status == ActionStatus::Adjustable);
+  TF_AXIOM(active->lastExecutionStatus == ActionStatus::Adjustable);
   TF_AXIOM(active->message.empty());
 
   // Done keeps the edits in the same entry, and releases.
@@ -808,7 +810,8 @@ void TestRelease() {
     TF_AXIOM(!sized.IsActive());
     const std::string text = sized.Text();
     const TfErrorMark mark;
-    CheckFailure(fixture.actions.Execute(), mark, "there is no active action");
+    CheckFailure(fixture.actions.RunActiveAction(), mark,
+                 "there is no active action");
     mark.Clear();
     TF_AXIOM(sized.Text() == text);
   };
@@ -854,7 +857,8 @@ void TestRelease() {
   // Also without a look at it before Execute().
   start();
   root->SetComment("outside");
-  CheckFailure(fixture.actions.Execute(), mark, "there is no active action");
+  CheckFailure(fixture.actions.RunActiveAction(), mark,
+               "there is no active action");
   mark.Clear();
   released();
   TF_AXIOM(root->GetComment() == "outside");
@@ -868,7 +872,7 @@ void TestRelease() {
   sized.script.execute = [&](Context &, const ED_NS::ActionBase &action) {
     fixture.actions.Release();
     TF_AXIOM(sized.IsActive());
-    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Failed);
+    TF_AXIOM(fixture.actions.RunActiveAction() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Undo() == ActionStatus::Failed);
     TF_AXIOM(fixture.actions.Redo() == ActionStatus::Failed);
     sized.Edit(action);
@@ -968,7 +972,7 @@ void TestSpheresLeftLayer() {
     root->RemoveSubLayerPath(0);
     fixture.stage->SetEditTarget(root);
     const TfErrorMark mark;
-    CheckFailure(fixture.actions.Execute(), mark, "left the stage");
+    CheckFailure(fixture.actions.RunActiveAction(), mark, "left the stage");
     mark.Clear();
     TF_AXIOM(fixture.actions.GetActive() != nullptr);
   }
@@ -991,7 +995,7 @@ void CheckSameAsNew(const TfType &type, const Values &first,
       TF_AXIOM(active->action->SetParameter(name, value));
       values.emplace_back(name, value);
     }
-    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
+    TF_AXIOM(fixture.actions.RunActiveAction() == ActionStatus::Adjustable);
   }
   // The random values that the first Execute() drew.
   for (const ED_NS::Parameter &parameter :
@@ -1021,7 +1025,7 @@ void TestSphereExecute() {
   fixture.stage->SetEditTarget(session);
   TF_AXIOM(
       fixture.actions.GetActive()->action->SetParameter(radius, VtValue(3.0)));
-  TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
+  TF_AXIOM(fixture.actions.RunActiveAction() == ActionStatus::Adjustable);
   TF_AXIOM(!session->GetPrimAtPath(SdfPath("/Sphere1")));
   TF_AXIOM(fixture.stage->GetRootLayer()
                ->GetAttributeAtPath(SdfPath("/Sphere1.radius"))
@@ -1031,7 +1035,7 @@ void TestSphereExecute() {
   // An Execute() when that layer is locked.
   fixture.stage->GetRootLayer()->SetPermissionToEdit(false);
   const TfErrorMark mark;
-  CheckFailure(fixture.actions.Execute(), mark, "cannot be edited");
+  CheckFailure(fixture.actions.RunActiveAction(), mark, "cannot be edited");
   mark.Clear();
 
   // A stronger layer gives the position another type: Set() fails, and the
@@ -1045,7 +1049,7 @@ void TestSphereExecute() {
   const std::string kept = RootText(typed);
   TF_AXIOM(
       typed.actions.GetActive()->action->SetParameter(radius, VtValue(3.0)));
-  CheckFailure(typed.actions.Execute(), mark, "cannot change /Sphere1");
+  CheckFailure(typed.actions.RunActiveAction(), mark, "cannot change /Sphere1");
   mark.Clear();
   TF_AXIOM(RootText(typed) == kept);
 
@@ -1090,7 +1094,7 @@ void TestManySpheresExecute() {
   const auto set = [&](const TfToken &name, int value) {
     TF_AXIOM(fixture.actions.GetActive()->action->SetParameter(name,
                                                                VtValue(value)));
-    TF_AXIOM(fixture.actions.Execute() == ActionStatus::Adjustable);
+    TF_AXIOM(fixture.actions.RunActiveAction() == ActionStatus::Adjustable);
   };
   // From none: the entry comes with the first sphere.
   TF_AXIOM(fixture.actions.Run(Make(add, {{number, VtValue(0)}})) ==
@@ -1397,14 +1401,14 @@ void TestNewStage() {
   // A box that is not checked does not discard.
   TF_AXIOM(actions.GetActive()->action->SetParameter(
       ED_NS::StageTokens->discard, VtValue(false)));
-  TF_AXIOM(actions.Execute() == ActionStatus::NeedsInput);
+  TF_AXIOM(actions.RunActiveAction() == ActionStatus::NeedsInput);
   TF_AXIOM(next() == first);
   TF_AXIOM(stage->GetPrimAtPath(SdfPath("/Prim")));
   TF_AXIOM(actions.GetCommandStack().CanUndo());
 
   TF_AXIOM(actions.GetActive()->action->SetParameter(
       ED_NS::StageTokens->discard, VtValue(true)));
-  TF_AXIOM(actions.Execute() == ActionStatus::Done);
+  TF_AXIOM(actions.RunActiveAction() == ActionStatus::Done);
   TF_AXIOM(actions.GetActive() == nullptr);
   // Not before the end of the iteration of the main loop.
   TF_AXIOM(manager.GetCurrentContext().GetId() == first);
@@ -1605,9 +1609,11 @@ void TestSaveStage() {
     TF_AXIOM(other.actions.Run(Make(type)) == ActionStatus::NeedsInput);
     TF_AXIOM(other.actions.GetActive()->action->SetParameter(
         ED_NS::StageTokens->path, VtValue(path)));
-    CheckFailure(other.actions.Execute(), mark, "these layers are not saved");
+    CheckFailure(other.actions.RunActiveAction(), mark,
+                 "these layers are not saved");
     mark.Clear();
-    CheckFailure(other.actions.Execute(), mark, "these layers are not saved");
+    CheckFailure(other.actions.RunActiveAction(), mark,
+                 "these layers are not saved");
     mark.Clear();
     std::filesystem::current_path(cwd);
   }

@@ -147,7 +147,7 @@ void DrawActive(ActionState &actions, const ActionState::ActiveAction &active) {
     }
   }
   bool execute = changed;
-  if (active.status == ActionStatus::NeedsInput) {
+  if (active.lastExecutionStatus == ActionStatus::NeedsInput) {
     execute = ImGui::Button("Run");
     if (execute) {
       // The values as the panel shows them: also the ones that the user did not
@@ -164,7 +164,7 @@ void DrawActive(ActionState &actions, const ActionState::ActiveAction &active) {
   // After all the widgets: it can release the action. It reports a failure
   // itself.
   if (execute) {
-    static_cast<void>(actions.Execute());
+    static_cast<void>(actions.RunActiveAction());
   }
 }
 
