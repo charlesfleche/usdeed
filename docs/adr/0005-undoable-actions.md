@@ -1,4 +1,4 @@
-# ADR 0001: undoable actions
+# ADR 0005: undoable actions
 
 Accepted on 2026-12-27, changed on 2026-12-29. Feature: #115. Details: `docs/plans/PLAN-0115-undoable_actions.md`.
 
