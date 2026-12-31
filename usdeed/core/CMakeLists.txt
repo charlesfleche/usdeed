@@ -5,6 +5,7 @@ add_library(usdeedCoreObjects
 
   action/activate.cpp
   action/activate.h
+  action/cylinder.cpp
   action/select.cpp
   action/select.h
   action/sphere.cpp
@@ -53,8 +54,6 @@ PRIVATE
 
 add_library(usdeedCore
   MODULE
-
-  action/cylinder.cpp
 
   panel/action.cpp
   panel/button.h
