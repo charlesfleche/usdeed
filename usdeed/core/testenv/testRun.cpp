@@ -233,18 +233,18 @@ void TestResults() {
   fixture.Redo();
 
   TF_AXIOM(fixture.Add("/A") == ActionStatus::Done);
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
   TF_AXIOM(fixture.stack.GetCurrentCommand().GetText() == "TestAction");
   fixture.Undo();
   TF_AXIOM(!fixture.Has("/A"));
   // The Undo action adds no entry.
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.stack.CanRedo());
+  TF_AXIOM(fixture.stack.GetSize() == 1 && fixture.stack.CanRedo());
 
   // Without edits: no entry, and Redo stays possible.
   TF_AXIOM(fixture.Run([](Context &) {
     return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
   TF_AXIOM(fixture.stack.CanRedo());
   fixture.Redo();
   TF_AXIOM(fixture.Has("/A"));
@@ -260,7 +260,7 @@ void TestResults() {
       mark, "the test fails");
   TF_AXIOM(!fixture.Has("/Failed"));
   mark.Clear();
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
 }
 
 void TestNested() {
@@ -279,7 +279,7 @@ void TestNested() {
   }) == ActionStatus::Done);
   TF_AXIOM(fixture.Has("/Inner") && fixture.Has("/Failed") &&
            fixture.Has("/Outer"));
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
   fixture.Undo();
   TF_AXIOM(!fixture.Has("/Inner") && !fixture.Has("/Failed") &&
            !fixture.Has("/Outer"));
@@ -307,7 +307,7 @@ void TestNested() {
     return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(mark.IsClean());
-  TF_AXIOM(fixture.stack.GetCommands().size() == 2);
+  TF_AXIOM(fixture.stack.GetSize() == 2);
   fixture.Undo();
   TF_AXIOM(fixture.Has("/Before") && !fixture.Has("/First") &&
            !fixture.Has("/Second"));
@@ -327,7 +327,7 @@ void TestUndoInAction() {
   // No edit of its own: no entry, and Redo stays possible.
   TF_AXIOM(fixture.Run(undo) == ActionStatus::Done);
   TF_AXIOM(!fixture.Has("/B") && fixture.stack.CanRedo());
-  TF_AXIOM(fixture.stack.GetCommands().size() == 2);
+  TF_AXIOM(fixture.stack.GetSize() == 2);
 
   // Edits after them are recorded, and only these.
   TF_AXIOM(fixture.Run([&](Context &) {
@@ -339,7 +339,7 @@ void TestUndoInAction() {
     return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(fixture.Has("/A") && !fixture.Has("/B") && fixture.Has("/C"));
-  TF_AXIOM(fixture.stack.GetCommands().size() == 2 && !fixture.stack.CanRedo());
+  TF_AXIOM(fixture.stack.GetSize() == 2 && !fixture.stack.CanRedo());
   fixture.Undo();
   TF_AXIOM(fixture.Has("/A") && !fixture.Has("/C"));
   fixture.Redo();
@@ -375,7 +375,7 @@ void TestUndoInAction() {
     return ActionResult{.status = ActionStatus::Done};
   }) == ActionStatus::Done);
   TF_AXIOM(mark.IsClean());
-  TF_AXIOM(fixture.stack.GetCommands().size() == 2);
+  TF_AXIOM(fixture.stack.GetSize() == 2);
 }
 
 // The step can edit a layer that is not in the stage, or remove one from it.
@@ -400,7 +400,7 @@ void TestUndoLayers() {
   }) == ActionStatus::Done);
   TF_AXIOM(undoThenDefine("/A") == ActionStatus::Done);
   TF_AXIOM(sub->GetComment().empty() && root->GetNumSubLayerPaths() == 1);
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.stack.CanUndo());
+  TF_AXIOM(fixture.stack.GetSize() == 1 && fixture.stack.CanUndo());
 
   // The undo removes a layer, which is then destroyed.
   SdfLayerHandle added;
@@ -413,7 +413,7 @@ void TestUndoLayers() {
   TF_AXIOM(added);
   TF_AXIOM(undoThenDefine("/B") == ActionStatus::Done);
   TF_AXIOM(!added && fixture.Has("/B"));
-  TF_AXIOM(fixture.stack.GetCommands().size() == 2 && fixture.stack.CanUndo());
+  TF_AXIOM(fixture.stack.GetSize() == 2 && fixture.stack.CanUndo());
   fixture.Undo();
   TF_AXIOM(!fixture.Has("/B"));
 }
@@ -458,7 +458,7 @@ void TestObsolete() {
   fixture.Define("/Other");
   fixture.Undo();
   TF_AXIOM(fixture.Has("/B"));
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && !fixture.stack.CanRedo());
+  TF_AXIOM(fixture.stack.GetSize() == 1 && !fixture.stack.CanRedo());
 
   const Fixture second;
   TF_AXIOM(second.Add("/A") == ActionStatus::Done);
@@ -466,7 +466,7 @@ void TestObsolete() {
   second.Define("/Other");
   second.Redo();
   TF_AXIOM(!second.Has("/A"));
-  TF_AXIOM(second.stack.GetCommands().empty());
+  TF_AXIOM(second.stack.GetSize() == 0);
 }
 
 void TestSpheres() {
@@ -616,9 +616,7 @@ struct Sized final {
            fixture.stage->GetRootLayer()->GetComment() == std::to_string(size);
   }
 
-  [[nodiscard]] size_t Entries() const {
-    return fixture.stack.GetCommands().size();
-  }
+  [[nodiscard]] size_t Entries() const { return fixture.stack.GetSize(); }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 
@@ -1004,7 +1002,7 @@ void CheckSameAsNew(const TfType &type, const Values &first,
     values.insert(values.begin(), {parameter.GetName(), parameter.GetValue()});
   }
   const std::string after = RootText(fixture);
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
   fixture.Undo();
   TF_AXIOM(RootText(fixture) == before);
   TF_AXIOM(fixture.actions.Run(Make(type, values)) == ActionStatus::Adjustable);
@@ -1100,9 +1098,9 @@ void TestManySpheresExecute() {
   // From none: the entry comes with the first sphere.
   TF_AXIOM(fixture.actions.Run(Make(add, {{number, VtValue(0)}})) ==
            ActionStatus::Adjustable);
-  TF_AXIOM(fixture.stack.GetCommands().empty());
+  TF_AXIOM(fixture.stack.GetSize() == 0);
   set(number, 5);
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1 && fixture.Has("/Sphere5") &&
+  TF_AXIOM(fixture.stack.GetSize() == 1 && fixture.Has("/Sphere5") &&
            !fixture.Has("/Sphere6"));
   const GfVec3d first = position("/Sphere1");
   TF_AXIOM(first != position("/Sphere5"));
@@ -1154,7 +1152,7 @@ void TestSelect() {
   select({first}, SelectOperation::Remove);
   TF_AXIOM(
       !fixture.stage->GetPrimAtPath(ED_NS::StageState::GetSelectionPrimPath()));
-  TF_AXIOM(fixture.stack.GetCommands().empty());
+  TF_AXIOM(fixture.stack.GetSize() == 0);
 
   select({first}, SelectOperation::Replace);
   TF_AXIOM(selected() == SdfPathSet{first});
@@ -1166,19 +1164,19 @@ void TestSelect() {
   TF_AXIOM(selected() == (SdfPathSet{first, second}));
   select({second}, SelectOperation::Clear);
   TF_AXIOM(selected().empty());
-  TF_AXIOM(fixture.stack.GetCommands().size() == 5);
+  TF_AXIOM(fixture.stack.GetSize() == 5);
 
   // Without prims, nothing changes, but Clear needs none.
   select({first}, SelectOperation::Replace);
   TF_AXIOM(fixture.actions.Run(Make(type)) == ActionStatus::Done);
   TF_AXIOM(selected() == SdfPathSet{first});
-  TF_AXIOM(fixture.stack.GetCommands().size() == 6);
+  TF_AXIOM(fixture.stack.GetSize() == 6);
   TF_AXIOM(
       fixture.actions.Run(Make(type, {{ED_NS::SelectTokens->operation,
                                        VtValue(SelectOperation::Clear)}})) ==
       ActionStatus::Done);
   TF_AXIOM(selected().empty());
-  TF_AXIOM(fixture.stack.GetCommands().size() == 7);
+  TF_AXIOM(fixture.stack.GetSize() == 7);
   fixture.Undo();
   fixture.Undo();
   TF_AXIOM(selected().empty());
@@ -1259,13 +1257,13 @@ void TestActivate() {
   // Nothing is selected. Activating an active prim adds no entry.
   TF_AXIOM(!ED_NS::CanExecute(fixture.ctx, type));
   run({other}, ActivateOperation::Activate);
-  TF_AXIOM(fixture.stack.GetCommands().empty());
+  TF_AXIOM(fixture.stack.GetSize() == 0);
 
   // The child before the parent, which removes it from the stage: one entry.
   run({parent, child, other, other, SdfPath("/Missing")},
       ActivateOperation::Deactivate);
   TF_AXIOM(!active(parent) && !active(other));
-  TF_AXIOM(fixture.stack.GetCommands().size() == 1);
+  TF_AXIOM(fixture.stack.GetSize() == 1);
   run({parent}, ActivateOperation::Activate);
   TF_AXIOM(active(parent) && !active(child));
   // Each prim of a mixed list changes.
@@ -1494,13 +1492,13 @@ void TestSaveStage() {
   }
 
   // The first save. No entry, and the redo stays.
-  const auto commands = fixture.stack.GetCommands().size();
+  const auto commands = fixture.stack.GetSize();
   TF_AXIOM(save(file) == ActionStatus::Done);
   TF_AXIOM(root->GetIdentifier() == file);
   TF_AXIOM(fixture.stage->GetRootLayer() == root);
   TF_AXIOM(!root->IsDirty());
   TF_AXIOM(fixture.actions.GetActive() == nullptr);
-  TF_AXIOM(fixture.stack.GetCommands().size() == commands);
+  TF_AXIOM(fixture.stack.GetSize() == commands);
   TF_AXIOM(fixture.stack.CanRedo());
   std::string written;
   TF_AXIOM(SdfLayer::OpenAsAnonymous(file)->ExportToString(&written));

@@ -41,22 +41,21 @@ void UndoPanel::Draw(Context &ctx) {
       const CommandBase *current =
           stack.CanUndo() ? &stack.GetCurrentCommand() : nullptr;
 
-      const auto &commands = stack.GetCommands();
-      for (auto i = commands.size(); i-- > 0;) {
-        const auto &command = commands[i];
+      for (auto i = stack.GetSize(); i-- > 0;) {
+        const CommandBase &command = stack.GetCommand(i);
 
         ImGui::TableNextRow();
 
         int column = -1;
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::TextUnformatted(command.get() == current ? "*" : "");
+        ImGui::TextUnformatted(&command == current ? "*" : "");
 
         ImGui::TableSetColumnIndex(++column);
         ImGui::TextUnformatted(std::to_string(i).c_str());
 
         ImGui::TableSetColumnIndex(++column);
-        ImGui::TextUnformatted(command->GetText().c_str());
+        ImGui::TextUnformatted(command.GetText().c_str());
       }
 
       ImGui::EndTable();

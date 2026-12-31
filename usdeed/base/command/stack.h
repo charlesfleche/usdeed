@@ -5,6 +5,7 @@
 
 #include "usdeed/base/command/base.h"
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -26,7 +27,10 @@ public:
   [[nodiscard]] ED_BASE_API bool CanRedo() const;
   [[nodiscard]] ED_BASE_API bool CanUndo() const;
 
-  [[nodiscard]] ED_BASE_API const StackType &GetCommands() const;
+  // The commands are read only here: only the stack undoes and redoes them.
+  [[nodiscard]] ED_BASE_API std::size_t GetSize() const;
+  [[nodiscard]] ED_BASE_API const CommandBase &
+  GetCommand(std::size_t index) const;
   [[nodiscard]] ED_BASE_API const CommandBase &GetCurrentCommand() const;
 
 private:

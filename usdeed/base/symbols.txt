@@ -14,8 +14,9 @@ ed::CommandBase::SetObsolete()
 ed::CommandBase::SetText(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
 ed::CommandStack::CanRedo() const
 ed::CommandStack::CanUndo() const
-ed::CommandStack::GetCommands() const
+ed::CommandStack::GetCommand(unsigned long) const
 ed::CommandStack::GetCurrentCommand() const
+ed::CommandStack::GetSize() const
 ed::CommandStack::PushCommand(std::shared_ptr<ed::CommandBase>)
 ed::CommandStack::Redo()
 ed::CommandStack::Undo()

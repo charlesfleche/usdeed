@@ -14,7 +14,6 @@
 #include <pxr/base/tf/warning.h>
 #include <pxr/pxr.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -145,10 +144,11 @@ public:
   }
 
   void Check(const ED_NS::CommandStack &stack, const State &state) const {
-    const auto &commands = stack.GetCommands();
-    TF_AXIOM(std::ranges::equal(commands, _commands));
-    TF_AXIOM(std::ranges::none_of(
-        commands, [](const auto &command) { return command->IsObsolete(); }));
+    TF_AXIOM(stack.GetSize() == _commands.size());
+    for (std::size_t i = 0; i < _commands.size(); ++i) {
+      TF_AXIOM(&stack.GetCommand(i) == _commands[i].get());
+      TF_AXIOM(!stack.GetCommand(i).IsObsolete());
+    }
 
     TF_AXIOM(stack.CanUndo() == (_done > 0));
     TF_AXIOM(stack.CanRedo() == (_done < _commands.size()));
