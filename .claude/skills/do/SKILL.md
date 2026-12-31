@@ -50,7 +50,7 @@ Every comment that this skill posts on GitHub starts with an HTML marker on its 
 - `<!-- claude:question -->` starts a question comment. In a planning, it also gives the ids of the input that the session handled.
 - `<!-- claude:error -->` starts an error comment. The pull request or the issue then has the label `help wanted`, except for a failed merge, which a hook posts (see "Failed merge").
 - `<!-- claude:end <id> ... -->` starts the comment that ends the work of a session on a pull request. It is the handoff to the next session, and gives the ids of the input that the session handled (see "Handoff").
-- `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply").
+- `<!-- claude:reply <id> ... -->` starts a reply. It gives the ids of the input that it answers (see "Reply"). A reply in the thread of an inline comment starts with it too, and so does the review that holds these replies (see "Answers in the threads").
 - `<!-- claude:note -->` starts a review that explains the changes of a batch of Bugs, and each of its inline comments (see "Inline notes"). It needs no work and no reply.
 - `<!-- claude:waiting <number> -->` starts a comment that a hook posts: an approved pull request is not merged, because it has commits of pull request `<number>`, or because it does not close the open Task `<number>` of its Feature. It needs no work and no reply.
 
@@ -106,8 +106,10 @@ gh pr view <pr> --json comments --jq '.comments[] | select(.author.login | IN("c
 Read the reviews of the pull request (`<kind>` is `reviews`), and the inline review comments (`<kind>` is `comments`):
 
 ```sh
-gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, node_id, state, path, line, body}'
+gh api repos/charlesfleche/usdeed/pulls/<pr>/<kind> --paginate --jq '.[] | select(.user.login | IN("charlesfleche", "charlesfleche-bot")) | {at: (.submitted_at // .created_at), by: .user.login, id, node_id, in_reply_to_id, state, path, line, body}'
 ```
+
+`in_reply_to_id` is the first comment of the thread: read an inline comment that has it together with its thread.
 
 The new input is each comment, review, and inline comment that:
 
@@ -134,7 +136,26 @@ Only reply (see "Reply"), and end the session, in these two cases:
 
 Write the reply yourself, without an agent. You can read the code. Do not make a branch or a worktree, do not change code, and do not change a status, a label, or a pull request.
 
-Post one comment where the question is, with `gh issue comment <number> --body-file -` or `gh pr comment <pr> --body-file -`. Its first line is `<!-- claude:reply <id> ... -->`, with the id of each item that it answers: comment, review, or inline comment. Post a reply only if the new input has a question or a request.
+Post one comment where the question is, with `gh issue comment <number> --body-file -` or `gh pr comment <pr> --body-file -`. Its first line is `<!-- claude:reply <id> ... -->`, with the id of each item that it answers: comment, review, or inline comment. Post a reply only if the new input has a question or a request. If it answers inline comments, also do "Answers in the threads".
+
+#### Answers in the threads
+
+The user reads the answer to an inline comment in its thread. So each inline comment of the new input gets one of these, in addition to the other comments of this skill, which stay complete:
+
+- **A thumbs up** (see "Read the conversation"), if the agent agrees with the comment, does exactly what it asks, and has nothing to add.
+- **A reply in the thread** in all the other cases: the comment has a question, the agent does not agree, the change is different from the request, or the user must know a consequence. If the agent does not agree, the reply says why.
+
+Post all the replies with one command:
+
+```sh
+.claude/skills/do/reply-threads.py <pr> <<'EOF'
+[{"id": <id of the inline comment>, "body": "<answer>"}]
+EOF
+```
+
+The script adds the markers, and posts the replies as one review. Do not post a reply in another way: GitHub makes a review without a marker for it, which can start another session. If the script fails, it posts nothing. Correct the cause and run it again. If it still fails, continue the work: the end comment has the answers.
+
+During the work, the commits are local, and step 7 writes them again. So a reply never names a commit. It says that the change comes with the next push.
 
 #### The work
 
@@ -191,9 +212,9 @@ Start the implementer. Tell it these rules:
 - Change only what the issue asks (see "Scope" in `CLAUDE.md`). If you find a problem outside the issue, do not fix it. Report it with the file, the line, and the problem. The orchestrator creates an issue for it.
 - If the issue or the user's answers do not answer a design question, do not guess. Continue the parts that do not depend on the answer. Then report all the questions together.
 - If a command is refused or fails and you cannot continue, stop and report the command and the exact error.
-- At the end, report the commits, the open questions, what was skipped, and what was not tested.
+- At the end, report the commits, the open questions, what was skipped, and what was not tested. For each inline comment of the user, with its id, also report if you agree, and the answer for its thread in one to three sentences, or "nothing to add".
 
-Give it all the new input that is about its work. For a change that the user requests on a pull request, `<number>` is the issue that the change is about, and the commits need no `Done` line. Do all the new input of a pull request in one session, then go to step 5.
+Give it all the new input that is about its work. For a change that the user requests on a pull request, `<number>` is the issue that the change is about, and the commits need no `Done` line. Do all the new input of a pull request in one session. When the implementer reports, do "Answers in the threads" immediately, before the reviews: the user must not wait for the push. Then go to step 5. If a review changes an answer that is in a thread, post a new reply there.
 
 Create an issue for each problem outside the issue that it reports (see "Out-of-scope bugs"). If it reports questions, go to "Questions". If it reports a blocking error, go to "Errors".
 
@@ -485,7 +506,7 @@ Read the conversation of the issue and of this pull request. If there is no new 
 
 The next session, maybe with another agent, sees only GitHub and the local commits. Between two sessions of the same round, the messages of the commits are the handoff: they give the decisions and their reasons, the alternatives that failed, and the traps. They need no comment on GitHub.
 
-After a push, `finish.sh` posts the end comment on the pull request. The implementer writes its text, because it knows the reasons. The comment starts with `<!-- claude:end <id> ... -->`, with the id of each item of the new input that the round handled. Give these ids to the implementer. Then the comment gives:
+After a push, `finish.sh` posts the end comment on the pull request. The implementer writes its text, because it knows the reasons. The comment starts with `<!-- claude:end <id> ... -->`, with the id of each item of the new input that the round handled, also of the inline comments that have an answer in their thread. Give these ids to the implementer. Then the comment gives:
 
 - The state, and the last commit.
 - What was done in this round. After a request for changes: each request, with the commit that addresses it.
