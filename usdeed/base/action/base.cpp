@@ -3,6 +3,7 @@
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
 #include "usdeed/base/action/parameter.h"
+#include "usdeed/base/action/registry.h"
 #include "usdeed/ed.h"
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/token.h>
@@ -10,6 +11,7 @@
 #include <pxr/pxr.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -21,6 +23,10 @@ PXR_NAMESPACE_USING_DIRECTIVE
 ED_NAMESPACE_OPEN_SCOPE
 
 ActionBase::~ActionBase() = default;
+
+std::string ActionBase::GetActionLabel() const {
+  return ActionRegistry::GetActionLabel(TfType::Find(*this));
+}
 
 const Parameter *ActionBase::FindParameter(const TfToken &name) const {
   const auto found = std::ranges::find(_parameters, name, &Parameter::GetName);

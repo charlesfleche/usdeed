@@ -143,8 +143,7 @@ ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
     return action->Execute(ctx);
   }
 
-  // The type of the object, not of the pointer.
-  std::string label = ActionRegistry::GetActionLabel(TfType::Find(*action));
+  std::string label = action->GetActionLabel();
   auto held = std::make_unique<Held>(Held{.info = {.label = std::move(label),
                                                    .action = std::move(action),
                                                    .status = ActionStatus::Done,

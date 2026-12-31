@@ -1,4 +1,5 @@
 ed::ActionBase::FindParameter(pxr::TfToken const&) const
+ed::ActionBase::GetActionLabel[abi:cxx11]() const
 ed::ActionBase::SetParameter(pxr::TfToken const&, pxr::VtValue const&)
 ed::ActionBase::~ActionBase()
 ed::ActionRegistry::CanExecute(ed::Context&, pxr::TfType const&)

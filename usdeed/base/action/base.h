@@ -69,6 +69,10 @@ public:
   // Out of line: all the libraries then use the vtable of usdeed_base.
   virtual ~ActionBase();
 
+  // The label of its type, see ActionRegistry::GetActionLabel(). Not static: a
+  // static function cannot know the class of the object.
+  [[nodiscard]] std::string GetActionLabel() const;
+
   // The action adds them in its constructor.
   [[nodiscard]] const std::vector<Parameter> &GetParameters() const {
     return _parameters;
