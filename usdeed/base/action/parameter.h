@@ -72,9 +72,6 @@ public:
   ED_BASE_API bool Set(const PXR_NS::VtValue &value);
 
 private:
-  // Why Set() would refuse `value`, or nothing.
-  [[nodiscard]] std::string WhyNot(const PXR_NS::VtValue &value) const;
-
   ParameterDescription _description;
 };
 

@@ -6,7 +6,6 @@
 #include <pxr/base/vt/value.h>
 #include <pxr/pxr.h>
 
-#include <string>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -40,34 +39,28 @@ Parameter::Parameter(ParameterDescription description)
   Set(value);
 }
 
-std::string Parameter::WhyNot(const VtValue &value) const {
-  if (value.IsEmpty()) {
-    return {};
-  }
-  const std::string &name = GetName().GetString();
-  if (value.GetType() != GetType()) {
-    return name + " is a " + GetType().GetTypeName() + ", not a " +
-           value.GetTypeName();
-  }
-  // Only a NaN is not equal to itself, also in a vector. This does not find one
-  // in a VtArray, which is equal to its copy without a look at its values. An
-  // undo cannot check a NaN, so it would be refused.
-  // cppcheck-suppress duplicateExpression
-  // NOLINTNEXTLINE(misc-redundant-expression)
-  if (value != value) {
-    return name + " is not a number";
-  }
-  if (!IsWithin(value, GetHardLimits())) {
-    return name + " is out of range";
-  }
-  return {};
-}
-
 bool Parameter::Set(const VtValue &value) {
-  const std::string why = WhyNot(value);
-  if (!why.empty()) {
-    TF_RUNTIME_ERROR("%s", why.c_str());
-    return false;
+  if (!value.IsEmpty()) {
+    const char *name = GetName().GetText();
+    if (value.GetType() != GetType()) {
+      TF_RUNTIME_ERROR("%s is a %s, not a %s", name,
+                       GetType().GetTypeName().c_str(),
+                       value.GetTypeName().c_str());
+      return false;
+    }
+    // Only a NaN is not equal to itself, also in a vector. This does not find
+    // one in a VtArray, which is equal to its copy without a look at its
+    // values. An undo cannot check a NaN, so it would be refused.
+    // cppcheck-suppress duplicateExpression
+    // NOLINTNEXTLINE(misc-redundant-expression)
+    if (value != value) {
+      TF_RUNTIME_ERROR("%s is not a number", name);
+      return false;
+    }
+    if (!IsWithin(value, GetHardLimits())) {
+      TF_RUNTIME_ERROR("%s is out of range", name);
+      return false;
+    }
   }
   _description.value = value;
   return true;
