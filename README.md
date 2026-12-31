@@ -1,5 +1,7 @@
 # usdeed
 
+The requirements and the main concepts are in [`docs/architecture.md`](docs/architecture.md). The decisions are in [`docs/adr/`](docs/adr/README.md).
+
 ## Notes
 
 ```sh
