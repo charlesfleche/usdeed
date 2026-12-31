@@ -14,6 +14,6 @@ TF_DEFINE_PUBLIC_TOKENS(
     ActionTypeTokens,
     ((activate, "ed::ActivateAction"))((addSphere, "ed::AddSphereAction"))(
         (redo, "ed::RedoAction"))((select, "ed::SelectAction"))(
-        (undo, "ed::UndoAction")));
+        (transform, "ed::TransformAction"))((undo, "ed::UndoAction")));
 
 ED_NAMESPACE_CLOSE_SCOPE

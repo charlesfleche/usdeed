@@ -92,6 +92,10 @@
                         "bases": ["ed::ActionBase"],
                         "displayName": "Set Active Tool"
                     },
+                    "ed::TransformAction": {
+                        "bases": ["ed::ActionBase"],
+                        "displayName": "Transform"
+                    },
                     "ed::UndoAction": {
                         "bases": ["ed::ActionBase"],
                         "displayName": "Undo"

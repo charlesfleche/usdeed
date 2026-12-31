@@ -14,6 +14,8 @@ add_library(usdeedCoreObjects
   action/stage.h
   action/tool.cpp
   action/tool.h
+  action/transform.cpp
+  action/transform.h
   action/types.cpp
   action/types.h
   action/undo.cpp
@@ -150,6 +152,9 @@ ed_add_test(testRun usdeedCoreObjects)
 
 # The active tool, and the action that sets it.
 ed_add_test(testTool usdeedCoreObjects)
+
+# The action Transform.
+ed_add_test(testTransform usdeedCoreObjects)
 
 # What a tool gets from the viewport.
 ed_add_test(testViewport usdeedCoreObjects)

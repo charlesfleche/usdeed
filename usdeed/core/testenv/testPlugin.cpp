@@ -104,10 +104,11 @@ int main() {
     auto action = ED_NS::ActionRegistry::CreateAction(type);
     TF_AXIOM(action);
     static_cast<void>(ED_NS::ActionRegistry::CanExecute(ctx, type));
-    // Without the values of a user: done, or waits for them. Set Active Tool
-    // fails without a tool.
+    // Without the values of a user: done, or waits for them. Transform fails
+    // without a prim, and Set Active Tool without a tool.
     const ED_NS::ActionResult result = action->Execute(ctx);
-    if (type.GetTypeName() == "ed::SetActiveToolAction") {
+    if (type.GetTypeName() == "ed::TransformAction" ||
+        type.GetTypeName() == "ed::SetActiveToolAction") {
       TF_AXIOM(result == ED_NS::ActionStatus::Failed);
     } else {
       TF_AXIOM(result.IsSuccess() || result == ED_NS::ActionStatus::NeedsInput);
