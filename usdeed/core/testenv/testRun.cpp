@@ -503,6 +503,24 @@ void TestSpheres() {
   TF_AXIOM(!fixture.Has("/Sphere3"));
 }
 
+// "Add cylinders" leaves the prims that the stage already has as they are.
+void TestCylinders() {
+  const Fixture fixture;
+  // Not the first names only: a free name can come between two used ones.
+  fixture.Define("/Cylinder1");
+  fixture.Define("/Cylinder3");
+  TF_AXIOM(fixture.actions.Run(Make(ActionType("CylinderAction"))) ==
+           ActionStatus::Done);
+  for (const char *path : {"/Cylinder1", "/Cylinder3"}) {
+    const UsdPrim prim = fixture.stage->GetPrimAtPath(SdfPath(path));
+    TF_AXIOM(prim.GetTypeName().IsEmpty());
+    TF_AXIOM(prim.GetAuthoredProperties().empty());
+  }
+  // At least three new ones, on the free names.
+  TF_AXIOM(fixture.Has("/Cylinder2") && fixture.Has("/Cylinder4") &&
+           fixture.Has("/Cylinder5"));
+}
+
 // These actions fail when the layer of the edit target cannot be edited.
 void TestLockedLayer() {
   const Fixture fixture;
@@ -1703,6 +1721,7 @@ int main() {
   TestMissed();
   TestObsolete();
   TestSpheres();
+  TestCylinders();
   TestManySpheres();
   TestLockedLayer();
   TestMutedLayer();

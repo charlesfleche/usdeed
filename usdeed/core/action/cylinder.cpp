@@ -1,5 +1,4 @@
 #include "usdeed/ed.h"
-#include <pxr/base/tf/token.h>
 #include <usdeed/base/action/base.h>
 #include <usdeed/base/action/registry.h>
 #include <usdeed/base/context/context.h>
@@ -11,7 +10,6 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usdGeom/cylinder_1.h>
 
-#include <atomic>
 #include <random>
 #include <string>
 
@@ -55,11 +53,6 @@ namespace {
   return transform.GetMatrix();
 }
 
-[[nodiscard]] unsigned int NextIndex() {
-  static std::atomic<unsigned int> idx{1};
-  return idx.fetch_add(1);
-}
-
 } // namespace
 
 ActionResult CylinderAction::Execute(Context &ctx) {
@@ -70,10 +63,11 @@ ActionResult CylinderAction::Execute(Context &ctx) {
       minCylinders, maxCylinders);
 
   const auto cylinderCount = count(rng);
+  const auto stage = GetValidStage(ctx);
+  int index = 1;
   for (unsigned int i = 0; i < cylinderCount; ++i) {
-    const auto path = SdfPath::AbsoluteRootPath().AppendChild(
-        TfToken("Cylinder" + std::to_string(NextIndex())));
-    auto cyl = UsdGeomCylinder_1::Define(GetValidStage(ctx), path);
+    const SdfPath path = FreeRootPath(stage, "Cylinder", index);
+    auto cyl = UsdGeomCylinder_1::Define(stage, path);
     // The layer of the edit target can refuse the edit.
     if (!cyl) {
       return {.status = ActionStatus::Failed,
