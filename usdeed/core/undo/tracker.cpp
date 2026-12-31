@@ -92,7 +92,12 @@ void LayerTracker::Add(const SdfLayerHandle &layer) {
 
 void LayerTracker::Sync() {
   const SdfLayerHandleVector used = _stage->GetUsedLayers();
-  const std::set<SdfLayerHandle> layers(used.begin(), used.end());
+  std::set<SdfLayerHandle> layers(used.begin(), used.end());
+  // A muted layer is not used, but it stays the edit target, and takes edits.
+  // It is null when the muting destroyed it.
+  if (const SdfLayerHandle target = _stage->GetEditTarget().GetLayer()) {
+    layers.insert(target);
+  }
   for (const SdfLayerHandle &layer : layers) {
     Add(layer);
   }

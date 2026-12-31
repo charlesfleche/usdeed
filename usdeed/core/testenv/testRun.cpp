@@ -518,8 +518,8 @@ void TestLockedLayer() {
   }
 }
 
-// Define() also gives an invalid prim when the layer of the edit target is
-// muted.
+// The stage does not use a muted layer, but it can stay the edit target. An
+// edit there is rolled back, or has an undo entry.
 void TestMutedLayer() {
   const Fixture fixture;
   const SdfLayerRefPtr sub = SdfLayer::CreateAnonymous(".usda");
@@ -527,11 +527,53 @@ void TestMutedLayer() {
   // In this order: a muted layer cannot become the edit target.
   fixture.stage->SetEditTarget(UsdEditTarget(sub));
   fixture.stage->MuteLayer(sub->GetIdentifier());
+  const auto text = [&] {
+    std::string result;
+    TF_AXIOM(sub->ExportToString(&result));
+    return result;
+  };
+  const std::string before = text();
+
+  // These actions fail. Define() gives an invalid prim there, but it leaves a
+  // spec.
+  for (const auto &[name, reason] :
+       {std::pair("AddSphereAction", "cannot define /Sphere1"),
+        std::pair("AddManySpheresAction", "is muted"),
+        std::pair("CylinderAction", "cannot define /Cylinder")}) {
+    const TfErrorMark mark;
+    CheckFailure(fixture.actions.Run(Make(ActionType(name))), mark, reason);
+    mark.Clear();
+    TF_AXIOM(text() == before && !fixture.stack.CanUndo());
+  }
+
+  // An action that succeeds has an entry.
+  TF_AXIOM(fixture.Run([&](Context &) {
+    SdfCreatePrimInLayer(sub, SdfPath("/A"));
+    return ActionResult{.status = ActionStatus::Done};
+  }) == ActionStatus::Done);
+  const std::string after = text();
+  TF_AXIOM(after != before && fixture.stack.GetSize() == 1);
+  fixture.Undo();
+  TF_AXIOM(text() == before);
+  fixture.Redo();
+  TF_AXIOM(text() == after);
+
+  // The muting destroys a layer that only the stage holds: the edit target has
+  // no layer then.
+  const Fixture alone;
+  std::string identifier;
+  {
+    const SdfLayerRefPtr gone = SdfLayer::CreateAnonymous(".usda");
+    identifier = gone->GetIdentifier();
+    alone.stage->GetRootLayer()->InsertSubLayerPath(identifier);
+    alone.stage->SetEditTarget(UsdEditTarget(gone));
+  }
+  alone.stage->MuteLayer(identifier);
+  TF_AXIOM(!alone.stage->GetEditTarget().GetLayer());
   const TfErrorMark mark;
-  CheckFailure(fixture.actions.Run(Make(ActionType("CylinderAction"))), mark,
-               "cannot define /Cylinder");
+  CheckFailure(alone.actions.Run(Make(ActionType("AddManySpheresAction"))),
+               mark, "is muted");
   mark.Clear();
-  TF_AXIOM(!fixture.stack.CanUndo());
 }
 
 void TestManySpheres() {

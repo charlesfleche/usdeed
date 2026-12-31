@@ -16,8 +16,8 @@
 
 ED_NAMESPACE_OPEN_SCOPE
 
-// Keeps a Recorder on each layer that a stage uses, and records all of them
-// together.
+// Keeps a Recorder on each layer that a stage uses, and on the one of its edit
+// target, and records all of them together.
 class LayerTracker final : public PXR_NS::TfWeakBase {
 public:
   struct Record {
