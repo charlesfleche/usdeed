@@ -8,6 +8,8 @@
 #include "usdeed/core/context/tool.h"
 #include "usdeed/core/context/ui.h"
 #include "usdeed/core/context/viewport.h"
+#include "usdeed/core/panel/numbers.h"
+#include "usdeed/core/tool/measurement.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
@@ -19,6 +21,8 @@
 
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/plane.h>
+#include <pxr/base/gf/ray.h>
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec2i.h>
 #include <pxr/base/tf/diagnostic.h>
@@ -34,7 +38,9 @@
 #include <pxr/usd/usd/inherits.h>
 #include <pxr/usd/usd/primRange.h> // IWYU pragma: keep
 #include <pxr/usd/usdGeom/cylinder_1.h>
+#include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xform.h>
 
 #include "usdeed/core/context/action.h"
@@ -62,6 +68,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -278,13 +285,17 @@ namespace {
 
 // The GuiFunc of each test. It runs before the panels draw. FrameText sets
 // Bool1. SkipViewport, and the test of an empty framebuffer, set Bool2. The
-// engine clears them for each test.
+// test of the Measure tool sets Int1 to read the pixels. The engine clears them
+// for each test.
 void BeforePanels(ImGuiTestContext *test) {
   if (test->GenericVars.Bool2) {
     CurrentContext().Get<UiState>().GetFramebufferSize() = GfVec2i(0, 0);
   }
   if (std::exchange(test->GenericVars.Bool1, false)) {
     ImGui::LogToClipboard();
+  }
+  if (test->GenericVars.Int1 != 0) {
+    ImGui::GetBackgroundDrawList()->AddCallback(&ReadPixels, nullptr);
   }
 }
 
@@ -994,6 +1005,131 @@ void RegisterToolTests(ImGuiTestEngine *engine) {
   };
 }
 
+[[nodiscard]] GfVec2d ImVec2ToDouble(const ImVec2 &vec) {
+  return {static_cast<double>(vec.x), static_cast<double>(vec.y)};
+}
+
+// The Measure tool: a line drawn with the mouse, and its values in its panel.
+void RegisterMeasureTests(ImGuiTestEngine *engine) {
+  ImGuiTest *test = IM_REGISTER_TEST(engine, "tools", "measures");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    // Whole pixels, as those of a mouse.
+    const auto onDisplay = [&](float alongX, float alongY) {
+      return ImVec2(std::floor(size.x * alongX), std::floor(size.y * alongY));
+    };
+    const ImVec2 center = onDisplay(0.5F, 0.5F);
+    const ImVec2 from = onDisplay(0.55F, 0.2F);
+    const ImVec2 until = onDisplay(0.7F, 0.3F);
+    ctx->ItemClick("//Tools/Measure");
+    const auto &viewport = CurrentContext().Get<ViewportState>();
+    IM_CHECK(!LineWith(FrameText(ctx), "Drag in the viewport").empty());
+    IM_CHECK(!viewport.HasMeshes());
+
+    // A click never selects. It draws a line without length, here on the
+    // sphere.
+    ClickViewport(ctx, center);
+    IM_CHECK(Selected().empty());
+    auto text = FrameText(ctx);
+    IM_CHECK(!LineWith(text, "Distance: 0.0000").empty());
+    IM_CHECK(!LineWith(text, "Rotation: none").empty());
+
+    // A drag over empty space: both points are on the plane through the origin
+    // that faces the camera.
+    ctx->MouseMoveToPos(from);
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(until);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    const GfFrustum camera = viewport.GetCamera();
+    const GfPlane plane(camera.ComputeViewDirection(), GfVec3d(0.0));
+    const auto onPlane = [&](const ImVec2 &mouse) {
+      const GfVec2d position(ImVec2ToDouble(mouse));
+      const GfVec2d display(ImVec2ToDouble(size));
+      const GfRay ray = camera.ComputePickRay(
+          GfVec2d((2.0 * position[0] / display[0]) - 1.0,
+                  1.0 - (2.0 * position[1] / display[1])));
+      double distance = 0;
+      static_cast<void>(ray.Intersect(plane, &distance));
+      return ray.GetPoint(distance);
+    };
+    const GfVec3d first = onPlane(from);
+    const GfVec3d second = onPlane(until);
+    const std::string distance = NumbersText({(second - first).GetLength()});
+    // The values stay after the release, without the mouse.
+    ctx->MouseMoveToPos(center);
+    text = FrameText(ctx);
+    IM_CHECK(!LineWith(text, "First point: " + NumbersText(first)).empty());
+    IM_CHECK(!LineWith(text, "Second point: " + NumbersText(second)).empty());
+    IM_CHECK(!LineWith(text, "Distance: " + distance).empty());
+    // Without a unit in the stage, no "m".
+    IM_CHECK(LineWith(text, "Distance: " + distance + " m").empty());
+    // The stage is Y up.
+    const LineRotation turn = RotationFromX(second - first, GfVec3d::YAxis())
+                                  .value_or(LineRotation{});
+    const GfVec3d &degrees = turn.degrees;
+    const GfVec3d &imaginary = turn.quat.GetImaginary();
+    IM_CHECK(
+        !LineWith(text, "Degrees (X Y Z): " + NumbersText(degrees)).empty());
+    IM_CHECK(
+        !LineWith(text, "Radians (X Y Z): " +
+                            NumbersText(degrees * (std::numbers::pi / 180.0)))
+             .empty());
+    IM_CHECK(!LineWith(text, "Quaternion (W X Y Z): " +
+                                 NumbersText({turn.quat.GetReal(), imaginary[0],
+                                              imaginary[1], imaginary[2]}))
+                  .empty());
+    IM_CHECK(viewport.HasMeshes());
+    IM_CHECK(Selected().empty());
+    // No undo entry.
+    IM_CHECK(!Actions().GetCommandStack().CanUndo());
+
+    // The line is drawn: yellow pixels at its middle, over empty space.
+    ctx->GenericVars.Int1 = 1;
+    ctx->Yield(2);
+    const GfVec2i pixels = CurrentContext().Get<UiState>().GetFramebufferSize();
+    const int middleX = static_cast<int>((from.x + until.x) / 2);
+    const int middleY = pixels[1] - static_cast<int>((from.y + until.y) / 2);
+    bool yellow = false;
+    for (int row = middleY - 2; row <= middleY + 2; ++row) {
+      const auto [r, g, b] = PixelAt(middleX, row);
+      yellow = yellow || (r > 200 && g > 200 && b < 100);
+    }
+    IM_CHECK(yellow);
+    ctx->GenericVars.Int1 = 0;
+
+    // A unit, and Z up.
+    IM_CHECK(UsdGeomSetStageMetersPerUnit(stage, 1.0));
+    IM_CHECK(UsdGeomSetStageUpAxis(stage, UsdGeomTokens->z));
+    IM_CHECK(!LineWith(FrameText(ctx), "Distance: " + distance + " m").empty());
+    IM_CHECK(stage->ClearMetadata(UsdGeomTokens->metersPerUnit));
+    IM_CHECK(stage->ClearMetadata(UsdGeomTokens->upAxis));
+
+    // A drag that starts on the surface of the sphere. Outside of the window,
+    // ImGui has no position of the mouse: the line stays.
+    ctx->MouseMoveToPos(center);
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(until);
+    const auto held = LineWith(FrameText(ctx), "Second point: ");
+    ctx->Inputs->MousePosValue = ImVec2(-FLT_MAX, -FLT_MAX);
+    ctx->Yield(2);
+    IM_CHECK_STR_EQ(LineWith(FrameText(ctx), "Second point: ").c_str(),
+                    held.c_str());
+    ctx->MouseUp();
+    ctx->Yield(2);
+
+    // Turned off, the line and the panel go.
+    ctx->ItemClick("//Tools/Measure");
+    ctx->Yield(2);
+    IM_CHECK(!viewport.HasMeshes());
+    IM_CHECK(LineWith(FrameText(ctx), "Distance: ").empty());
+    IM_CHECK(stage->RemovePrim(sphere));
+  };
+}
+
 void RegisterTests(ImGuiTestEngine *engine) {
   ImGuiTest *test = IM_REGISTER_TEST(engine, "actions", "add_cylinders");
   test->TestFunc = [](ImGuiTestContext *ctx) {
@@ -1160,6 +1296,7 @@ void RegisterTests(ImGuiTestEngine *engine) {
   RegisterViewportTests(engine);
   RegisterStageTests(engine);
   RegisterToolTests(engine);
+  RegisterMeasureTests(engine);
 
   // Not with ASan: ctest gives the app fast_unwind_on_malloc=0, and with it a
   // million diagnostics take more than the 60 s of a test. The clang build runs

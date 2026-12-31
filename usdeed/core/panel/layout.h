@@ -4,7 +4,14 @@
 
 #include <imgui.h>
 
+#include <string>
+
 ED_NAMESPACE_OPEN_SCOPE
+
+// A line of text as it is: ImGui::Text() would read a % as a format.
+inline void Text(const std::string &text) {
+  ImGui::TextUnformatted(text.c_str());
+}
 
 // A rectangle in fractions of the main viewport.
 struct PanelRect final {

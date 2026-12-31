@@ -31,6 +31,14 @@ add_library(usdeedCoreObjects
   context/viewport.cpp
   context/viewport.h
 
+  panel/numbers.cpp
+  panel/numbers.h
+
+  tool/angles.cpp
+  tool/angles.h
+  tool/measurement.cpp
+  tool/measurement.h
+
   undo/diff.cpp
   undo/diff.h
   undo/recorder.cpp
@@ -80,6 +88,8 @@ add_library(usdeedCore
 
   system/ui.cpp
   system/ui.h
+
+  tool/measure.cpp
 
   plugInfo.json
 )
@@ -143,6 +153,9 @@ ed_add_test(testTool usdeedCoreObjects)
 
 # What a tool gets from the viewport.
 ed_add_test(testViewport usdeedCoreObjects)
+
+# What the Measure tool computes.
+ed_add_test(testMeasure usdeedCoreObjects)
 
 # A plugin that testRun and testTool load, in a folder of its own for its plugInfo.json.
 add_library(testLazyPlugin MODULE testenv/lazyPlugin.cpp)

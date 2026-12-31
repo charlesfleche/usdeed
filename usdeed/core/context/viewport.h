@@ -64,6 +64,11 @@ struct ViewportMouse final {
 ToPixel(const PXR_NS::GfMatrix4d &toClip, const PXR_NS::GfVec3d &point,
         const PXR_NS::GfVec2i &size);
 
+// The length, in the world, of one pixel of an image of `height` pixels, at
+// `depth` along the view of a perspective camera.
+[[nodiscard]] double PixelLength(const PXR_NS::GfFrustum &camera, int height,
+                                 double depth);
+
 // What the pick of the scene finds. A pick asks Hydra, the part of OpenUSD
 // that draws, which prim is under a pixel: it is a small render.
 struct SceneHit final {

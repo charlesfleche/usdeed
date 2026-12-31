@@ -7,6 +7,7 @@
 #include <usdeed/base/context/state.h>
 #include <usdeed/base/context/stateregistry.h>
 
+#include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/rect2i.h>
 #include <pxr/base/gf/vec2d.h>
@@ -135,6 +136,11 @@ std::optional<GfVec2d> ToPixel(const GfMatrix4d &toClip, const GfVec3d &point,
   }
   return GfVec2d(((clip[0] / clip[3]) + 1.0) / 2 * size[0],
                  ((clip[1] / clip[3]) + 1.0) / 2 * size[1]);
+}
+
+double PixelLength(const GfFrustum &camera, int height, double depth) {
+  // The projection maps the height of the image to 2.
+  return 2 * depth / (camera.ComputeProjectionMatrix().GetRow(1)[1] * height);
 }
 
 ViewportState::ViewportState(Context &ctx) : ContextStateBase(ctx) {}

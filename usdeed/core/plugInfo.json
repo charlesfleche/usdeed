@@ -47,6 +47,13 @@
                         "displayName": "Undo"
                     },
 
+                    # Tools
+
+                    "ed::MeasureTool": {
+                        "bases": ["ed::ToolBase"],
+                        "displayName": "Measure"
+                    },
+
                     # Actions
 
                     "ed::AddManySpheresAction": {
