@@ -74,6 +74,9 @@ private:
   // Runs the action for the position of the mouse. True when it ran.
   bool Move(Context &ctx);
   void End(Context &ctx);
+  // The active action, when it is the one that `drag` runs. Else null.
+  [[nodiscard]] static const ActionState::ActiveAction *
+  ActiveOf(ActionState &actions, const Drag &drag);
   void DrawPanel(const std::optional<TransformTarget> &target) const;
 
   std::optional<Drag> _drag;
@@ -177,18 +180,13 @@ bool TransformTool::Move(Context &ctx) {
   }
 
   auto &actions = ctx.Get<ActionState>();
-  const auto ours = [&] {
-    const ActionState::ActiveAction *active = actions.GetActive();
-    return active != nullptr && active->action.get() == drag.action ? active
-                                                                    : nullptr;
-  };
   ActionResult result{.status = ActionStatus::Cancelled};
   if (drag.action == nullptr) {
     auto action = ActionRegistry::CreateAction(ActionTypeTokens->transform);
     action->SetParameter(parameter, VtValue(*value));
     drag.action = action.get();
     result = actions.Run(std::move(action));
-  } else if (const auto *active = ours()) {
+  } else if (const auto *active = ActiveOf(actions, drag)) {
     active->action->SetParameter(parameter, VtValue(*value));
     result = actions.RunActiveAction();
   }
@@ -196,17 +194,23 @@ bool TransformTool::Move(Context &ctx) {
   _message = result.message;
   // Refused, or an edit from outside released the action: the drag is over. A
   // new action would move the prims once more.
-  if (ours() == nullptr) {
+  if (ActiveOf(actions, drag) == nullptr) {
     _drag.reset();
   }
   return true;
 }
 
+const ActionState::ActiveAction *TransformTool::ActiveOf(ActionState &actions,
+                                                         const Drag &drag) {
+  const ActionState::ActiveAction *active = actions.GetActive();
+  return active != nullptr && active->action.get() == drag.action ? active
+                                                                  : nullptr;
+}
+
 void TransformTool::End(Context &ctx) {
   auto &actions = ctx.Get<ActionState>();
   if (_drag) {
-    const ActionState::ActiveAction *active = actions.GetActive();
-    if (active != nullptr && active->action.get() == _drag->action) {
+    if (ActiveOf(actions, *_drag) != nullptr) {
       actions.Release();
     }
     _drag.reset();
