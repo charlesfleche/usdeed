@@ -29,11 +29,9 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 ED_NAMESPACE_OPEN_SCOPE
 
-namespace {
-
 // The entry of a run in the undo stack. It becomes obsolete when a layer is not
 // as the run, or its undo, left it.
-class DiffCommand final : public CommandBase {
+class ActionState::DiffCommand final : public CommandBase {
 public:
   DiffCommand(LayersDiff diff, std::string text) : _diff(std::move(diff)) {
     SetText(std::move(text));
@@ -59,6 +57,8 @@ public:
 private:
   LayersDiff _diff;
 };
+
+namespace {
 
 // False, with a warning, when not all that changed could be undone.
 bool RollBack(LayerTracker::Record &record, const std::string &label) {
@@ -124,39 +124,42 @@ bool ActionState::IsRecording() const {
 }
 
 ActionResult ActionState::Run(std::unique_ptr<ActionBase> action) {
-  Context &ctx = GetContext();
   const bool nested = IsRecording();
+  if (!action) {
+    ActionResult result{.status = ActionStatus::Failed,
+                        .message = "there is no action"};
+    return nested ? result : Report(std::move(result), "Run without an action");
+  }
+  Context &ctx = GetContext();
   if (!nested) {
     _active.reset();
     _stepped = false;
-  }
-  if (!action) {
-    ActionResult result = ActionResult{.status = ActionStatus::Failed,
-                                       .message = "there is no action"};
-    return nested ? result : Report(std::move(result), "Run without an action");
   }
   if (!_tracker) {
     _tracker = std::make_unique<LayerTracker>(GetValidStage(ctx));
   }
 
+  // An action in an action runs once, in the record of the outer one: the outer
+  // one gets the result and decides, and the edits are a part of its entry. It
+  // is never active.
   if (nested) {
     return action->Execute(ctx);
   }
 
   std::string label = action->GetActionLabel();
-  auto held = std::make_unique<Held>(
-      Held{.info = {.label = std::move(label),
-                    .action = std::move(action),
-                    .lastExecutionStatus = ActionStatus::Done,
-                    .message = {}},
-           .command = nullptr});
+  std::shared_ptr<DiffCommand> command;
   bool usable = false;
-  ActionResult result = Apply(*held, usable);
+  ActionResult result = Apply(*action, label, command, usable);
   // A new Execute() would undo or redo once more.
   if (usable && !_stepped &&
       (result == ActionStatus::Adjustable ||
        result == ActionStatus::NeedsInput)) {
-    _active = std::move(held);
+    _active = std::make_unique<Held>(
+        Held{.info = {.label = std::move(label),
+                      .action = std::move(action),
+                      .lastExecutionStatus = result.status,
+                      .message = result.message},
+             .command = std::move(command)});
   }
   return result;
 }
@@ -174,24 +177,33 @@ ActionResult ActionState::RunActiveAction() {
                   "Run of the active action");
   }
   bool usable = false;
-  ActionResult result = Apply(*_active, usable);
+  ActiveAction &active = _active->info;
+  ActionResult result =
+      Apply(*active.action, active.label, _active->command, usable);
   if (!usable || result == ActionStatus::Done ||
       result == ActionStatus::Cancelled) {
     _active.reset();
+    return result;
   }
+  if (result == ActionStatus::Adjustable ||
+      result == ActionStatus::NeedsInput) {
+    active.lastExecutionStatus = result.status;
+  }
+  active.message = result.message;
   return result;
 }
 
-ActionResult ActionState::Apply(Held &held, bool &usable) {
-  const std::string &label = held.info.label;
+ActionResult ActionState::Apply(ActionBase &action, const std::string &label,
+                                std::shared_ptr<DiffCommand> &command,
+                                bool &usable) {
   _tracker->Start();
-  if (held.command) {
+  if (command) {
     // The action can have removed one of its layers from the stage.
-    for (const auto &layer : held.command->GetDiff().GetLayers()) {
+    for (const auto &layer : command->GetDiff().GetLayers()) {
       _tracker->Add(layer);
     }
   }
-  ActionResult result = held.info.action->Execute(GetContext());
+  ActionResult result = action.Execute(GetContext());
   LayerTracker::Record record = _tracker->Stop();
 
   usable = !record.missed;
@@ -203,8 +215,8 @@ ActionResult ActionState::Apply(Held &held, bool &usable) {
     }
     usable = RollBack(record, label);
   } else if (!record.missed) {
-    Keep(held, std::move(record.diff));
-  } else if (!held.command) {
+    Keep(label, command, std::move(record.diff));
+  } else if (!command) {
     // No entry to keep whole: as for a first Execute().
     TF_WARN("%s cannot be undone: an edit was not recorded", label.c_str());
   } else {
@@ -214,21 +226,16 @@ ActionResult ActionState::Apply(Held &held, bool &usable) {
                                .message = "an edit was not recorded"},
                   label);
   }
-  if (result == ActionStatus::Adjustable ||
-      result == ActionStatus::NeedsInput) {
-    held.info.lastExecutionStatus = result.status;
-  }
-  held.info.message = result.message;
   return Report(std::move(result), label);
 }
 
-void ActionState::Keep(Held &held, LayersDiff diff) {
-  if (held.command) {
-    held.command->GetDiff().Merge(std::move(diff));
+void ActionState::Keep(const std::string &label,
+                       std::shared_ptr<DiffCommand> &command, LayersDiff diff) {
+  if (command) {
+    command->GetDiff().Merge(std::move(diff));
   } else if (!diff.IsEmpty()) {
-    held.command =
-        std::make_shared<DiffCommand>(std::move(diff), held.info.label);
-    _commands.PushCommand(held.command);
+    command = std::make_shared<DiffCommand>(std::move(diff), label);
+    _commands.PushCommand(command);
   }
 }
 

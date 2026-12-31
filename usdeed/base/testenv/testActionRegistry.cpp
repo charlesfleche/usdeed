@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <set>
+#include <type_traits>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -52,6 +53,9 @@ struct MemberCanExecute : ED_NS::ActionBase {
 struct WrongResult : ED_NS::ActionBase {
   static int CanExecute(ED_NS::Context &ctx);
 };
+// An action is moved by its unique_ptr, never copied.
+static_assert(!std::is_copy_constructible_v<TestAction> &&
+              !std::is_move_constructible_v<TestAction>);
 static_assert(ED_NS::Action<TestAction>);
 static_assert(!ED_NS::Action<NoCanExecute>);
 static_assert(!ED_NS::Action<MemberCanExecute>);

@@ -33,7 +33,7 @@ public:
   // Runs `action` once. Make it with ActionRegistry::CreateAction(), and set
   // some of its parameters. Its edits are one entry of the undo stack, or none
   // when nothing changed, or when an edit was not recorded. A null action is
-  // Failed.
+  // Failed, and changes nothing.
   //
   // After Adjustable or NeedsInput, it becomes the active action, which
   // RunActiveAction() executes again. It does not when it called Undo() or
@@ -89,16 +89,21 @@ public:
 private:
   ED_DISABLE_COPY_AND_ASSIGN(ActionState);
 
-  // The active action and its entry. Defined in action.cpp.
+  // The entry of a run in the undo stack, and the active action with its
+  // entry. Both are defined in action.cpp.
+  class DiffCommand;
   struct Held;
 
   [[nodiscard]] bool IsRecording() const;
-  // One Execute() of `held`, recorded: its edits go in its entry, or are rolled
-  // back. `usable` is false when it cannot be active after it.
-  ActionResult Apply(Held &held, bool &usable);
+  // One Execute() of `action`, recorded: its edits go in `command`, its entry,
+  // or are rolled back. `command` is null until there is an entry. `usable` is
+  // false when the action cannot be active after it.
+  ActionResult Apply(ActionBase &action, const std::string &label,
+                     std::shared_ptr<DiffCommand> &command, bool &usable);
   // Adds what an Execute() changed to the entry, and pushes the entry if there
   // was none yet.
-  void Keep(Held &held, LayersDiff diff);
+  void Keep(const std::string &label, std::shared_ptr<DiffCommand> &command,
+            LayersDiff diff);
 
   // Undo() and Redo().
   ActionResult Step(Direction direction);

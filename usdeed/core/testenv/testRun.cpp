@@ -833,7 +833,7 @@ void TestRelease() {
   TF_AXIOM(fixture.actions.Redo() == ActionStatus::Done);
   released();
 
-  // An other action, also one that fails, and no action.
+  // An other action, also one that fails.
   start();
   TF_AXIOM(fixture.Add("/A") == ActionStatus::Done);
   released();
@@ -843,9 +843,10 @@ void TestRelease() {
                                           .message = "the test fails"}) ==
            ActionStatus::Failed);
   released();
+  // No action changes nothing: the active one stays.
   start();
   TF_AXIOM(fixture.actions.Run(nullptr) == ActionStatus::Failed);
-  released();
+  TF_AXIOM(sized.IsActive());
   mark.Clear();
 
   // An edit from outside of what it edited, which stays.
