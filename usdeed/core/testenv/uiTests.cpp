@@ -7,6 +7,7 @@
 #include "usdeed/core/context/stage.h"
 #include "usdeed/core/context/tool.h"
 #include "usdeed/core/context/ui.h"
+#include "usdeed/core/context/viewport.h"
 
 #include "usdeed/ed.h"
 #include <usdeed/base/context/context.h>
@@ -16,10 +17,14 @@
 #include <usdeed/base/tool/base.h>
 #include <usdeed/base/tool/registry.h>
 
+#include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec2i.h>
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/registryManager.h>
+#include <pxr/imaging/garch/glApi.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
@@ -56,6 +61,10 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
 #include <memory>
@@ -184,10 +193,55 @@ public:
   }
 };
 
-// How many times the app updated UiTestTool.
-[[nodiscard]] int &ToolUpdates() {
-  static int updates = 0;
-  return updates;
+// What UiTestTool does, and what it saw.
+struct ToolProbe final {
+  int updates = 0;
+  // The mouse of the viewport.
+  int presses = 0;
+  int holds = 0;
+  int releases = 0;
+  // The pick of the scene at the last press.
+  std::optional<SceneHit> hit;
+
+  // The tool keeps each press.
+  bool usePress = false;
+  // The tool draws it over the scene.
+  std::optional<ToolMesh> mesh;
+  // The pixels of the last frame, the scene and the meshes of the tool without
+  // the panels: RGB, from the bottom row.
+  std::vector<std::uint8_t> pixels;
+};
+
+namespace {
+
+[[nodiscard]] ToolProbe &Probe() {
+  static ToolProbe probe;
+  return probe;
+}
+
+// ImGui calls it while it draws, before its first panel.
+void ReadPixels(const ImDrawList * /*list*/, const ImDrawCmd * /*command*/) {
+  const GfVec2i size = ContextManager::GetInstance()
+                           .GetCurrentContext()
+                           .Get<UiState>()
+                           .GetFramebufferSize();
+  Probe().pixels.resize(static_cast<std::size_t>(size[0]) *
+                        static_cast<std::size_t>(size[1]) * 3);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, size[0], size[1], GL_RGB, GL_UNSIGNED_BYTE,
+               Probe().pixels.data());
+}
+
+// The red, green and blue of a pixel that ReadPixels() read, with row 0 at the
+// bottom.
+[[nodiscard]] std::array<int, 3> PixelAt(int column, int row) {
+  const int width = ContextManager::GetInstance()
+                        .GetCurrentContext()
+                        .Get<UiState>()
+                        .GetFramebufferSize()[0];
+  const auto first = 3 * static_cast<std::size_t>((row * width) + column);
+  return {Probe().pixels[first], Probe().pixels[first + 1],
+          Probe().pixels[first + 2]};
 }
 
 } // namespace
@@ -195,7 +249,25 @@ public:
 // A tool that records what it gets. Only the UI tests declare its type.
 class UiTestTool final : public ToolBase {
 public:
-  void Update(Context & /*ctx*/) override { ++ToolUpdates(); }
+  void Update(Context &ctx) override {
+    auto &probe = Probe();
+    ++probe.updates;
+    auto &viewport = ctx.Get<ViewportState>();
+    const auto &mouse = viewport.GetMouse();
+    probe.holds += mouse.held ? 1 : 0;
+    probe.releases += mouse.released ? 1 : 0;
+    if (mouse.pressed) {
+      ++probe.presses;
+      probe.hit = viewport.PickScene();
+      if (probe.usePress) {
+        viewport.UsePress();
+      }
+    }
+    if (probe.mesh) {
+      viewport.SetMesh(SdfPath("/UiTool"), *probe.mesh);
+      ImGui::GetBackgroundDrawList()->AddCallback(&ReadPixels, nullptr);
+    }
+  }
 };
 
 namespace {
@@ -778,14 +850,147 @@ void RegisterToolTests(ImGuiTestEngine *engine) {
     ctx->ItemClick(button);
     IM_CHECK(active() == TfType::Find<UiTestTool>());
     // Once in each frame.
-    const int updates = ToolUpdates();
+    const int updates = Probe().updates;
     const int frame = ImGui::GetFrameCount();
     ctx->Yield(3);
-    IM_CHECK_EQ(ToolUpdates() - updates, ImGui::GetFrameCount() - frame);
+    IM_CHECK_EQ(Probe().updates - updates, ImGui::GetFrameCount() - frame);
 
     // A click on the active tool turns it off.
     ctx->ItemClick(button);
     IM_CHECK(active().IsUnknown());
+  };
+
+  // ImGui gets the mouse first, then the active tool, then the selection.
+  test = IM_REGISTER_TEST(engine, "tools", "gets_the_mouse");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const auto stage = GetValidStage(CurrentContext());
+    const SdfPath sphere("/UiSphere");
+    IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+    const auto before = RootLayerText();
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(size.x * 0.5F, size.y * 0.5F);
+    const ImVec2 nothing(size.x * 0.5F, size.y * 0.05F);
+    Probe() = {};
+    ctx->ItemClick("//Tools/ed::UiTestTool");
+    // The press on the panel was not for the tool.
+    IM_CHECK_EQ(Probe().presses, 0);
+    IM_CHECK_EQ(Probe().releases, 0);
+
+    // A press that the tool does not use: the click selects.
+    ClickViewport(ctx, center);
+    IM_CHECK_EQ(Probe().presses, 1);
+    IM_CHECK_EQ(Probe().releases, 1);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+    // The tool got the pick of the scene, on the surface of the sphere.
+    IM_CHECK(Probe().hit && Probe().hit->path == sphere);
+    IM_CHECK(std::abs(Probe().hit->point.GetLength() - 1.0) < 0.05);
+
+    // One that it uses: no selection.
+    Probe().usePress = true;
+    ClickViewport(ctx, nothing);
+    IM_CHECK_EQ(Probe().presses, 2);
+    IM_CHECK(!Probe().hit);
+    IM_CHECK(Selected() == SdfPathSet{sphere});
+
+    // A drag: one press, held over some frames, then the release, also over a
+    // panel.
+    const int holds = Probe().holds;
+    // Not MouseMove(ref): the engine then loses the button that is down.
+    const ImVec2 panel = ctx->ItemInfo("//Actions/Undo").RectFull.GetCenter();
+    ctx->MouseMoveToPos(center);
+    ctx->MouseDown();
+    ctx->MouseMoveToPos(panel);
+    IM_CHECK_GT(Probe().holds - holds, 1);
+    ctx->MouseUp();
+    ctx->Yield(2);
+    IM_CHECK_EQ(Probe().presses, 3);
+    IM_CHECK_EQ(Probe().releases, 3);
+
+    // Without a tool, the click selects again.
+    IM_CHECK(CurrentContext().Get<ToolState>().SetActive(TfToken()));
+    ClickViewport(ctx, nothing);
+    IM_CHECK(Selected().empty());
+
+    UndoTo(before);
+    IM_CHECK(stage->RemovePrim(sphere));
+  };
+
+  // The meshes of a tool are over the scene, at their place.
+  test = IM_REGISTER_TEST(engine, "tools", "draws_over_the_scene");
+  test->TestFunc = [](ImGuiTestContext *ctx) {
+    const SdfPath sphere("/UiSphere");
+    Probe() = {};
+
+    // A new context: the tool gets an engine of its own again.
+    for (int context = 0; context < 2; ++context) {
+      const auto stage = GetValidStage(CurrentContext());
+      IM_CHECK(static_cast<bool>(UsdGeomSphere::Define(stage, sphere)));
+      ctx->Yield(2);
+      const auto &viewport = CurrentContext().Get<ViewportState>();
+      const GfVec2i size = viewport.GetSize();
+      const GfFrustum camera = viewport.GetCamera();
+      const GfMatrix4d toWorld = camera.ComputeViewInverse();
+      const GfVec3d right = toWorld.TransformDir(GfVec3d(1, 0, 0));
+      const GfVec3d upward = toWorld.TransformDir(GfVec3d(0, 1, 0));
+      const double distance = camera.GetPosition().GetLength();
+
+      // A green square that faces the camera, around a pixel, at the distance
+      // of the origin. 0.2 units are some 20 pixels.
+      const auto square = [&](const GfVec2i &pixel) {
+        const GfVec2d position((2.0 * pixel[0] / size[0]) - 1.0,
+                               (2.0 * pixel[1] / size[1]) - 1.0);
+        const GfVec3d center =
+            camera.ComputePickRay(position).GetPoint(distance);
+        ToolMesh mesh;
+        for (const auto &corner : {right + upward, upward - right,
+                                   -right - upward, right - upward}) {
+          mesh.points.push_back(GfVec3f(center + (corner * 0.2)));
+        }
+        mesh.faceVertexCounts = {4};
+        mesh.faceVertexIndices = {0, 1, 2, 3};
+        mesh.color = GfVec3f(0, 1, 0);
+        Probe().mesh = mesh;
+        ctx->Yield(3);
+      };
+      const auto green = [&](int column, int row) {
+        const auto [r, g, b] = PixelAt(column, row);
+        return r < 5 && g > 250 && b < 5;
+      };
+
+      IM_CHECK(CurrentContext().Get<ToolState>().SetActive(
+          TfToken(TfType::Find<UiTestTool>().GetTypeName())));
+      // The center of the sphere: the scene would hide the square.
+      const GfVec2i middle = size / 2;
+      square(middle);
+      IM_CHECK(green(middle[0], middle[1]));
+      IM_CHECK(green(middle[0] + 10, middle[1] + 10));
+      IM_CHECK(!green(middle[0] + 50, middle[1]));
+      // The corners of the window: the rectangle stops at its border.
+      square(GfVec2i(0, 0));
+      IM_CHECK(green(0, 0));
+      IM_CHECK(green(10, 10));
+      IM_CHECK(!green(50, 50));
+      IM_CHECK(!green(middle[0], middle[1]));
+      square(size);
+      IM_CHECK(green(size[0] - 1, size[1] - 1));
+      IM_CHECK(!green(size[0] - 50, size[1] - 50));
+
+      // Out of the window: nothing to draw.
+      square(size * 3);
+      IM_CHECK(!green(size[0] - 1, size[1] - 1));
+
+      if (context == 0) {
+        const auto old = CurrentContext().GetId();
+        ctx->ItemClick("//Actions/New Stage");
+        ctx->ItemClick("//###Parameters/Discard unsaved changes");
+        ctx->ItemClick("//###Parameters/Run");
+        ctx->Yield(2);
+        IM_CHECK(CurrentContext().GetId() != old);
+      }
+    }
+    Probe().mesh.reset();
+    IM_CHECK(CurrentContext().Get<ToolState>().SetActive(TfToken()));
+    IM_CHECK(GetValidStage(CurrentContext())->RemovePrim(sphere));
   };
 }
 
