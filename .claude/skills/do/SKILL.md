@@ -523,7 +523,7 @@ Do not say again what the messages of the commits say. Omit a line that has noth
 
 A pull request that changes the UI shows an image before the change and one after. The UI changes when the diff changes a file in `usdeed/core/panel` or `usdeed/core/system`, or another part of the UI.
 
-The implementer makes both images in step 7, on the last commit. `before.png` comes from the commit where the change of the pull request starts, built in the folder `build/start`, which Git ignores. `after.png` comes from `<worktree>/build`. Never start the app without `tools/offscreen.sh`, and never commit an image.
+The implementer makes both images in step 7, on the last commit. `before.png` comes from the commit where the change of the pull request starts, built in the folder `build/start`, which Git ignores. `after.png` comes from `<worktree>/build`. Never start the app without `tools/offscreen.sh`, and never commit an image. The script draws with the GPU when there is one, and says it in its output: make both images in the same way.
 
 ```sh
 rm -rf /tmp/usdeed-screenshots/<number> <worktree>/build/start

@@ -17,6 +17,11 @@
 # OFFSCREEN_NO_DISPLAY: if not empty, the command gets no display, and no image
 # is saved.
 #
+# OFFSCREEN_SOFTWARE: if not empty, draw with the CPU also when there is a GPU.
+#
+# It draws with the first GPU that the user can open, or else with the CPU. The
+# two do not give exactly the same pixels.
+#
 # It needs sway, swaymsg, grim, identify (ImageMagick), and setpriv.
 
 fail() {
@@ -74,6 +79,26 @@ wait_a_moment() {
   sleep 0.1
 }
 
+gpu=
+if [[ -z $OFFSCREEN_SOFTWARE ]]; then
+  for node in /dev/dri/renderD*; do
+    if [[ -r $node && -w $node ]]; then
+      gpu=$node
+      break
+    fi
+  done
+fi
+if [[ -n $gpu ]]; then
+  # sway must also use the GPU: its software renderer cannot read the images
+  # that the app draws there.
+  export WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE=$gpu
+else
+  # Software OpenGL. It offers 4.5 at most, and the app asks for GLSL 4.60.
+  export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 \
+    MESA_GL_VERSION_OVERRIDE=4.6COMPAT MESA_GLSL_VERSION_OVERRIDE=460
+fi
+echo "offscreen.sh: OpenGL on ${gpu:-the CPU}" >&2
+
 if [[ -z $OFFSCREEN_NO_DISPLAY ]]; then
   # No Xwayland, so no DISPLAY. No border: the window fills the whole output.
   cat >"$dir/sway.conf" <<'CONF'
@@ -83,7 +108,7 @@ output * resolution 1280x720
 CONF
   export SWAYSOCK=$dir/sway.sock
   # pdeathsig: sway also stops if this script is killed with SIGKILL.
-  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
     setpriv --pdeathsig TERM sway -c "$dir/sway.conf" >"$dir/sway.log" 2>&1 &
   sway_pid=$!
   until swaymsg -t get_version >/dev/null 2>&1 && [[ -S $dir/wayland-1 ]]; do
@@ -96,12 +121,7 @@ CONF
   export WAYLAND_DISPLAY=wayland-1
 fi
 
-# Software OpenGL. It offers 4.5 at most, and the app asks for GLSL 4.60.
-(
-  cd "$dir/cwd" &&
-    LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.6COMPAT \
-      MESA_GLSL_VERSION_OVERRIDE=460 exec setpriv --pdeathsig TERM "$app" "$@"
-) &
+(cd "$dir/cwd" && exec setpriv --pdeathsig TERM "$app" "$@") &
 app_pid=$!
 
 if [[ -z $OFFSCREEN_NO_DISPLAY && -z $OFFSCREEN_WAIT ]]; then
